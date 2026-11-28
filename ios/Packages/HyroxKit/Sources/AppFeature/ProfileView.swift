@@ -1,59 +1,173 @@
 import AuthKit
 import DesignSystem
+import HyroxCore
 import SwiftUI
 
+/// Profile (V4): who you are and your training so far on a gradient card,
+/// ways to sharpen the plan, and account rows.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        List {
-            Section("Account") {
-                switch app.auth.state {
-                case .starting:
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Loading")
-                    }
-                case .noAccount:
-                    Text("Not signed in")
-                    signInButton
-                case .guest:
-                    LabeledContent("Status", value: "Guest")
-                    Text("Your guest plan is saved to this device. Sign in to keep it everywhere and add friends.")
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    signInButton
-                case .signedIn(let user):
-                    LabeledContent("Signed in with", value: user.providers.map(\.label).joined(separator: ", "))
-                    if let email = user.email {
-                        LabeledContent {
-                            Label(email, systemImage: "lock.fill").labelStyle(TrailingIconLabelStyle())
-                        } label: {
-                            Text("Email")
-                        }
-                        .accessibilityHint("Email comes from your sign-in provider and can't be changed")
-                    }
-                    Button("Sign out", role: .destructive) {
-                        Task { await app.auth.signOut() }
-                    }
-                }
-            }
-
+        Screen(title: "Profile") {
+            EmptyView()
+        } content: {
+            hero.riseIn()
+            sharpen.riseIn(delay: 0.16)
+            account
             if let problem = app.configProblem {
-                Section("Developer") {
+                Card(background: Palette.warningBorder.opacity(0.4)) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .font(Typo.caption)
+                        .font(Typo.caption).foregroundStyle(Palette.warning)
                 }
             }
-
-            Section {
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")
-            }
+            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
+                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Profile")
     }
 
-    private var signInButton: some View {
-        Button("Sign in with Apple or Google") { app.showSignIn = true }
-            .fontWeight(.bold)
+    // MARK: Hero
+
+    private var hero: some View {
+        let user = app.auth.state.user
+        let plan = app.plans.activePlan
+        let todayWeek = plan?.week(for: .today)?.number
+        let done = app.plans.history.filter { $0.status != .skipped }.count
+        return GradientCard {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    Text(initials(user))
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundStyle(Color(hex: 0x0A5BC4))
+                        .frame(width: 62, height: 62)
+                        .background(.white, in: Circle())
+                        .popIn(delay: 0.08)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName(user)).font(.system(.title3, weight: .heavy))
+                        Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onGradientSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    stat(todayWeek.map(String.init) ?? "–", "weeks in", delay: 0.2)
+                    stat("\(done)", "sessions done", delay: 0.26)
+                    stat(plan?.prediction.map { RaceTime.format($0.totalSeconds) } ?? "–", "predicted", delay: 0.32)
+                }
+            }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String, delay: Double) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(Typo.caption2).foregroundStyle(Palette.onGradientSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .popIn(delay: delay)
+    }
+
+    // MARK: Sharpen your plan
+
+    private var sharpen: some View {
+        let items: [(String, String, String, Color, Color)] = [
+            ("Add past race splits", "Biggest boost", "chart.line.uptrend.xyaxis", Palette.accentText, Palette.blueTint),
+            ("Recent 5K time", "Run paces", "stopwatch", Palette.tealText, Palette.tealTint),
+            ("Pick your home gym", "Find friends", "mappin.and.ellipse", Palette.greenText, Palette.greenTint),
+        ]
+        return Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().stroke(Palette.fill, lineWidth: 7)
+                        DrawnArc(fraction: app.plans.hasOwnPlan ? 0.34 : 0.1, color: Palette.accent, lineWidth: 7, delay: 0.26)
+                    }
+                    .frame(width: 50, height: 50)
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sharpen your plan").font(.system(.headline, weight: .bold))
+                        Text("Each one makes your paces more exact. Coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                }
+                ForEach(items, id: \.0) { item in
+                    HStack(spacing: 12) {
+                        IconTile(item.2, color: item.3, tint: item.4, size: 34)
+                        Text(item.0).font(.system(.subheadline, weight: .semibold))
+                        Spacer()
+                        Pill(item.1, foreground: item.3, background: item.4)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(Palette.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+        }
+    }
+
+    // MARK: Account
+
+    @ViewBuilder
+    private var account: some View {
+        VStack(spacing: Metrics.rowSpacing) {
+            switch app.auth.state {
+            case .starting:
+                row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
+            case .noAccount, .guest:
+                row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.rest)
+                Button { app.showSignIn = true } label: {
+                    row("Sign In with Apple or Google", value: nil, symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
+                }
+                .buttonStyle(.plain)
+            case .signedIn(let user):
+                row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
+                if let email = user.email {
+                    row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
+                        .accessibilityHint("Email comes from your sign-in provider and can't be changed")
+                }
+                row("Devices", value: "Apple Health soon", symbol: "waveform.path.ecg", color: Palette.stations[4])
+                Button(role: .destructive) { Task { await app.auth.signOut() } } label: {
+                    Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, value: String?, symbol: String, color: Color, chevron: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+            Spacer(minLength: 8)
+            if let value {
+                Text(value).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
+            if chevron {
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.separator)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 52)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Helpers
+
+    private func displayName(_ user: AuthUser?) -> String {
+        guard let user, !user.isGuest else { return "Guest athlete" }
+        return user.email.map { String($0.split(separator: "@").first ?? "") } ?? "Athlete"
+    }
+
+    private func initials(_ user: AuthUser?) -> String {
+        let name = displayName(user)
+        return String(name.prefix(2)).uppercased()
+    }
+
+    private func statusLine(_ user: AuthUser?, plan: PlanTree?) -> String {
+        let tier = plan.map { $0.tier == "finisher" ? "Finisher" : "Racer" }
+        let who = (user?.isGuest ?? true) ? "Guest" : user?.providers.first?.label ?? "Signed in"
+        return [who, tier].compactMap { $0 }.joined(separator: " · ")
     }
 }

@@ -41,6 +41,8 @@ public struct SamplePlan: Sendable {
     /// Predicted finish time per week so far, for the progress chart.
     public var predictedTrend: [Int]
     public var segments: [Segment]
+    /// Per station, in race order: is it on goal pace? Drives the race ring.
+    public var stationsOnPace: [Bool] = [true, false, true, true, true, true, true, false]
 
     public var today: Session { thisWeek[todayIndex] }
 

@@ -22,6 +22,8 @@ public final class PlanStore {
     public private(set) var plans: [PlanSummary] = []
     /// Logs for the week on screen, for the done marks.
     public private(set) var weekLogs: [WorkoutLog] = []
+    /// Logged workouts, newest first (the last 26 weeks), for History.
+    public private(set) var history: [WorkoutLog] = []
     public private(set) var generation: Generation = .idle
     public private(set) var isLoading = false
     public var errorMessage: String?
@@ -38,6 +40,21 @@ public final class PlanStore {
         self.cache = cache
         activePlan = cache.load(PlanTree.self, "active-plan")
         today = cache.load(Today.self, "today")
+        history = cache.load([WorkoutLog].self, "history") ?? []
+    }
+
+    /// Reload workout history from the server; keeps the cached copy offline.
+    public func refreshHistory(until day: LocalDay = .today) async {
+        guard let api else { return }
+        do {
+            let logs = try await api.logs(from: day.adding(days: -182), to: day)
+            history = logs.sorted { $0.completedAt > $1.completedAt }
+            cache.save(history, "history")
+        } catch CoreAPIError.offline, CoreAPIError.signedOut {
+            // Cached copy stays on screen.
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
     }
 
     public var isAvailable: Bool { api != nil }
@@ -176,6 +193,7 @@ public final class PlanStore {
             _ = try await api.log(request, idempotencyKey: key)
             pendingLogKeys[slot] = nil
             await refresh()
+            await refreshHistory()
             return true
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
@@ -189,6 +207,7 @@ public final class PlanStore {
         today = nil
         plans = []
         weekLogs = []
+        history = []
         generation = .idle
         pendingLogKeys = [:]
         lastPlanFetch = nil

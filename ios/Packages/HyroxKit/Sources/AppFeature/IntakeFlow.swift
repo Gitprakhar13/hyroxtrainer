@@ -2,88 +2,127 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// "Make it mine": three quick tap-tile steps (race, goal, running), then
-/// the plan is built and previewed before the person accepts it.
+/// Sign Up / "Make It Mine" (V4 setup): three quick steps, the plan is built
+/// and previewed, and after Start This Plan a guest is offered to save it
+/// to an Apple or Google account (or stay a guest).
 struct IntakeFlow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answers = IntakeAnswers()
     @State private var step = 0
+    @State private var forward = true
     @State private var hasRace = true
     @State private var raceDate = Calendar.current.date(byAdding: .weekOfYear, value: 14, to: .now) ?? .now
     @State private var targetMinutes = 90
+    @State private var askToSave = false
 
-    private let steps = ["Your race", "Your goal", "Your running"]
+    private let titles = ["What are you training for?", "What's your goal?", "How often can you train?"]
+    private let subtitles = ["Pick your race day, or train for 12 weeks without one.",
+                             "This sets your segment targets.",
+                             "This sets your first paces and loads. You can change it any week."]
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch app.plans.generation {
-                case .idle, .failed:
-                    questions
-                case .building:
-                    BuildingView()
-                case .ready(let draft):
-                    PlanPreviewView(plan: draft, onAccept: accept, onBack: { app.plans.discardDraft() })
-                }
-            }
-            .background(Palette.groundLight.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        app.plans.discardDraft()
-                        dismiss()
+            ZStack {
+                if askToSave {
+                    SavePlanView { dismiss() }
+                        .transition(.opacity)
+                } else {
+                    switch app.plans.generation {
+                    case .idle, .failed:
+                        questions
+                    case .building:
+                        BuildingView()
+                    case .ready(let draft):
+                        PlanPreviewView(plan: draft, onAccept: accept, onBack: { app.plans.discardDraft() })
                     }
                 }
             }
+            .animation(.easeOut(duration: 0.3), value: askToSave)
+            .foregroundStyle(Palette.textPrimary)
+            .background(Palette.background.ignoresSafeArea())
+            .toolbar {
+                if !askToSave {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") {
+                            app.plans.discardDraft()
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationBarTitleDisplayModeInlineIfAvailable()
         }
+        .tint(Palette.accent)
     }
 
     // MARK: - Questions
 
     private var questions: some View {
         VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.fill)
+                        Capsule().fill(Palette.accent).frame(width: geo.size.width * Double(step + 1) / 3)
+                    }
+                }
+                .frame(height: 6)
+                .animation(Motion.slide, value: step)
+                .accessibilityHidden(true)
+                Text("Step \(step + 1) of 3").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            }
+            .padding(.horizontal, Metrics.gutter)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    StepDots(count: steps.count, current: step)
-                    Text("Step \(step + 1) of \(steps.count)").font(Typo.micro).foregroundStyle(Palette.textSecondary)
-                    Text(steps[step]).font(Typo.title)
-                    switch step {
-                    case 0: raceStep
-                    case 1: goalStep
-                    default: runningStep
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(titles[step]).font(Typo.title)
+                        Text(subtitles[step]).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    }
+                    Group {
+                        switch step {
+                        case 0: raceStep
+                        case 1: goalStep
+                        default: runningStep
+                        }
                     }
                     if case .failed(let message) = app.plans.generation {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                            .font(Typo.caption).foregroundStyle(Palette.warning)
                     }
                 }
+                .id(step)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .offset(x: forward ? 24 : -24).combined(with: .opacity),
+                    removal: .opacity))
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.top, 8)
+                .padding(.top, 16)
             }
             footer
         }
-        .navigationBarTitleDisplayModeInlineIfAvailable()
     }
 
     private var footer: some View {
         VStack(spacing: 8) {
             if let problem = currentProblem {
-                Text(problem).font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                Text(problem).font(Typo.caption).foregroundStyle(Palette.warning)
             }
             HStack(spacing: 10) {
                 if step > 0 {
-                    Button("Back") { withAnimation { step -= 1 } }
+                    Button { go(-1) } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(.outline)
-                        .frame(maxWidth: 120)
+                        .frame(width: 72)
+                        .accessibilityLabel("Back")
                 }
-                Button(step == steps.count - 1 ? "Build my plan" : "Next") { next() }
+                Button(step == 2 ? "Build My Plan" : "Continue") { next() }
                     .buttonStyle(.primary)
                     .disabled(currentProblem != nil)
             }
         }
         .padding(Metrics.gutter)
-        .background(Palette.groundLight)
+        .background(Palette.background)
     }
 
     private var currentProblem: String? {
@@ -98,9 +137,14 @@ struct IntakeFlow: View {
         return a
     }
 
+    private func go(_ delta: Int) {
+        forward = delta > 0
+        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { step += delta }
+    }
+
     private func next() {
-        if step < steps.count - 1 {
-            withAnimation { step += 1 }
+        if step < 2 {
+            go(1)
         } else {
             let final = syncedAnswers
             Task { await app.plans.build(final) }
@@ -109,7 +153,12 @@ struct IntakeFlow: View {
 
     private func accept() {
         Task {
-            if await app.plans.acceptDraft() { dismiss() }
+            guard await app.plans.acceptDraft() else { return }
+            if case .guest = app.auth.state {
+                askToSave = true
+            } else {
+                dismiss()
+            }
         }
     }
 
@@ -117,64 +166,73 @@ struct IntakeFlow: View {
 
     private var raceStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TileRow(options: [("Race booked", true), ("Not yet", false)], selection: $hasRace)
-            if hasRace {
-                Card {
-                    DatePicker("Race day", selection: $raceDate, in: Date.now..., displayedComponents: .date)
-                        .font(Typo.headline)
-                }
-            } else {
-                Text("We'll build a 12-week block to get you race ready. Add a race any time.")
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            VStack(spacing: Metrics.rowSpacing) {
+                ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", symbol: "flag.checkered",
+                          color: Palette.accent, tint: Palette.blueTint, isOn: hasRace) { hasRace = true }
+                ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", symbol: "calendar",
+                          color: Palette.teal, tint: Palette.tealTint, isOn: !hasRace) { hasRace = false }
             }
-            Text("Format").font(Typo.headline)
-            TileRow(options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.format)
-            Text("Division").font(Typo.headline)
-            TileRow(options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.division)
-            Text("Category").font(Typo.headline)
-            TileRow(options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.category)
+            if hasRace {
+                Card(padding: 14) {
+                    DatePicker("Race day", selection: $raceDate, in: Date.now..., displayedComponents: .date)
+                        .font(.headline)
+                }
+                .transition(.opacity)
+            }
+            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.format)
+            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.division)
+            Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.category)
         }
+        .animation(Motion.slide, value: hasRace)
     }
 
     // MARK: Step 2: goal
 
     private var goalStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            BigTile(title: "Finish strong", subtitle: "First race, or just want to get round well",
-                    symbol: "flag.checkered", isOn: answers.goal == .finish) {
-                answers.goal = .finish
-            }
-            BigTile(title: "Hit a time", subtitle: "I've a finish time in mind",
-                    symbol: "stopwatch.fill", isOn: answers.goal != .finish) {
-                answers.goal = .target(seconds: targetMinutes * 60)
+            VStack(spacing: Metrics.rowSpacing) {
+                ChoiceRow(title: "Finish strong", subtitle: "First race, or just want to get round well",
+                          symbol: "flag.checkered", color: Palette.green, tint: Palette.greenTint, isOn: answers.goal == .finish) {
+                    answers.goal = .finish
+                }
+                ChoiceRow(title: "Hit a time", subtitle: "I have a finish time in mind",
+                          symbol: "stopwatch.fill", color: Palette.accent, tint: Palette.blueTint, isOn: answers.goal != .finish) {
+                    answers.goal = .target(seconds: targetMinutes * 60)
+                }
             }
             if answers.goal != .finish {
                 Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Goal time").font(Typo.micro).foregroundStyle(Palette.textSecondary)
-                        Text(RaceTime.format(targetMinutes * 60)).font(.system(size: 34, weight: .black))
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Goal time").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                            Text(RaceTime.format(targetMinutes * 60))
+                                .font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                                .contentTransition(.numericText())
+                                .animation(Motion.pop, value: targetMinutes)
+                        }
+                        Spacer()
                         Stepper("Goal time", value: $targetMinutes, in: 50...200, step: 5).labelsHidden()
                     }
                 }
+                .transition(.opacity)
             }
         }
+        .animation(Motion.slide, value: answers.goal == .finish)
     }
 
-    // MARK: Step 3: running
+    // MARK: Step 3: running and time
 
     private var runningStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your 5 km time right now").font(Typo.headline)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $answers.daysPerWeek)
+            Segmented(title: "Longest session", options: [("45 min", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
+            Text("Your 5 km time right now").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(IntakeAnswers.FiveKBand.allCases) { band in
                     Tile(title: band.label, isOn: answers.fiveK == band) { answers.fiveK = band }
                 }
                 Tile(title: "Not sure", isOn: answers.fiveK == nil) { answers.fiveK = nil }
             }
-            Text("Training days a week").font(Typo.headline)
-            TileRow(options: (3...6).map { ("\($0)", $0) }, selection: $answers.daysPerWeek)
-            Text("Longest session").font(Typo.headline)
-            TileRow(options: [("45 min", 45), ("60 min", 60), ("75 min", 75), ("90 min", 90)], selection: $answers.maxSessionMinutes)
             Text("Injuries, past race splits and your gym can sharpen the plan later, in Profile.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
@@ -184,18 +242,16 @@ struct IntakeFlow: View {
 // MARK: - Building
 
 private struct BuildingView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spin = false
 
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
-            ZStack {
-                ProgressRing(progress: 0.7, color: Palette.orange, lineWidth: 10)
-                    .rotationEffect(.degrees(spin ? 360 : 0))
-                    .animation(.linear(duration: 1.2).repeatForever(autoreverses: false), value: spin)
-                Image(systemName: "figure.run").font(.system(size: 30, weight: .bold)).foregroundStyle(Palette.orange)
-            }
-            .frame(width: 96, height: 96)
+            LogoMark()
+                .frame(width: 96, height: 96)
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .animation(reduceMotion ? nil : .linear(duration: 2.4).repeatForever(autoreverses: false), value: spin)
             Text("Building your plan").font(Typo.title)
             Text("Setting your segment targets, phases and every session.")
                 .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -206,19 +262,117 @@ private struct BuildingView: View {
     }
 }
 
-// MARK: - Tiles
+// MARK: - Save the plan (after Sign Up)
 
-struct StepDots: View {
-    let count: Int
-    let current: Int
+/// "Create your account to save your plan": Apple, Google, or stay a guest.
+private struct SavePlanView: View {
+    @Environment(AppModel.self) private var app
+    var onDone: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<count, id: \.self) { i in
-                Capsule().fill(i <= current ? Palette.orange : Palette.line).frame(height: 6)
+        VStack(spacing: 0) {
+            Spacer()
+            VStack(spacing: 14) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 80))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Palette.green)
+                    .popIn()
+                Text("Your plan is set").font(Typo.title).riseIn(delay: 0.1)
+                Text("Create your account to keep your plan on every device and train with friends.")
+                    .font(Typo.body).foregroundStyle(Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .riseIn(delay: 0.16)
             }
+            Spacer()
+            AccountButtons(intent: .save, onDone: onDone).riseIn(delay: 0.22)
+            Button("Not Now, Stay a Guest", action: onDone)
+                .font(.headline)
+                .foregroundStyle(Palette.accentText)
+                .frame(minHeight: 44)
+                .padding(.top, 6)
+            Text("Guest plans stay on this phone until you sign in.")
+                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
-        .accessibilityHidden(true)
+        .padding(20)
+    }
+}
+
+// MARK: - Controls
+
+/// A selectable row card with an icon tile and a check.
+struct ChoiceRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let color: Color
+    let tint: Color
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                IconTile(symbol, color: color, tint: tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(.callout, weight: .semibold))
+                    Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer()
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(isOn ? Palette.accent : Palette.separator)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
+                .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
+            .foregroundStyle(Palette.textPrimary)
+        }
+        .buttonStyle(.plain)
+        .animation(Motion.pop, value: isOn)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// iOS-style segmented choice with a sliding white thumb.
+struct Segmented<Value: Hashable>: View {
+    let title: String
+    let options: [(String, Value)]
+    @Binding var selection: Value
+    @Namespace private var thumb
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            HStack(spacing: 2) {
+                ForEach(options, id: \.1) { label, value in
+                    Button {
+                        withAnimation(Motion.pop) { selection = value }
+                    } label: {
+                        Text(label)
+                            .font(.system(.subheadline, weight: selection == value ? .semibold : .regular))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .foregroundStyle(Palette.textPrimary)
+                            .background {
+                                if selection == value {
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Palette.card)
+                                        .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                                        .matchedGeometryEffect(id: "thumb", in: thumb)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == value ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(Palette.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
     }
 }
 
@@ -230,57 +384,15 @@ struct Tile: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(.subheadline, weight: .semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(isOn ? .white : Palette.ink)
-                .background(isOn ? Palette.ink : Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(isOn ? .clear : Palette.line, lineWidth: 1.5))
+                .foregroundStyle(isOn ? Palette.accentText : Palette.textPrimary)
+                .background(isOn ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(isOn ? Palette.accent : Palette.fill, lineWidth: 2))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-struct TileRow<Value: Hashable>: View {
-    let options: [(String, Value)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(options, id: \.1) { label, value in
-                Tile(title: label, isOn: selection == value) { selection = value }
-            }
-        }
-    }
-}
-
-struct BigTile: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(isOn ? Palette.ink : Palette.orange)
-                    .frame(width: 48, height: 48)
-                    .background(isOn ? Palette.orange : Palette.orangeTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typo.headline)
-                    Text(subtitle).font(Typo.caption).foregroundStyle(isOn ? Palette.textOnDarkSecondary : Palette.textSecondary)
-                }
-                Spacer()
-                if isOn { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.orange) }
-            }
-            .padding(16)
-            .foregroundStyle(isOn ? .white : Palette.ink)
-            .background(isOn ? Palette.ink : Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-        }
-        .buttonStyle(.plain)
+        .animation(Motion.pop, value: isOn)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

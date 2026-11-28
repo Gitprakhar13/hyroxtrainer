@@ -6,138 +6,120 @@ import SwiftUI
 struct LiveTodayView: View {
     @Environment(AppModel.self) private var app
     let plan: PlanTree
-    @State private var logging: PlannedSession?
+    @State private var logging: LogTarget?
+    @State private var workout: WorkoutPlan?
+
+    /// A session to log, with minutes from a finished workout if there was one.
+    struct LogTarget: Identifiable {
+        var session: PlannedSession
+        var minutes: Int?
+        var id: UUID { session.id }
+    }
 
     var body: some View {
         let today = app.plans.today
         let day = today?.date ?? .today
         let week = plan.week(for: day)
-        Screen(title: "Today", showsSampleBanner: false) {
-            PlanHeroCard(plan: plan, daysToRace: today?.plan?.daysToRace)
-                .overlay(alignment: .trailing) {
-                    if let week {
-                        ZStack {
-                            ProgressRing(progress: Double(week.number) / Double(max(plan.weeks.count, 1)), color: Palette.orange, lineWidth: 8)
-                            VStack(spacing: 0) {
-                                Text("Wk \(week.number)").font(.system(size: 15, weight: .heavy))
-                                Text("of \(plan.weeks.count)").font(Typo.micro).foregroundStyle(Palette.textOnDarkSecondary)
-                            }
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: 72, height: 72)
-                        .padding(.trailing, 18)
-                    }
-                }
+        let lit = Self.stationsOnPace(plan.prediction)
+        Screen(title: "Today", eyebrow: eyebrow(day: day, week: week)) {
+            EmptyView()
+        } content: {
+            RaceRingCard(
+                lit: lit,
+                predicted: plan.prediction?.totalSeconds,
+                goal: plan.goal?.targetSeconds,
+                headline: plan.prediction == nil ? plan.name : "\(lit.filter { $0 }.count) of 8 stations on pace",
+                detail: ringDetail(lit),
+                daysToGo: today?.plan?.daysToRace
+            )
 
             let sessions = today?.sessions ?? []
             if sessions.isEmpty {
                 Card(background: Palette.tealTint) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Rest day", systemImage: TrainingKind.rest.symbol).font(Typo.headline)
-                        if let next = today?.nextSession {
-                            Text("Next: \(next.title), \(next.scheduledOn.weekdayShort())").font(Typo.body)
+                    HStack(spacing: 12) {
+                        IconTile(TrainingKind.rest.symbol, color: Palette.tealText, tint: Palette.card)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Rest day").font(Typo.headline)
+                            if let next = today?.nextSession {
+                                Text("Next: \(next.title), \(next.scheduledOn.weekdayShort())").font(Typo.caption)
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
                         }
                     }
-                    .foregroundStyle(Palette.ink)
                 }
+                .riseIn(delay: 0.42)
             }
-            ForEach(sessions) { session in
-                TodaySessionCard(session: session, log: today?.log(for: session)) { logging = session }
+            ForEach(Array(sessions.enumerated()), id: \.element.id) { i, session in
+                let log = today?.log(for: session)
+                VStack(spacing: 2) {
+                    SessionHeroCard(
+                        title: session.title,
+                        kind: session.kind,
+                        minutes: session.targetMinutes,
+                        chips: session.blocks.prefix(4).map(\.label),
+                        rationale: session.rationale,
+                        status: status(log: log, session: session)
+                    ) {
+                        workout = WorkoutPlan(session: session)
+                    }
+                    if log == nil && session.status != .skipped {
+                        Button("Already Done? Log It") { logging = LogTarget(session: session) }
+                            .font(.system(.subheadline, weight: .semibold))
+                            .foregroundStyle(Palette.accentText)
+                            .frame(minHeight: 44)
+                    }
+                }
+                .riseIn(i, delay: 0.42)
             }
 
             if let week {
-                WeekStrip(week: week, today: day, logs: app.plans.weekLogs + (today?.logs ?? []))
+                let logs = app.plans.weekLogs + (today?.logs ?? [])
+                WeekTiles(days: (0..<7).map { offset in
+                    let d = week.startDate.adding(days: offset)
+                    let s = week.sessions.first { $0.scheduledOn == d && $0.status != .removed }
+                    return DayTile(id: d.iso, label: String(d.weekdayShort().prefix(1)), name: d.weekdayShort(),
+                                   title: s?.title ?? "Rest", kind: s?.kind ?? .rest,
+                                   done: s.map { s in logs.contains { $0.sessionId == s.id } } ?? false,
+                                   isToday: d == day)
+                })
+                .riseIn(delay: 0.48)
             }
             if let message = app.plans.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
             }
         }
-        .refreshable { await app.plans.refresh() }
-        .sheet(item: $logging) { LogSessionSheet(session: $0) }
-    }
-}
-
-struct TodaySessionCard: View {
-    let session: PlannedSession
-    let log: WorkoutLog?
-    var onLog: () -> Void
-
-    var body: some View {
-        Card(background: session.kind.tint) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    KindBadge(session.kind, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("TODAY · \(session.kind.label.uppercased())").font(Typo.micro).foregroundStyle(session.kind.color)
-                        Text(session.title).font(.system(size: 20, weight: .heavy))
-                    }
-                    Spacer()
-                    Text("\(session.targetMinutes) min").font(.system(size: 14, weight: .bold))
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(session.blocks) { block in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Circle().fill(session.kind.color).frame(width: 6, height: 6)
-                            Text(block.label).font(.system(size: 15, weight: .semibold))
-                            Text(block.detail).font(Typo.body).foregroundStyle(Palette.textSecondary)
-                        }
-                    }
-                }
-                if let rationale = session.rationale {
-                    Label(rationale, systemImage: "lightbulb.fill").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                }
-                if let log {
-                    Label("\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · RPE \($0)" } ?? "")",
-                          systemImage: "checkmark.circle.fill")
-                        .font(Typo.headline).foregroundStyle(Palette.teal)
-                } else if session.status == .skipped {
-                    Label("Skipped", systemImage: "forward.fill").font(Typo.headline).foregroundStyle(Palette.textSecondary)
-                } else {
-                    Button("Log it", action: onLog).buttonStyle(.primary)
-                }
-            }
-            .foregroundStyle(Palette.ink)
+        .refreshable {
+            await app.plans.refresh()
+            await app.plans.refreshHistory()
+        }
+        .sheet(item: $logging) { LogSessionSheet(session: $0.session, minutes: $0.minutes) }
+        .workoutCover(item: $workout) { running in
+            WorkoutView(plan: running) { workout = nil }
         }
     }
-}
 
-/// Seven days of the current week, with done marks.
-struct WeekStrip: View {
-    let week: PlanWeek
-    let today: LocalDay
-    let logs: [WorkoutLog]
+    private func eyebrow(day: LocalDay, week: PlanWeek?) -> String {
+        let weekday = day.date().formatted(.dateTime.weekday(.wide))
+        guard let week else { return weekday }
+        return "\(weekday), week \(week.number) of \(plan.weeks.count)"
+    }
 
-    var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("This week").font(Typo.headline)
-                    Spacer()
-                    if week.isDeload { Text("Lighter week").font(Typo.caption).foregroundStyle(Palette.teal) }
-                }
-                HStack(spacing: 6) {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let day = week.startDate.adding(days: offset)
-                        let session = week.sessions.first { $0.scheduledOn == day && $0.status != .removed }
-                        let kind = session?.kind ?? .rest
-                        let done = session.map { s in logs.contains { $0.sessionId == s.id } } ?? false
-                        VStack(spacing: 6) {
-                            Text(day.weekdayShort()).font(Typo.micro).foregroundStyle(Palette.textSecondary)
-                            ZStack {
-                                Circle().fill(done ? kind.color : kind.tint)
-                                Image(systemName: done ? "checkmark" : kind.symbol)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(done ? .white : kind.color)
-                            }
-                            .frame(width: 36, height: 36)
-                            .overlay(Circle().stroke(day == today ? Palette.ink : .clear, lineWidth: 2))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(day.weekdayShort()), \(session?.title ?? "Rest")\(done ? ", done" : "")")
-                    }
-                }
-            }
+    private func ringDetail(_ lit: [Bool]) -> String {
+        guard plan.prediction != nil else { return "Add a 5 km time in Profile to see your predicted finish." }
+        let behind = zip(Stations.names, lit).filter { !$0.1 }.map(\.0)
+        return behind.isEmpty ? "Every station is on goal pace." : "\(ListFormatter.localizedString(byJoining: behind)) need work."
+    }
+
+    private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
+        if let log {
+            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · RPE \($0)" } ?? "")"
         }
+        return session.status == .skipped ? "Skipped" : nil
+    }
+
+    /// A station is on pace when its predicted time is at or under target.
+    static func stationsOnPace(_ prediction: Prediction?) -> [Bool] {
+        guard let gaps = prediction?.stationGapSeconds else { return Array(repeating: false, count: 8) }
+        return (0..<8).map { $0 < gaps.count && gaps[$0] <= 0 }
     }
 }
