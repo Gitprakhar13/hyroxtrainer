@@ -111,12 +111,12 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
 
     var summaries: [PlanSummary] = []
     var deleteFailure: CoreAPIError?
-    private(set) var deleted: [UUID] = []
+    private(set) var deletedPlans: [UUID] = []
     func plans() async throws -> [PlanSummary] { try check(); return summaries }
     func delete(plan id: UUID) async throws {
         try check()
         if let deleteFailure { throw deleteFailure }
-        deleted.append(id)
+        deletedPlans.append(id)
         summaries.removeAll { $0.id == id }
     }
 
@@ -316,11 +316,11 @@ final class PlanStoreTests: XCTestCase {
 
         let refused = await store.delete(active)
         XCTAssertFalse(refused, "the active plan is never deleted; switch first")
-        XCTAssertEqual(api.deleted, [])
+        XCTAssertEqual(api.deletedPlans, [])
 
         let ok = await store.delete(paused)
         XCTAssertTrue(ok)
-        XCTAssertEqual(api.deleted, [paused.id])
+        XCTAssertEqual(api.deletedPlans, [paused.id])
         XCTAssertEqual(store.plans.map(\.id), [active.id])
     }
 
