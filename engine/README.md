@@ -34,3 +34,24 @@ Example request:
  "race_date": "2027-03-13", "days_per_week": 5, "benchmarks": {"one_km_s": 240},
  "constraints": {"avoid_body_areas": ["knees"], "intensity_cap": null}}
 ```
+
+## The AI coach (Gemini)
+
+Gemini 2.5 Flash on Vertex AI writes plans and coaching changes; the rules
+check its work and stay as the fallback.
+
+- `ai_planner.py`: plan in two steps (outline of every week, then the
+  sessions' descriptions and steps four weeks per call, in parallel). The
+  output fills the same plan records the app shows (description in
+  `rationale`, steps as blocks). Guardrail breaks go back to Gemini with the
+  problems listed; the rule plan is used if it still fails.
+- `coach.py`: the weekly review on the Sunday `feedback.evaluate` job. At most
+  two suggestions (swap, scale or rebuild ahead), within the tier's limits;
+  pain and red-readiness rule suggestions are always kept.
+- `context.py`: what the coach sees beyond the intake: recent training and,
+  with the health sync consent, daily health summaries. No name, email or ids.
+- `progression.py` + `validator.py`: running level (beginner, novice,
+  runner) and the guardrails every plan must pass.
+- `gemini.py`: the Vertex AI client (no API key; the Cloud Run service
+  account signs in). `GEMINI_MODEL`, `GEMINI_LOCATION`, `GEMINI_PROJECT`;
+  `GEMINI_DISABLED=1` turns the AI off (rule plans only).

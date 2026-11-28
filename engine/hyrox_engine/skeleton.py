@@ -23,6 +23,24 @@ class Constraints:
 
 
 @dataclass(frozen=True)
+class Athlete:
+    """About the athlete (intake, health data consent). All optional."""
+    experience: str | None = None  # first_race | some_races | many_races
+    age: int | None = None
+    height_cm: int | None = None
+    weight_kg: int | None = None
+    sex: str | None = None  # men | women
+
+
+# How much running the athlete can do now, slowest first.
+RUNNING_LEVELS = ("beginner", "novice", "runner")
+# Longest single run (seconds) allowed in the first two weeks, by level.
+FIRST_WEEKS_MAX_RUN_S = {"beginner": 180, "novice": 40 * 60, "runner": None}
+# Joints that make running higher risk when an athlete flags them.
+RUN_IMPACT_AREAS = frozenset({"knees", "ankles", "hips"})
+
+
+@dataclass(frozen=True)
 class PlanRequest:
     start_date: date
     tier: str  # finisher | racer
@@ -37,6 +55,7 @@ class PlanRequest:
     past_splits: PastSplits | None = None
     benchmarks: Benchmarks = field(default_factory=Benchmarks)
     constraints: Constraints = field(default_factory=Constraints)
+    athlete: Athlete = field(default_factory=Athlete)
     # Doubles: this partner's share of station work. Relay: rounds run.
     work_split: float = 0.5
     relay_rounds: tuple[int, ...] = (1, 2)
@@ -54,6 +73,42 @@ class PlanRequest:
             raise ValueError("race date must be after the start date")
         if self.goal_type != "finish" and self.goal_seconds is None:
             raise ValueError("a time goal needs goal_seconds")
+
+
+def running_level(req: PlanRequest) -> str:
+    """beginner: can't yet run 20 minutes non-stop (no 5K time and no race
+    behind them, or a 5K slower than 35 min). novice: runs, but not much
+    (5K over 30 min, or no time but some races). runner: everyone else.
+    Sore knees, ankles or hips drop a runner to novice. [Guess] thresholds."""
+    five_k = req.benchmarks.five_km_s
+    one_k = req.benchmarks.one_km_s
+    if five_k is None and one_k is not None:
+        five_k = one_k * 5 + 60
+    raced = req.athlete.experience in ("some_races", "many_races") or req.past_splits is not None
+    if five_k is None and req.past_splits is not None:
+        # Race km splits include fatigue from the stations; a 6:30/km race
+        # average is roughly a 30 minute fresh 5K [Guess].
+        avg_km = sum(req.past_splits.runs) / len(req.past_splits.runs)
+        five_k = round((avg_km - 30) * 5)
+    if five_k is None:
+        level = "novice" if raced else "beginner"
+    elif five_k >= 35 * 60:
+        level = "beginner" if not raced else "novice"
+    elif five_k >= 30 * 60:
+        level = "novice"
+    else:
+        level = "runner"
+    if level == "runner" and req.constraints.avoid_body_areas & RUN_IMPACT_AREAS:
+        level = "novice"
+    return level
+
+
+def has_pace_basis(req: PlanRequest) -> bool:
+    """Paces need something real behind them: a time goal, a benchmark or
+    past splits. Without one, runs are set by effort only."""
+    b = req.benchmarks
+    return (req.goal_seconds is not None or b.five_km_s is not None or b.one_km_s is not None
+            or req.past_splits is not None)
 
 
 @dataclass(frozen=True)

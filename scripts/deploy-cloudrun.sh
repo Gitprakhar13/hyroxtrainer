@@ -14,6 +14,9 @@
 #   hyrox-engine      worker; drains ops.jobs on POST /drain (token protected)
 #   hyrox-api         Core API the app calls; wakes the worker after queueing
 #   hyrox-engine-sweep  Cloud Scheduler call to /drain every 5 min, for retries
+#
+# The engine writes plans with Gemini through Vertex AI, signed in as the
+# runtime service account (no API key). GEMINI_MODEL overrides the model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -35,7 +38,7 @@ echo "Project $PROJECT, region $REGION"
 
 echo "==> Enabling APIs (first run takes a minute)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com cloudscheduler.googleapis.com --quiet
+  secretmanager.googleapis.com cloudscheduler.googleapis.com aiplatform.googleapis.com --quiet
 
 secret_exists() { gcloud secrets describe "$1" >/dev/null 2>&1; }
 
@@ -61,6 +64,9 @@ RUNTIME_SA="${NUMBER}-compute@developer.gserviceaccount.com"
 # Source deploys build with the same account on newer projects.
 gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUNTIME_SA" \
   --role=roles/run.builder --condition=None --quiet >/dev/null
+# The engine calls Gemini on Vertex AI as this account.
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUNTIME_SA" \
+  --role=roles/aiplatform.user --condition=None --quiet >/dev/null
 for s in hyrox-database-url hyrox-worker-token; do
   gcloud secrets add-iam-policy-binding "$s" --member="serviceAccount:$RUNTIME_SA" \
     --role=roles/secretmanager.secretAccessor --quiet >/dev/null
@@ -70,7 +76,8 @@ echo "==> Deploying the engine worker"
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
   --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
-  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 120
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT" \
+  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
 
 echo "==> Deploying the Core API"
@@ -93,7 +100,7 @@ redacted() {
   fi
 }
 SWEEP=(--location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
-       --attempt-deadline 120s --quiet)
+       --attempt-deadline 300s --quiet)
 # create takes --headers; update takes --update-headers.
 if gcloud scheduler jobs describe hyrox-engine-sweep --location "$SCHEDULER_REGION" >/dev/null 2>&1; then
   redacted gcloud scheduler jobs update http hyrox-engine-sweep "${SWEEP[@]}" --update-headers "Authorization=Bearer $TOKEN"

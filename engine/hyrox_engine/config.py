@@ -51,6 +51,10 @@ class RuleConfig:
     # Volume stops rising at this multiple of week 1, and holds in peak.
     max_volume_multiplier: float = 1.4
     max_ai_retries: int = 2
+    # A week may always add this much load (minutes x RPE) over the last
+    # normal week, so low-volume beginners can still build: 60 is 15 min
+    # of easy running [Guess].
+    load_rise_floor: int = 60
 
     def tier(self, name: str) -> TierConfig:
         return self.tiers[name]

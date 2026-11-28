@@ -31,12 +31,27 @@ import sys
 import time
 import traceback
 
+from datetime import datetime, timezone
+
 from .config import DEFAULT_CONFIG
 from .generator import GeneratedPlan, generate_plan
 from .requests import parse_request
 from . import feedback_db
 
 KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply"]
+
+_planner = None
+
+
+def default_planner():
+    """Gemini planner from the environment, or None (rule plans only)."""
+    global _planner
+    if _planner is None:
+        from .ai_planner import GeminiPlanner
+        from .gemini import GeminiClient
+        client = GeminiClient.from_env()
+        _planner = GeminiPlanner(client) if client else False
+    return _planner or None
 
 
 def _connect(url: str):
@@ -45,6 +60,18 @@ def _connect(url: str):
     # prepare_threshold=None: no server-side prepared statements, so the
     # connection also works through Supabase's connection pooler.
     return psycopg.connect(url, prepare_threshold=None)
+
+
+def requeue_stale(conn, minutes: int = 10) -> int:
+    """Jobs left running by an instance that stopped (Cloud Run timeout or
+    scale-down mid-job) go back in the queue, or die after their attempts."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("""update ops.jobs
+                          set status = case when attempts >= max_attempts then 'dead' else 'queued' end,
+                              locked_by = null, last_error = coalesce(last_error, 'worker stopped mid-job')
+                        where status = 'running' and locked_at < now() - make_interval(mins => %s)""",
+                    (minutes,))
+        return cur.rowcount
 
 
 def claim(conn, worker_id: str):
@@ -148,7 +175,18 @@ def _finish(conn, job: dict, result: dict) -> dict:
 def generate(conn, job: dict, personalizer=None) -> str:
     payload = job["payload"]
     req = parse_request(payload["request"])
+    personalizer = personalizer if personalizer is not None else default_planner()
+    if personalizer is not None and hasattr(personalizer, "with_context"):
+        from .context import load_context
+        with conn.transaction(), conn.cursor() as cur:
+            ctx = load_context(cur, job["user_id"], datetime.now(timezone.utc).date())
+        personalizer = personalizer.with_context(ctx)
+    usage = getattr(getattr(personalizer, "client", None), "usage", None)
+    before = usage.to_dict() if usage is not None else None
     plan = generate_plan(req, personalizer=personalizer, config=DEFAULT_CONFIG)
+    if usage is not None:
+        after = usage.to_dict()
+        plan.attempts.append({"usage": {k: after[k] - before[k] for k in after}})
     with conn.transaction(), conn.cursor() as cur:
         # The goal must still belong to the job's user (it may have been deleted).
         cur.execute("select 1 from plans.goals where id = %s and user_id = %s",
@@ -222,6 +260,7 @@ def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
     deadline = time.monotonic() + budget_seconds
     with _connect(url) as conn:
         conn.autocommit = True
+        requeue_stale(conn)
         feedback_db.schedule_weekly(conn)
         while time.monotonic() < deadline and run_once(conn, worker_id):
             done += 1

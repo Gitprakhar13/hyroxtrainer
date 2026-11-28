@@ -413,6 +413,15 @@ components:
             avoid_body_areas: { type: array, items: { type: string } }
             avoid_exercises: { type: array, items: { type: string } }
             intensity_cap: { type: integer, minimum: 1, maximum: 10 }
+        athlete:
+          description: About the athlete, for the AI coach. Needs the health_data consent (403 consent_required otherwise).
+          type: object
+          properties:
+            experience: { type: string, enum: [first_race, some_races, many_races] }
+            age: { type: integer, minimum: 13, maximum: 100 }
+            height_cm: { type: integer, minimum: 100, maximum: 250 }
+            weight_kg: { type: integer, minimum: 30, maximum: 250 }
+            sex: { type: string, enum: [men, women] }
         work_split: { type: number, exclusiveMinimum: 0, maximum: 1 }
         relay_rounds: { type: array, items: { type: integer, minimum: 1, maximum: 8 } }
 

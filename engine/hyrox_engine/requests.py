@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from .prediction import Benchmarks
-from .skeleton import Constraints, PlanRequest
+from .skeleton import Athlete, Constraints, PlanRequest
 from .targets import PastSplits
 
 
@@ -17,6 +17,7 @@ def parse_request(d: dict) -> PlanRequest:
     splits = d.get("past_splits")
     bench = d.get("benchmarks") or {}
     cons = d.get("constraints") or {}
+    ath = d.get("athlete") or {}
     return PlanRequest(
         start_date=date.fromisoformat(d["start_date"]),
         tier=d["tier"],
@@ -38,6 +39,13 @@ def parse_request(d: dict) -> PlanRequest:
             avoid_body_areas=frozenset(cons.get("avoid_body_areas", [])),
             avoid_exercises=frozenset(cons.get("avoid_exercises", [])),
             intensity_cap=cons.get("intensity_cap"),
+        ),
+        athlete=Athlete(
+            experience=ath.get("experience"),
+            age=ath.get("age"),
+            height_cm=ath.get("height_cm"),
+            weight_kg=ath.get("weight_kg"),
+            sex=ath.get("sex"),
         ),
         work_split=d.get("work_split", 0.5),
         relay_rounds=tuple(d.get("relay_rounds", (1, 2))),

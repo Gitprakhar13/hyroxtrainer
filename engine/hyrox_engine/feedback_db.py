@@ -150,6 +150,9 @@ def evaluate_job(conn, job: dict) -> dict:
                           request is not None, taper_start, tuple(upcoming), tuple(history))
 
         drafts = evaluate(state, trigger, ctx, open_rules, created_7d, cfg)
+        source = "rules"
+        if trigger == "weekly":
+            drafts, source = _ai_review(cur, user_id, request, state, ctx, drafts, today)
         stored = 0
         for d in drafts:
             cur.execute(
@@ -163,7 +166,24 @@ def evaluate_job(conn, job: dict) -> dict:
                  json.dumps(d.evidence), json.dumps(d.change), d.affects_from, d.affects_to,
                  d.affects_sessions, cfg.version, version, d.expires_in_days))
             stored += cur.rowcount
-    return {"state_day": today.isoformat(), "suggestions": stored}
+    return {"state_day": today.isoformat(), "suggestions": stored, "source": source}
+
+
+def _ai_review(cur, user_id, request, state, ctx, drafts, today):
+    """The weekly coach review by Gemini (coach.py), when it is configured."""
+    from .worker import default_planner
+    planner = default_planner()
+    if planner is None or request is None:
+        return drafts, "rules"
+    from .ai_planner import athlete_brief
+    from .coach import weekly_review
+    from .context import load_context
+    brief = athlete_brief(parse_request(request), None, load_context(cur, user_id, today))
+    review = weekly_review(planner.client, brief, state, ctx, drafts, today)
+    for d in review.drafts:
+        if d.evidence.get("by") == "ai" and review.summary:
+            d.evidence["week_summary"] = review.summary
+    return review.drafts, review.source
 
 
 # --- Applying an accepted suggestion -----------------------------------------
@@ -211,13 +231,44 @@ def _scale(cur, ids: list[str], factor: float, reason: str) -> int:
     return len(changed)
 
 
+def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
+    """Gemini rewrites the weeks from from_date with the change and the
+    athlete's latest training and health in view. None (use the rule
+    rebuild) when Gemini is off or its plan fails the guardrails."""
+    from dataclasses import replace as dc_replace
+    from .worker import default_planner
+    planner = default_planner()
+    if planner is None:
+        return None
+    from .context import load_context
+    from .generator import generate_plan
+    cur.execute("select user_id from plans.plans where id = %s", (plan_id,))
+    user_id = cur.fetchone()[0]
+    if change.get("days_per_week"):
+        req = dc_replace(req, days_per_week=change["days_per_week"])
+    ctx = load_context(cur, user_id, date.today())
+    ctx["coach_change"] = {
+        "from": from_date.isoformat(),
+        "volume_vs_original": change.get("volume_factor", 1.0),
+        "days_per_week": change.get("days_per_week"),
+        "why": change.get("reason"),
+        "note": "Rewrite the weeks from this date with this change; earlier weeks already happened.",
+    }
+    plan = generate_plan(req, personalizer=planner.with_context(ctx), config=DEFAULT_CONFIG)
+    if plan.generator == "template":
+        return None
+    return [w for w in plan.weeks if w.start_date >= from_date]
+
+
 def _regenerate(cur, plan_id, request: dict | None, change: dict) -> int:
     if request is None:
         raise ValueError("plan has no stored request to rebuild from")
     req = parse_request(request)
     from_date = date.fromisoformat(change["from_date"])
-    weeks = rebuild_from(req, from_date, change.get("volume_factor", 1.0), change.get("days_per_week"),
-                         DEFAULT_CONFIG)
+    weeks = _ai_rebuild(cur, plan_id, req, from_date, change)
+    if weeks is None:
+        weeks = rebuild_from(req, from_date, change.get("volume_factor", 1.0), change.get("days_per_week"),
+                             DEFAULT_CONFIG)
     # Drop the planned sessions being replaced (never ones already logged).
     cur.execute(
         """delete from plans.sessions s
