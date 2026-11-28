@@ -1,0 +1,40 @@
+// swift-tools-version: 6.0
+// Shared code for the HyroxTrainer app. Feature modules start as targets in
+// this one package and can move to their own packages as they grow
+// (architecture doc, "iOS client").
+import PackageDescription
+
+let package = Package(
+    name: "HyroxKit",
+    platforms: [.iOS(.v17), .macOS(.v14)],
+    products: [
+        .library(name: "AppFeature", targets: ["AppFeature"]),
+        .library(name: "AuthKit", targets: ["AuthKit"]),
+        .library(name: "HyroxCore", targets: ["HyroxCore"]),
+        .library(name: "DesignSystem", targets: ["DesignSystem"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/supabase/supabase-swift.git", from: "2.55.8"),
+        .package(url: "https://github.com/google/GoogleSignIn-iOS.git", from: "9.0.0"),
+    ],
+    targets: [
+        // Colors, type, cards, rings, training-kind icons (screens V2).
+        .target(name: "DesignSystem", dependencies: ["HyroxCore"]),
+        // Config, models, sample plan, local store.
+        .target(name: "HyroxCore"),
+        // Guest, Apple and Google sign-in on Supabase Auth.
+        .target(
+            name: "AuthKit",
+            dependencies: [
+                "HyroxCore",
+                .product(name: "Supabase", package: "supabase-swift"),
+                .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS", condition: .when(platforms: [.iOS])),
+            ]
+        ),
+        // App shell: welcome, sample plan tabs, sign-in sheet.
+        .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem"]),
+        .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"]),
+        .testTarget(name: "AuthKitTests", dependencies: ["AuthKit"]),
+    ],
+    swiftLanguageModes: [.v5]
+)

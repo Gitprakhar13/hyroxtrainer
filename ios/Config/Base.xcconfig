@@ -1,0 +1,14 @@
+// Shared build settings. Values for your machine go in Secrets.xcconfig
+// (copy Secrets.example.xcconfig; it is gitignored).
+APP_BUNDLE_ID = com.hyroxtrainer.app
+APPLE_TEAM_ID =
+
+// Local Supabase from `supabase start`. The $() stops xcconfig treating
+// "//" as a comment.
+SUPABASE_URL = http:/$()/127.0.0.1:54321
+SUPABASE_ANON_KEY =
+
+GOOGLE_IOS_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.unset
+
+#include? "Secrets.xcconfig"

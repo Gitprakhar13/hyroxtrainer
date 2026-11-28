@@ -1,0 +1,71 @@
+# Supabase CLI config for local development (`supabase start`).
+# Hosted projects (dev, staging, production) are configured in the Supabase
+# dashboard; keep these values in sync with them. Secrets come from env vars,
+# see docs/setup.md.
+project_id = "hyroxtrainer"
+
+[api]
+enabled = true
+port = 54321
+# Nothing is exposed through the auto-generated REST API: the app talks to the
+# Core API, which connects to Postgres directly. Module schemas stay private.
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+[auth]
+enabled = true
+site_url = "hyroxtrainer://auth-callback"
+additional_redirect_urls = ["hyroxtrainer://auth-callback"]
+# Short-lived access tokens (about 1 hour) with rotating refresh tokens.
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+# Guests get a real (anonymous) user on first launch; Apple or Google is
+# linked onto the same user later (ACC-3, ACC-4).
+enable_anonymous_sign_ins = true
+# Lets a guest link Apple or Google onto their anonymous user.
+enable_manual_linking = true
+
+[auth.rate_limit]
+anonymous_users = 30
+
+[auth.email]
+# No passwords: sign-in is Apple, Google or guest only.
+enable_signup = false
+
+[auth.sms]
+enable_signup = false
+
+# Native Sign in with Apple: the app sends Apple's ID token and Supabase
+# verifies it. client_id is the iOS bundle id (comma separate several).
+[auth.external.apple]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+skip_nonce_check = false
+
+# Native Google Sign-In: the app sends Google's ID token. client_id must list
+# the iOS client id (and the web client id, if one is used).
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = false
