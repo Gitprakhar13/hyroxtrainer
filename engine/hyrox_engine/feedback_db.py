@@ -154,6 +154,7 @@ def evaluate_job(conn, job: dict) -> dict:
         if trigger == "weekly":
             drafts, source = _ai_review(cur, user_id, request, state, ctx, drafts, today)
         stored = 0
+        created: list[tuple[str, str, str]] = []
         for d in drafts:
             cur.execute(
                 """insert into engine.suggestions
@@ -161,12 +162,30 @@ def evaluate_job(conn, job: dict) -> dict:
                       affects_from, affects_to, affects_sessions, rules_version, plan_version, expires_at)
                    values (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s,
                            now() + make_interval(days => %s))
-                   on conflict (plan_id, rule_id) where status in ('pending', 'applying') do nothing""",
+                   on conflict (plan_id, rule_id) where status in ('pending', 'applying') do nothing
+                   returning id""",
                 (user_id, plan_id, d.rule_id, d.group, d.scope, trigger, d.title, d.reason,
                  json.dumps(d.evidence), json.dumps(d.change), d.affects_from, d.affects_to,
                  d.affects_sessions, cfg.version, version, d.expires_in_days))
-            stored += cur.rowcount
-    return {"state_day": today.isoformat(), "suggestions": stored, "source": source}
+            row = cur.fetchone()
+            if row:
+                stored += 1
+                created.append((str(row[0]), d.title, d.reason))
+        summary = next((d.evidence.get("week_summary") for d in drafts if d.evidence.get("week_summary")), None)
+        notified = _notify(conn, cur, user_id, trigger, today, logs, planned, created, summary)
+    return {"state_day": today.isoformat(), "suggestions": stored, "source": source, "notifications": notified}
+
+
+def _notify(conn, cur, user_id, trigger, today, logs, planned, created, summary) -> int:
+    """Queue the coach's pushes. A failure here never undoes the evaluation."""
+    from .notify import queue_after_evaluate
+    try:
+        with conn.transaction():  # a savepoint
+            return queue_after_evaluate(cur, user_id, trigger, today, logs, planned, created, summary)
+    except Exception as exc:
+        from .log import log
+        log("ERROR", f"Queueing coach notifications failed: {type(exc).__name__}: {exc}"[:300])
+        return 0
 
 
 def _ai_review(cur, user_id, request, state, ctx, drafts, today):
@@ -209,15 +228,18 @@ def _swap(cur, ids: list[str], reason: str) -> int:
     return len(rows)
 
 
-def _scale(cur, ids: list[str], factor: float, reason: str) -> int:
+def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None = None) -> int:
+    """Shorter or longer by factor; with rpe_cap also easier: the session's
+    and every step's target effort is capped (intensity, not just time)."""
     cur.execute(
         """update plans.sessions
               set target_minutes = least(240, greatest(15, (round(target_minutes * %s / 5.0) * 5)::int)),
+                  target_rpe = case when %s::int is null then target_rpe else least(target_rpe, %s::int) end,
                   source = 'edited', rationale = coalesce(rationale, '') || ' ' || %s
             where id = any(%s::uuid[]) and status = 'planned'
               and not exists (select 1 from training.workout_logs l where l.session_id = plans.sessions.id)
         returning id""",
-        (factor, f"Adjusted: {reason}", ids))
+        (factor, rpe_cap, rpe_cap, f"Adjusted: {reason}", ids))
     changed = [r[0] for r in cur.fetchall()]
     if changed:
         cur.execute(
@@ -225,9 +247,15 @@ def _scale(cur, ids: list[str], factor: float, reason: str) -> int:
                   set duration_s = case when duration_s is null then null
                                         else greatest(60, (duration_s * %s)::int) end,
                       distance_m = case when distance_m is null then null
-                                        else greatest(100, (round(distance_m * %s / 100.0) * 100)::int) end
+                                        else greatest(100, (round(distance_m * %s / 100.0) * 100)::int) end,
+                      -- An easier step is also a slower one: about 8 percent off the pace.
+                      target_pace_s_km = case when %s::int is not null and target_rpe > %s::int
+                                                   and target_pace_s_km is not null
+                                              then least(900, round(target_pace_s_km * 1.08))::int
+                                              else target_pace_s_km end,
+                      target_rpe = case when %s::int is null then target_rpe else least(target_rpe, %s::int) end
                 where session_id = any(%s::uuid[])""",
-            (factor, factor, changed))
+            (factor, factor, rpe_cap, rpe_cap, rpe_cap, rpe_cap, changed))
     return len(changed)
 
 
@@ -334,7 +362,7 @@ def apply_job(conn, job: dict) -> dict:
         if op == "swap":
             changed = _swap(cur, change["session_ids"], reason)
         elif op == "scale":
-            changed = _scale(cur, change["session_ids"], float(change["factor"]), reason)
+            changed = _scale(cur, change["session_ids"], float(change["factor"]), reason, change.get("rpe_cap"))
         elif op == "regenerate":
             changed = _regenerate(cur, plan_id, request, change)
         else:

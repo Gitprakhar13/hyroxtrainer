@@ -207,12 +207,14 @@ class CoachFake:
                   "reason": "Sessions have been easy and fully done."}
         if self.kind == "scale_sessions":
             change.update(session_ids=ids[:1], factor=0.8)
+        elif self.kind == "ease_sessions":  # lower intensity, same length
+            change.update(kind="scale_sessions", session_ids=ids[:1], factor=1.0, rpe_cap=5)
         else:
             change.update(volume_factor=0.9)
         return {"summary": "A solid week.", "changes": [change]}
 
 
-@pytest.mark.parametrize("kind", ["scale_sessions", "rebuild_ahead"])
+@pytest.mark.parametrize("kind", ["scale_sessions", "ease_sessions", "rebuild_ahead"])
 def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind):
     import sys
     sys.path.insert(0, os.path.dirname(__file__))
@@ -253,6 +255,85 @@ def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind)
     status, result, err, _ = job(conn, ap)
     assert status == "succeeded", err
     assert result["sessions_changed"] > 0
+    if kind == "ease_sessions":
+        with conn.cursor() as cur:
+            cur.execute("""select max(s.target_rpe), max(b.target_rpe) from plans.sessions s
+                             left join plans.blocks b on b.session_id = s.id
+                            where s.id = any(%s::uuid[])""", (change["session_ids"],))
+            session_rpe, block_rpe = cur.fetchone()
+            assert session_rpe <= 5 and (block_rpe is None or block_rpe <= 5)
     if kind == "rebuild_ahead":
         # The rebuild went through Gemini, with the change in its context.
         assert any('"coach_change"' in p for p in fake.prompts)
+
+
+class FakeAPNs:
+    def __init__(self, answers=None):
+        self.answers, self.sent = answers or {}, []
+
+    def send(self, token, environment, payload, **kw):
+        self.sent.append((token, environment, payload))
+        return self.answers.get(token, (200, None))
+
+
+def test_logged_workout_queues_one_great_work_push_and_sends_it(conn):
+    from datetime import date, datetime, timedelta, timezone
+    from hyrox_engine import notify
+    uid, gid = make_user_and_goal(conn)
+    request = {**REQUEST, "start_date": (date.today() - timedelta(days=date.today().weekday())).isoformat(),
+               "race_date": (date.today() + timedelta(days=120)).isoformat()}
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
+    assert run_once(conn, "test")
+    pid = job(conn, jid)[1]["plan_id"]
+    good, dead = "ab" * 32, "cd" * 32
+    with conn.cursor() as cur:
+        cur.execute("select plans.activate_plan(%s)", (pid,))
+        for t in (good, dead):
+            cur.execute("""insert into notify.devices (token, user_id, environment, timezone)
+                           values (%s, %s, 'sandbox', 'UTC')""", (t, uid))
+        cur.execute("""insert into training.workout_logs (user_id, plan_id, completed_at, status, kind,
+                         duration_minutes, rpe, idempotency_key, source)
+                       values (%s, %s, now(), 'completed', 'run', 40, 6, %s, 'manual')""", (uid, pid, str(uuid.uuid4())))
+    for _ in range(2):  # a second log the same day: still one note
+        with conn.cursor() as cur:
+            cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('feedback.evaluate', %s, %s::jsonb)
+                           returning id""", (uid, json.dumps({"trigger": "log", "day": date.today().isoformat()})))
+            ev = cur.fetchone()[0]
+        assert run_once(conn, "test")
+        assert job(conn, ev)[0] == "succeeded", job(conn, ev)[2]
+    with conn.cursor() as cur:
+        cur.execute("select kind, send_after > now(), body from notify.messages where user_id = %s", (uid,))
+        rows = cur.fetchall()
+    assert len(rows) == 1 and rows[0][0] in ("great_work", "streak") and rows[0][1]
+    # Not due yet; then due (an hour on, 8 AM-safe since the zone is UTC).
+    fake = FakeAPNs({dead: (410, "Unregistered")})
+    assert notify.send_due(conn, fake) == 0 and not fake.sent
+    later = datetime.now(timezone.utc) + timedelta(hours=14)
+    assert notify.send_due(conn, fake, now=later) == 1
+    assert {t for t, _, _ in fake.sent} == {good, dead}
+    with conn.cursor() as cur:
+        cur.execute("select status from notify.messages where user_id = %s", (uid,))
+        assert cur.fetchone()[0] == "sent"
+        cur.execute("select token from notify.devices where user_id = %s", (uid,))
+        assert [r[0] for r in cur.fetchall()] == [good]  # Apple said the other is gone
+
+
+def test_without_a_phone_or_apns_nothing_piles_up(conn):
+    from datetime import date
+    from hyrox_engine import notify
+    uid, _ = make_user_and_goal(conn)
+    with conn.cursor() as cur:
+        cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('feedback.evaluate', %s, %s::jsonb)
+                       returning id""", (uid, json.dumps({"trigger": "log", "day": date.today().isoformat()})))
+    assert run_once(conn, "test")
+    with conn.cursor() as cur:
+        cur.execute("select count(*) from notify.messages where user_id = %s", (uid,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("""insert into notify.devices (token, user_id, environment) values (%s, %s, 'production')""",
+                    ("ef" * 32, uid))
+        cur.execute("""insert into notify.messages (user_id, kind, ref, title, body)
+                       values (%s, 'weekly_review', 'week:x', 'T', 'B')""", (uid,))
+    notify.send_due(conn, sender=None)
+    with conn.cursor() as cur:
+        cur.execute("select status, error from notify.messages where user_id = %s", (uid,))
+        assert cur.fetchone() == ("skipped", "apns not configured")

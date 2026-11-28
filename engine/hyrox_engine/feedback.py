@@ -23,8 +23,11 @@ from statistics import mean
 
 from .model import HARD_RUN_TYPES
 
-STATE_VERSION = "feedback-0.1.0"
+STATE_VERSION = "feedback-0.2.0"
 RUN_TYPES = {"easy_run", "long_run", "intervals", "tempo"}
+# Safety rules that always get through the weekly cap: pain and today's
+# readiness (they expire within a day or a week anyway).
+BUDGET_EXEMPT = {"S1", "W1", "W3"}
 # Sessions a pain flag or a red readiness day swaps out (high impact or hard).
 HIGH_IMPACT_TYPES = RUN_TYPES | HARD_RUN_TYPES | {"station_skill"}
 
@@ -33,12 +36,18 @@ HIGH_IMPACT_TYPES = RUN_TYPES | HARD_RUN_TYPES | {"station_skill"}
 class FeedbackConfig:
     """Thresholds for state and rules. [Guess] values; a coach reviews them
     before public release. Overridden by the newest engine.rule_config row."""
-    version: str = "feedback-rules-2026-11-28"
+    version: str = "feedback-rules-2026-11-28b"
     # Readiness (W1): HRV this far below its 7-day average, or resting HR
     # this many bpm above it.
     hrv_drop_pct: float = 15.0
     rhr_rise_bpm: float = 7.0
     baseline_min_days: int = 3
+    # A night under this much sleep also makes a low-recovery day [Guess].
+    short_sleep_minutes: int = 360
+    # W3: one low day (amber) eases today's hard session: shorter, and
+    # capped at this effort [Guess].
+    amber_scale_factor: float = 0.8
+    amber_rpe_cap: int = 6
     # S2: average RPE this far above target in both of the last 2 weeks,
     # or this many low-recovery days in the last 7.
     rpe_over_target: float = 1.5
@@ -142,6 +151,7 @@ class AthleteState:
     endurance_change_pct: float | None
     pain_flags_14d: int
     pain_flag_recent: bool  # in the last 2 days
+    sleep_minutes_today: int | None = None  # last night, for the reason text
     computed_with: str = STATE_VERSION
 
     def to_dict(self) -> dict:
@@ -165,7 +175,8 @@ def _between(d: date, start: date, end: date) -> bool:
 
 
 def _low_recovery(m: DayMetrics, history: list[DayMetrics], cfg: FeedbackConfig):
-    """(is_low, hrv_pct, rhr_delta) for one day against the 7 days before it."""
+    """(is_low, hrv_pct, rhr_delta) for one day against the 7 days before it.
+    A short night counts as low too, even before HRV has a baseline."""
     before = [h for h in history if _between(h.day, m.day - timedelta(days=7), m.day)]
     hrvs = [h.hrv_ms for h in before if h.hrv_ms]
     rhrs = [h.resting_hr for h in before if h.resting_hr]
@@ -174,10 +185,11 @@ def _low_recovery(m: DayMetrics, history: list[DayMetrics], cfg: FeedbackConfig)
         hrv_pct = round((m.hrv_ms / mean(hrvs) - 1) * 100, 1)
     if m.resting_hr and len(rhrs) >= cfg.baseline_min_days:
         rhr_delta = round(m.resting_hr - mean(rhrs), 1)
-    if hrv_pct is None and rhr_delta is None:
+    short_sleep = m.sleep_minutes is not None and m.sleep_minutes < cfg.short_sleep_minutes
+    if hrv_pct is None and rhr_delta is None and m.sleep_minutes is None:
         return None, None, None
     low = (hrv_pct is not None and hrv_pct <= -cfg.hrv_drop_pct) or \
-          (rhr_delta is not None and rhr_delta >= cfg.rhr_rise_bpm)
+          (rhr_delta is not None and rhr_delta >= cfg.rhr_rise_bpm) or short_sleep
     return low, hrv_pct, rhr_delta
 
 
@@ -205,6 +217,7 @@ def compute_state(today: date, logs: list[LogRow], planned: list[PlannedRow],
     by_day = sorted(metrics, key=lambda m: m.day)
     lows: dict[date, bool] = {}
     hrv_pct = rhr_delta = None
+    sleep_today = next((m.sleep_minutes for m in by_day if m.day == today), None)
     for m in by_day:
         if m.day > today:
             continue
@@ -256,7 +269,7 @@ def compute_state(today: date, logs: list[LogRow], planned: list[PlannedRow],
 
     return AthleteState(today, acute, chronic, ratio, planned_7d, readiness, hrv_pct, rhr_delta,
                         low_14, low_7, adh_2w, adh_4w, planned_2w, wk1, wk2, trend, change,
-                        pain_14, pain_recent)
+                        pain_14, pain_recent, sleep_today)
 
 
 # --- Rules ------------------------------------------------------------------
@@ -297,6 +310,10 @@ def _ids(rows) -> list[str]:
     return [r.id for r in rows]
 
 
+def _ease_change(rows, factor: float, rpe_cap: int) -> dict:
+    return {"op": "scale", "factor": factor, "rpe_cap": rpe_cap, "session_ids": _ids(rows)}
+
+
 def _scale_change(rows, factor: float) -> dict:
     return {"op": "scale", "factor": round(factor, 2), "session_ids": _ids(rows)}
 
@@ -314,7 +331,7 @@ def evaluate(state: AthleteState, trigger: str, plan: PlanContext,
              cfg: FeedbackConfig = DEFAULT_FEEDBACK) -> list[Draft]:
     """Run the rules in the order Safety, Goal, Adherence, Progress and return
     the suggestions to store. At most cfg.max_per_week new ones in 7 days,
-    except S1. Only S1 may touch the taper. trigger: log | daily | weekly."""
+    except S1, W1 and W3. Only S1 may touch the taper. trigger: log | daily | weekly."""
     today = state.day
     tomorrow = today + timedelta(days=1)
     monday = next_monday(today)
@@ -362,6 +379,30 @@ def evaluate(state: AthleteState, trigger: str, plan: PlanContext,
                 today, today, len(rows), 1,
                 {"hrv_vs_baseline_pct": state.hrv_vs_baseline_pct,
                  "rhr_vs_baseline_bpm": state.rhr_vs_baseline_bpm}))
+
+    # W3: one low day (amber) -> ease today's hard session: shorter and
+    # easier, the structure kept. Red (two days running) swaps it (W1).
+    if state.readiness == "amber":
+        rows = [r for r in upcoming(today, tomorrow)
+                if r.type in HARD_RUN_TYPES or (r.target_rpe or 0) > cfg.amber_rpe_cap]
+        if rows:
+            why = []
+            if state.hrv_vs_baseline_pct is not None and state.hrv_vs_baseline_pct <= -cfg.hrv_drop_pct:
+                why.append(f"HRV {state.hrv_vs_baseline_pct:+.0f}% vs your week")
+            if state.rhr_vs_baseline_bpm is not None and state.rhr_vs_baseline_bpm >= cfg.rhr_rise_bpm:
+                why.append(f"resting HR {state.rhr_vs_baseline_bpm:+.0f} bpm")
+            if state.sleep_minutes_today is not None and state.sleep_minutes_today < cfg.short_sleep_minutes:
+                why.append(f"{state.sleep_minutes_today / 60:.1f} h of sleep")
+            detail = f" ({', '.join(why)})" if why else ""
+            drafts.append(Draft(
+                "W3", "safety", "today", "Ease today's session",
+                f"Your recovery is a little low today{detail}, so keep the session but make it "
+                f"{_pct(1 - cfg.amber_scale_factor)} shorter and no harder than RPE {cfg.amber_rpe_cap}.",
+                _ease_change(rows, cfg.amber_scale_factor, cfg.amber_rpe_cap),
+                today, rows[-1].day, len(rows), 1,
+                {"hrv_vs_baseline_pct": state.hrv_vs_baseline_pct,
+                 "rhr_vs_baseline_bpm": state.rhr_vs_baseline_bpm,
+                 "sleep_minutes": state.sleep_minutes_today}))
 
     if weekly:
         # S2: sessions feel too hard or recovery keeps dipping -> deload week.
@@ -488,7 +529,7 @@ def evaluate(state: AthleteState, trigger: str, plan: PlanContext,
     for d in drafts:
         if d.rule_id in open_rules or any(o.rule_id == d.rule_id for o in out):
             continue
-        if d.rule_id != "S1":
+        if d.rule_id not in BUDGET_EXEMPT:
             if budget <= 0:
                 continue
             budget -= 1

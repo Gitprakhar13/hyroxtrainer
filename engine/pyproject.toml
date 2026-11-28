@@ -11,7 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-worker = ["psycopg[binary]>=3.2"]
+worker = ["psycopg[binary]>=3.2", "httpx[http2]>=0.27", "pyjwt[crypto]>=2.8"]
 
 [tool.setuptools.packages.find]
 include = ["hyrox_engine*"]

@@ -23,10 +23,11 @@ from datetime import date, timedelta
 
 from .feedback import AthleteState, Draft, PlanContext, next_monday
 
-COACH_PROMPT_VERSION = "coach-2026-11-28"
+COACH_PROMPT_VERSION = "coach-2026-11-28b"
 MAX_SUGGESTIONS = 2
 SCALE_MIN = 0.5
 REBUILD_MIN = 0.7
+RPE_CAP_MIN, RPE_CAP_MAX = 3, 8
 GROUPS = ["safety", "goal", "adherence", "progress"]
 
 SYSTEM = """You are the athlete's Hyrox coach doing the weekly review in a training app.
@@ -38,6 +39,9 @@ Changes are proposals: the athlete accepts or declines each one in the app.
 - Prefer the smallest change that solves the problem: adjust a few sessions before
   rebuilding the weeks ahead.
 - Safety first: pain, poor recovery or a load spike mean easing off, never adding.
+- Poor recovery (HRV down, resting heart rate up, short sleep, readiness amber or red on
+  several days) calls for lower intensity first: scale_sessions with an rpe_cap keeps the
+  session but makes it easier. Swap to recovery when it is red or keeps dipping.
 - Progress: if sessions feel easy and everything is done, a little more is fine.
 - Adherence: if sessions are being missed, make the plan fit the athlete's life.
 - Write the title in 2 to 6 words and the reason in 1 to 3 plain, warm sentences that
@@ -59,6 +63,8 @@ def review_schema(session_ids: list[str], rule_ids: list[str]) -> dict:
                             "description": "swap_to_recovery and scale_sessions: which upcoming sessions"},
             "factor": {"type": "NUMBER", "nullable": True,
                        "description": "scale_sessions: new length as a share of planned, e.g. 0.8 or 1.05"},
+            "rpe_cap": {"type": "INTEGER", "nullable": True,
+                        "description": "scale_sessions: lower the intensity so no step is harder than this RPE (3 to 8)"},
             "volume_factor": {"type": "NUMBER", "nullable": True,
                               "description": "rebuild_ahead: volume of the weeks ahead vs planned, e.g. 0.85"},
             "days_per_week": {"type": "INTEGER", "nullable": True,
@@ -66,7 +72,7 @@ def review_schema(session_ids: list[str], rule_ids: list[str]) -> dict:
         },
         "required": ["kind", "group", "title", "reason"],
         "propertyOrdering": ["kind", "rule_id", "group", "title", "reason", "session_ids", "factor",
-                             "volume_factor", "days_per_week"],
+                             "rpe_cap", "volume_factor", "days_per_week"],
     }
     return {"type": "OBJECT", "properties": {
         "summary": {"type": "STRING", "description": "One or two sentences on how the week went"},
@@ -105,7 +111,8 @@ def build_prompt(brief: dict, state: AthleteState, plan: PlanContext, rule_draft
         f"Next 14 days of the plan:\n{json.dumps(upcoming, indent=1)}\n\n"
         f"What the safety and progress rules found (keep_rule keeps one, reworded if you like):\n"
         f"{json.dumps(rules, indent=1)}\n\n"
-        f"Limits: scale between {SCALE_MIN} and {1 + plan.max_weekly_increase:.2f}; rebuild volume between "
+        f"Limits: scale between {SCALE_MIN} and {1 + plan.max_weekly_increase:.2f}; rpe_cap between "
+        f"{RPE_CAP_MIN} and {RPE_CAP_MAX} (only with a factor of 1.0 or less); rebuild volume between "
         f"{REBUILD_MIN} and {1 + plan.max_weekly_increase:.2f}; never change taper sessions; "
         f"rebuild only if can_rebuild.\n{json.dumps(limits)}\n"
     )
@@ -148,10 +155,18 @@ def to_drafts(data: dict, plan: PlanContext, rule_drafts: list[Draft], today: da
             if kind == "swap_to_recovery":
                 change = {"op": "swap", "to": "recovery", "session_ids": [r.id for r in picked]}
             else:
-                factor = float(c.get("factor") or 0)
-                if not SCALE_MIN <= factor <= cap + 1e-9 or factor == 1.0:
+                factor = float(c.get("factor") or 1.0)
+                rpe_cap = c.get("rpe_cap")
+                if not SCALE_MIN <= factor <= cap + 1e-9 or (factor == 1.0 and rpe_cap is None):
                     raise ValueError(f"scale factor {factor} out of range")
                 change = {"op": "scale", "factor": round(factor, 2), "session_ids": [r.id for r in picked]}
+                if rpe_cap is not None:
+                    rpe_cap = int(rpe_cap)
+                    if not RPE_CAP_MIN <= rpe_cap <= RPE_CAP_MAX:
+                        raise ValueError(f"rpe cap {rpe_cap} out of range")
+                    if factor > 1.0:
+                        raise ValueError("an rpe cap eases a session; it can't also lengthen it")
+                    change["rpe_cap"] = rpe_cap
             scope = "today" if picked[-1].day <= today + timedelta(days=1) else "week"
             out.append(Draft(f"AI-{i}", group, scope, title, reason, change, picked[0].day, picked[-1].day,
                              len(picked), 7, {"by": "ai"}))
@@ -180,7 +195,7 @@ def weekly_review(client, brief: dict, state: AthleteState, plan: PlanContext, r
                   today: date) -> Review:
     """Gemini's suggestions, with the rules' safety suggestions always kept.
     Falls back to the rule suggestions on any error."""
-    safety = [d for d in rule_drafts if d.rule_id in ("S1", "W1")]
+    safety = [d for d in rule_drafts if d.rule_id in ("S1", "W1", "W3")]
     try:
         rows = _upcoming_rows(plan, today)
         data = client.generate_json(SYSTEM, build_prompt(brief, state, plan, rule_drafts, today),

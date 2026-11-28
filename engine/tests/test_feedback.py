@@ -216,3 +216,36 @@ def test_rebuild_with_fewer_days():
 def test_rebuild_past_the_race_fails():
     with pytest.raises(RebuildError):
         rebuild_from(REQ, date(2027, 4, 5))
+
+
+# --- Recovery adapts intensity (sleep, amber, W3) ----------------------------
+
+def test_short_sleep_counts_as_low_recovery_even_without_hrv():
+    base = [DayMetrics(d(-i), 50, 60, 450) for i in range(1, 9)]
+    s = compute_state(TODAY, [], [], base + [DayMetrics(TODAY, 50, 60, 300)])
+    assert s.readiness == "amber" and s.sleep_minutes_today == 300
+    # Sleep alone (no Watch HRV or resting HR) still gives a readiness.
+    only_sleep = compute_state(TODAY, [], [], [DayMetrics(d(-1), sleep_minutes=420),
+                                                DayMetrics(TODAY, sleep_minutes=330)])
+    assert only_sleep.readiness == "amber"
+    two_short = compute_state(TODAY, [], [], [DayMetrics(d(-1), sleep_minutes=320),
+                                              DayMetrics(TODAY, sleep_minutes=330)])
+    assert two_short.readiness == "red"
+    assert compute_state(TODAY, [], [], [DayMetrics(TODAY, sleep_minutes=480)]).readiness == "green"
+
+
+def test_amber_readiness_eases_todays_hard_session():
+    up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
+    out = evaluate(state(readiness="amber", hrv_vs_baseline_pct=-18.0, sleep_minutes_today=310), "daily", ctx(up))
+    [w3] = out
+    assert w3.rule_id == "W3" and w3.group == "safety" and w3.scope == "today"
+    assert w3.change == {"op": "scale", "factor": 0.8, "rpe_cap": 6, "session_ids": [up[0].id]}
+    assert "HRV -18%" in w3.reason and "5.2 h of sleep" in w3.reason and "RPE 6" in w3.reason
+    # An easy day needs no change.
+    assert evaluate(state(readiness="amber"), "daily", ctx([planned(TODAY, "easy_run", 40, 4)])) == []
+
+
+def test_todays_readiness_rules_skip_the_weekly_cap():
+    up = [planned(TODAY, "intervals", 50, 8)]
+    assert [o.rule_id for o in evaluate(state(readiness="amber"), "daily", ctx(up), created_last_7d=5)] == ["W3"]
+    assert [o.rule_id for o in evaluate(state(readiness="red"), "daily", ctx(up), created_last_7d=5)] == ["W1"]

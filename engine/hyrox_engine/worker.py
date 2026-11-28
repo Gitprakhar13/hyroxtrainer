@@ -279,10 +279,12 @@ def main(argv: list[str]) -> int:
             feedback_db.schedule_weekly(conn)
             while run_once(conn, worker_id):
                 pass
+            _send_notifications(conn)
             return 0
         while True:
             if not run_once(conn, worker_id):
                 feedback_db.schedule_weekly(conn)
+                _send_notifications(conn)
                 time.sleep(poll)
 
 
@@ -296,7 +298,18 @@ def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
         feedback_db.schedule_weekly(conn)
         while time.monotonic() < deadline and run_once(conn, worker_id):
             done += 1
+        _send_notifications(conn)
     return done
+
+
+def _send_notifications(conn) -> None:
+    """Coach pushes that are due (notify.py). Never fails the drain."""
+    from . import notify
+    try:
+        notify.send_due(conn)
+    except Exception as exc:
+        from .log import log
+        log("ERROR", f"Sending notifications failed: {type(exc).__name__}: {exc}"[:300])
 
 
 def serve(argv: list[str]) -> int:
@@ -330,11 +343,14 @@ def serve(argv: list[str]) -> int:
 
         def do_POST(self):  # noqa: N802
             path, _, query = self.path.partition("?")
-            if path not in ("/drain", "/check/gemini"):
+            if path not in ("/drain", "/check/gemini", "/check/push"):
                 return self._send(404, {"error": "not found"})
             given = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if not hmac.compare_digest(given.encode(), token.encode()):
                 return self._send(401, {"error": "unauthorized"})
+            if path == "/check/push":
+                from .notify import default_sender
+                return self._send(200 if default_sender() else 503, {"ok": default_sender() is not None})
             if path == "/check/gemini":
                 planner = default_planner()
                 if planner is None:

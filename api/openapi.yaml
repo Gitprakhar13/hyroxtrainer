@@ -273,6 +273,35 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/me/push-token:
+    put:
+      summary: Register this phone for coach notifications (APNs)
+      description: >
+        Upsert by token; a token registered by someone else moves to the caller. The engine sends coach
+        suggestions, the weekly review and "great work" notes, with quiet hours from 9 PM to 8 AM in `timezone`
+        and at most one motivational note a day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, environment]
+              properties:
+                token: { type: string, pattern: "^[0-9a-f]{64,200}$", description: APNs device token in hex }
+                environment: { type: string, enum: [sandbox, production] }
+                timezone: { type: string, maxLength: 64, description: IANA zone, default America/New_York }
+      responses:
+        "204": { description: Registered }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/me/push-token/{token}:
+    delete:
+      summary: Stop notifications to this phone (sign-out)
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed (or was not registered) }
   /v1/me/daily-metrics:
     put:
       summary: Upload daily health signals (needs the health_sync consent)
