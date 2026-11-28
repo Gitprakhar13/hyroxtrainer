@@ -118,7 +118,7 @@ export function meRoutes(db: Db) {
   // for the daily health summary upload). One live grant
   // per scope; revoking keeps the row for the record.
   const Scope = z.enum(["health_data", "ai_processing", "friend_sharing", "health_sync"]);
-  const Grant = z.object({ scope: Scope, policy_version: z.string().trim().min(1).max(20) });
+  const Grant = z.object({ scope: Scope, policy_version: z.string().trim().min(1).max(64) });
 
   app.get("/me/consents", async (c) => {
     const { userId } = c.get("caller");

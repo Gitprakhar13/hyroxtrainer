@@ -42,6 +42,10 @@ public final class PlanStore {
     @ObservationIgnored private var currentBuild: UUID?
     /// How often an abandoned build is checked before archiving its draft.
     @ObservationIgnored var abandonedPollEvery: Duration = .seconds(2)
+    /// The answers and job of the last build, for Try Again.
+    @ObservationIgnored private var lastAnswers: IntakeAnswers?
+    @ObservationIgnored private var waitingJob: UUID?
+    public private(set) var buildStarted: Date?
 
     public init(api: (any CoreAPI)?, cache: PlanCache = PlanCache()) {
         self.api = api
@@ -152,15 +156,19 @@ public final class PlanStore {
     // MARK: - Building a plan
 
     /// Send the intake, then poll the job until the draft is ready
-    /// (usually a few seconds; the API's target is under 60 s).
-    public func build(_ answers: IntakeAnswers, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(90)) async {
+    /// (usually under a minute; Gemini plans can take longer).
+    /// Every way out ends in a draft or `.failed`, never an endless spinner:
+    /// a dead or failed job fails at once, and a job still running at the
+    /// deadline fails with Try Again, which keeps polling that same job
+    /// instead of sending the answers a second time.
+    public func build(_ answers: IntakeAnswers, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(150)) async {
         guard let api else { generation = .failed(CoreAPIError.notConfigured.message); return }
+        lastAnswers = answers
+        waitingJob = nil
         let id = UUID()
         currentBuild = id
         generation = .building
-        // Closing the questions (discardDraft) ends this build: it stops
-        // polling, never shows its draft, and archives one that still lands.
-        var abandoned: Bool { currentBuild != id }
+        buildStarted = .now
         do {
             let request = answers.request()
             // Injuries and limits are health data: record the consent first.
@@ -168,15 +176,48 @@ public final class PlanStore {
                 try await api.grantConsent("health_data", policyVersion: "v1")
             }
             let created = try await api.createPlan(request, idempotencyKey: UUID().uuidString)
-            let clock = ContinuousClock()
-            let deadline = clock.now + timeout
+            waitingJob = created.jobId
+            await poll(created.jobId, build: id, api: api, pollEvery: pollEvery, timeout: timeout)
+        } catch {
+            guard currentBuild == id else { return }
+            generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
+        }
+    }
+
+    /// Try Again after a failed build: keep waiting on a job that was still
+    /// running, else send the same answers again.
+    public func retryBuild(pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(150)) async {
+        guard let api else { return }
+        if let job = waitingJob {
+            let id = UUID()
+            currentBuild = id
+            generation = .building
+            buildStarted = .now
+            await poll(job, build: id, api: api, pollEvery: pollEvery, timeout: timeout)
+        } else if let answers = lastAnswers {
+            await build(answers, pollEvery: pollEvery, timeout: timeout)
+        }
+    }
+
+    /// Whether Try Again has something to retry.
+    public var canRetryBuild: Bool { waitingJob != nil || lastAnswers != nil }
+
+    private func poll(_ jobId: UUID, build id: UUID, api: any CoreAPI, pollEvery: Duration, timeout: Duration) async {
+        // Closing the questions (discardDraft) ends this build: it stops
+        // polling, never shows its draft, and archives one that still lands.
+        var abandoned: Bool { currentBuild != id }
+        // Wall-clock deadline, so time the app spent suspended counts too.
+        let parts = timeout.components
+        let deadline = Date.now.addingTimeInterval(Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
+        do {
             while true {
-                if abandoned { return await archiveWhenDone(created.jobId, api: api) }
-                let job = try await api.job(created.jobId)
-                if abandoned { return await archiveWhenDone(created.jobId, api: api, job: job) }
+                if abandoned { return await archiveWhenDone(jobId, api: api) }
+                let job = try await api.job(jobId)
+                if abandoned { return await archiveWhenDone(jobId, api: api, job: job) }
                 if job.isFinished {
+                    waitingJob = nil
                     guard job.succeeded, let planId = job.result?.planId else {
-                        generation = .failed("We couldn't build that plan. Check your answers and try again.")
+                        generation = .failed("Your coach couldn't build this plan. Try again, or change an answer.")
                         return
                     }
                     let draft = try await api.plan(planId)
@@ -184,8 +225,8 @@ public final class PlanStore {
                     generation = .ready(draft)
                     return
                 }
-                if clock.now > deadline {
-                    generation = .failed("Building your plan is taking longer than usual. Try again in a minute.")
+                if Date.now > deadline {
+                    generation = .failed("Building your plan is taking longer than usual. Try again to keep waiting.")
                     return
                 }
                 try await Task.sleep(for: pollEvery)
@@ -194,6 +235,24 @@ public final class PlanStore {
             guard !abandoned else { return }
             generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
         }
+    }
+
+    /// Edit Answers after a failed build: back to the questions.
+    public func editAnswersAfterFailure() {
+        guard case .failed = generation else { return }
+        // A slow build that still lands later is archived, not shown.
+        if let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
+        waitingJob = nil
+        generation = .idle
+    }
+
+    /// Back to foreground: a build whose deadline passed while the app was
+    /// away fails now with Try Again instead of spinning.
+    public func checkStalledBuild(timeout: TimeInterval = 150) {
+        guard generation == .building, let started = buildStarted,
+              Date.now.timeIntervalSince(started) > timeout + 30 else { return }
+        currentBuild = nil
+        generation = .failed("Building your plan is taking longer than usual. Try again to keep waiting.")
     }
 
     /// An abandoned build: keep polling quietly (a little while) and archive
@@ -231,6 +290,9 @@ public final class PlanStore {
     /// questions open they start fresh.
     public func discardDraft() {
         currentBuild = nil
+        if let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
+        waitingJob = nil
+        lastAnswers = nil
         if case .ready(let draft) = generation, let api {
             Task { _ = try? await api.archive(plan: draft.id) }
         }
@@ -341,6 +403,8 @@ public final class PlanStore {
         pendingLogs = []
         generation = .idle
         currentBuild = nil
+        waitingJob = nil
+        lastAnswers = nil
         pendingLogKeys = [:]
         skipReasons = [:]
         lastPlanFetch = nil

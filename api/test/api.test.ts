@@ -297,6 +297,9 @@ describe("plan lifecycle", () => {
     expect((await call(u, "DELETE", "/v1/me/consents/health_data")).status).toBe(204);
     expect((await call(u, "GET", "/v1/me/consents")).body.consents).toEqual([]);
     expect((await call(u, "POST", "/v1/me/consents", { scope: "everything", policy_version: "v1" })).status).toBe(400);
+    // Dated labels like the app's health_sync terms version fit.
+    const sync = await call(u, "POST", "/v1/me/consents", { scope: "health_sync", policy_version: "health-sync-2026-11-28" });
+    expect(sync.status).toBe(201);
   });
 
   it("switches plans, pausing the old one, and archives", async () => {

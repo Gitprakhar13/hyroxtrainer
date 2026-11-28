@@ -277,35 +277,75 @@ struct PlannedSessionRow: View {
         SessionRowView(
             kind: session.kind,
             title: session.title,
-            subtitle: session.status == .skipped
-                ? "\(session.scheduledOn.weekdayShort()) · Skipped"
-                : "\(session.scheduledOn.weekdayShort()) · \(session.targetMinutes) min · \(session.summary)",
+            subtitle: Self.meta(session),
+            lines: session.status == .skipped ? [] : Self.lines(session),
             isDone: isDone,
             isToday: isToday,
             isKey: session.isKey,
             isSkipped: session.status == .skipped
         )
     }
+
+    /// "Mon · 30 min · RPE 4", or "Mon · Skipped".
+    static func meta(_ session: PlannedSession) -> String {
+        var parts = [session.scheduledOn.weekdayShort()]
+        if session.status == .skipped { return (parts + ["Skipped"]).joined(separator: " · ") }
+        if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) min") }
+        if let rpe = session.targetRpe { parts.append("RPE \(rpe)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// One line per exercise, up to four, then "+ 2 more".
+    static func lines(_ session: PlannedSession, limit: Int = 4) -> [SessionRowLine] {
+        var lines = session.blocks.prefix(limit).map { SessionRowLine(name: $0.label, detail: $0.detail) }
+        let extra = session.blocks.count - limit
+        if extra > 0 { lines.append(SessionRowLine(name: "+ \(extra) more", detail: "")) }
+        return lines
+    }
 }
 
-/// Row card shared by the sample and live plans.
+/// One exercise under a session row: "Jog" and "8 x 1 min RPE 4".
+struct SessionRowLine: Hashable {
+    var name: String
+    var detail: String
+}
+
+/// Row card shared by the sample and live plans. Exercise lines, when
+/// given, each get their own line so nothing is cut off mid-phrase.
 struct SessionRowView: View {
     let kind: TrainingKind
     let title: String
     let subtitle: String
+    var lines: [SessionRowLine] = []
     var isDone = false
     var isToday = false
     var isKey = false
     var isSkipped = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: lines.isEmpty ? .center : .top, spacing: 12) {
             KindBadge(kind)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(.callout, weight: .semibold))
                     .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(isSkipped)
-                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !lines.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(lines, id: \.self) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
+                                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                                Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
+                                    .font(.system(.subheadline))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
             }
             Spacer(minLength: 4)
             if isDone {
@@ -322,8 +362,8 @@ struct SessionRowView: View {
                     .accessibilityLabel("Key session")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, lines.isEmpty ? 8 : 14)
         .frame(minHeight: 56)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)

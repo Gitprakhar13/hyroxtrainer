@@ -65,7 +65,7 @@ struct LivePlanView: View {
             .foregroundStyle(Palette.accentText)
 
             if let week {
-                VStack(spacing: Metrics.rowSpacing) {
+                VStack(spacing: 10) {
                     ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
                         let done = app.plans.isLogged(session.id)
                         Button { open = session } label: {
