@@ -20,6 +20,7 @@ with the problems listed, and only the affected part is rewritten.
 from __future__ import annotations
 
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -337,13 +338,25 @@ class GeminiPlanner:
     name: str = "gemini"
     _last: list[Week] | None = field(default=None, repr=False)
     log: list[dict] = field(default_factory=list, repr=False)
+    # Seconds one plan may spend on Gemini; past it the rule plan is used,
+    # so the app (which waits 90 s) always gets a plan. None: no limit.
+    budget_s: float | None = None
+    _deadline: float | None = field(default=None, repr=False)
 
     @property
     def model_version(self) -> str:
         return f"{getattr(self.client, 'model', 'gemini')}+{PROMPT_VERSION}"
 
     def with_context(self, context: dict | None) -> "GeminiPlanner":
-        return replace(self, context=context, _last=None, log=[])
+        deadline = time.monotonic() + self.budget_s if self.budget_s else None
+        return replace(self, context=context, _last=None, log=[], _deadline=deadline)
+
+    def _call(self, *args, **kw) -> dict:
+        if self._deadline is not None:
+            if time.monotonic() > self._deadline - 3:
+                raise TimeoutError(f"AI time budget of {self.budget_s:.0f} s used up")
+            kw["deadline"] = self._deadline
+        return self.client.generate_json(*args, **kw)
 
     # Personalizer protocol: the generator passes the rule plan as the frame.
     def personalize(self, req: PlanRequest, targets: SegmentTargets | None,
@@ -374,7 +387,7 @@ class GeminiPlanner:
             prompt += f"\nThe last version broke these rules; fix them:\n{_errors_text(errors)}\n"
         last_problem = ""
         for _ in range(2):
-            data = self.client.generate_json(SYSTEM, prompt + last_problem, outline_schema(),
+            data = self._call(SYSTEM, prompt + last_problem, outline_schema(),
                                              max_output_tokens=16384, thinking_budget=2048)
             weeks = outline_to_weeks(data, frame)
             repair(req, weeks, self.config)
@@ -382,6 +395,8 @@ class GeminiPlanner:
             self.log.append({"step": "outline", "violations": len(problems)})
             if not problems:
                 return weeks
+            if self._deadline is not None and time.monotonic() > self._deadline - 0.6 * self.budget_s:
+                return weeks  # no time for a second outline; the details still need theirs
             last_problem = f"\nYour previous outline broke these rules; fix them:\n{_errors_text(problems)}\n"
         return weeks  # the generator's validation decides
 
@@ -418,7 +433,7 @@ class GeminiPlanner:
             mine_errors = [e for e in errors if e.week in chunk]
             if mine_errors:
                 prompt += f"\nThe last version of these weeks broke these rules; fix them:\n{_errors_text(mine_errors)}\n"
-            return self.client.generate_json(SYSTEM, prompt, detail_schema(ids), max_output_tokens=32768)
+            return self._call(SYSTEM, prompt, detail_schema(ids), max_output_tokens=32768)
 
         with ThreadPoolExecutor(max_workers=min(8, len(chunks) or 1)) as pool:
             results = list(pool.map(one, chunks))

@@ -8,6 +8,8 @@ metadata server, so there is no API key. Settings (environment):
     GEMINI_LOCATION   default global
     GEMINI_PROJECT    default: GOOGLE_CLOUD_PROJECT, else the metadata server's
     GEMINI_DISABLED   1 turns the AI step off (the rule plan is used)
+    GEMINI_BUDGET_S   seconds a plan may spend on Gemini before the rule plan
+                      is used instead (default 70: the app waits 90 s)
 
 Every call asks for JSON that matches a response schema, so the answer can
 be parsed and checked without guessing.
@@ -109,7 +111,10 @@ class GeminiClient:
         return self._token.value
 
     def generate_json(self, system: str, prompt: str, schema: dict, *, temperature: float = 0.4,
-                      max_output_tokens: int = 32768, thinking_budget: int | None = 1024) -> dict:
+                      max_output_tokens: int = 32768, thinking_budget: int | None = 1024,
+                      deadline: float | None = None) -> dict:
+        """deadline: a time.monotonic() value; the call (with its retries)
+        gives up with GeminiError when it passes."""
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -122,7 +127,7 @@ class GeminiClient:
         }
         if thinking_budget is not None:
             body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking_budget}
-        raw = self._post(body)
+        raw = self._post(body, deadline)
         used = Usage()
         out = parse_response(raw, used)
         with self._lock:
@@ -131,16 +136,21 @@ class GeminiClient:
             self.usage.output_tokens += used.output_tokens
         return out
 
-    def _post(self, body: dict) -> dict:
+    def _post(self, body: dict, deadline: float | None = None) -> dict:
         data = json.dumps(body).encode()
         last: Exception | None = None
         for attempt in range(3):
+            timeout = self.timeout_s
+            if deadline is not None:
+                timeout = min(timeout, deadline - time.monotonic())
+                if timeout < 3:
+                    raise GeminiError(f"Gemini out of time (last error: {last})")
             req = urllib.request.Request(self.url, data=data, method="POST", headers={
                 "Authorization": f"Bearer {self._access_token()}",
                 "Content-Type": "application/json",
             })
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
                     return json.loads(r.read().decode())
             except urllib.error.HTTPError as exc:
                 last = exc
@@ -148,9 +158,12 @@ class GeminiClient:
                 if exc.code not in (429, 500, 502, 503, 504):
                     detail = exc.read().decode(errors="replace")[:300]
                     raise GeminiError(f"Gemini HTTP {exc.code}: {detail}") from exc
-            except (urllib.error.URLError, TimeoutError) as exc:
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 last = exc
-            time.sleep(2 * 2 ** attempt)
+            pause = 2 * 2 ** attempt
+            if deadline is not None and time.monotonic() + pause + 3 > deadline:
+                break
+            time.sleep(pause)
         raise GeminiError(f"Gemini unavailable: {last}")
 
 

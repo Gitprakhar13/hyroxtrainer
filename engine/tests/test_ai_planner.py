@@ -256,3 +256,42 @@ def test_client_sends_a_vertex_generate_content_request():
     assert g["responseMimeType"] == "application/json" and g["responseSchema"]["type"] == "OBJECT"
     assert g["thinkingConfig"] == {"thinkingBudget": 0}
     assert c.usage.calls == 1
+
+
+def test_slow_gemini_falls_back_within_the_time_budget():
+    """The app waits 90 s for a plan: a slow Gemini must not hold it up."""
+    import time as _time
+
+    req = beginner()
+
+    class Slow(FakeGemini):
+        def generate_json(self, system, prompt, schema, **kw):
+            assert kw.get("deadline") is not None  # every call carries the deadline
+            _time.sleep(0.6)
+            raise GeminiError("Gemini out of time")
+
+    fake = Slow(reference(req))
+    start = _time.monotonic()
+    plan = generate_plan(req, personalizer=GeminiPlanner(fake, budget_s=4).with_context(None))
+    assert _time.monotonic() - start < 6
+    assert plan.generator == "template"
+    assert any(a.get("error") == "TimeoutError" for a in plan.attempts)
+
+
+def test_fast_gemini_within_the_budget_is_used():
+    req = beginner()
+    fake = FakeGemini(reference(req))
+    plan = generate_plan(req, personalizer=GeminiPlanner(fake, budget_s=60).with_context(None))
+    assert plan.generator == "ai:gemini"
+
+
+def test_client_gives_up_at_the_deadline():
+    import time as _time
+
+    import pytest
+
+    from hyrox_engine.gemini import GeminiClient
+    c = GeminiClient(project="p")
+    c._token.value, c._token.expires_at = "t", _time.time() + 3600
+    with pytest.raises(GeminiError, match="out of time"):
+        c.generate_json("s", "p", {"type": "OBJECT"}, deadline=_time.monotonic() + 1)

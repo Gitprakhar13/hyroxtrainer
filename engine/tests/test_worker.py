@@ -113,8 +113,8 @@ def test_http_drain_needs_the_token(conn, monkeypatch):
             import time
             time.sleep(0.05)
 
-    def post(token):
-        req = urllib.request.Request(f"{base}/drain", method="POST", headers={"Authorization": f"Bearer {token}"})
+    def post(token, query="?wait=1"):
+        req = urllib.request.Request(f"{base}/drain{query}", method="POST", headers={"Authorization": f"Bearer {token}"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return r.status, json.loads(r.read())
@@ -127,6 +127,17 @@ def test_http_drain_needs_the_token(conn, monkeypatch):
     status, body = post("secret-token")
     assert status == 200 and body["processed"] >= 1
     assert job(conn, jid)[0] == "succeeded"
+
+    # Without wait=1 the drain answers at once and works in the background.
+    jid2 = enqueue(conn, uid, {"goal_id": str(gid), "request": REQUEST})
+    status, body = post("secret-token", query="")
+    assert status == 202 and body["started"] in (True, False)
+    import time
+    for _ in range(100):
+        if job(conn, jid2)[0] == "succeeded":
+            break
+        time.sleep(0.1)
+    assert job(conn, jid2)[0] == "succeeded"
 
 
 def test_gemini_plan_gets_training_and_health_context(conn):
