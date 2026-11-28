@@ -42,6 +42,7 @@ targets:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
         NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV, VO2 max, sleep and active energy to show your fitness trends, count Watch workouts toward your plan and, if you agree, let your coach adapt your training."
+        NSHealthUpdateUsageDescription: "HyroxTrainer does not write to Apple Health. It only reads your workouts and heart data to track your training."
         # Read by HyroxCore.AppConfig.
         SupabaseURL: "$(SUPABASE_URL)"
         SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
