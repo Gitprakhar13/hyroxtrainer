@@ -71,6 +71,28 @@ final class HealthModelTests: XCTestCase {
         XCTAssertEqual(api.logKeys.count, 1)
     }
 
+    func testExtraWatchWorkoutsAreLoggedOnceWithAppleEffortAsRPE() async {
+        let api = FakeAPI()
+        let plans = PlanStore(api: api, cache: .none)
+        api.activePlanId = api.draft.id
+        await plans.refresh()
+        let day = LocalDay(iso: "2026-11-30")!
+        let morning = day.date().addingTimeInterval(7 * 3600)
+        let evening = day.date().addingTimeInterval(18 * 3600)
+        let health = FakeHealth()
+        health.workoutsToReturn = [
+            HealthWorkout(start: morning, end: morning.addingTimeInterval(40 * 60), kind: .run, id: "run-1", effort: 5),
+            HealthWorkout(start: evening, end: evening.addingTimeInterval(30 * 60), kind: .strength, id: "lift-1", effort: 8),
+        ]
+        let model = HealthModel(source: health, cache: .none, defaults: UserDefaults(suiteName: "health-test-\(UUID())")!)
+        await model.connect()
+        await model.logMatchedWorkouts(plans, today: day.adding(days: 1))
+        // The run matches the planned easy run; the lift is extra training.
+        XCTAssertEqual(api.logKeys, ["hk-run-1", "hk-lift-1"])
+        XCTAssertEqual(api.loggedRequests.map(\.rpe), [5, 8])
+        XCTAssertEqual(api.loggedRequests.map(\.sessionId).map { $0 == nil }, [false, true])
+    }
+
     func testNotConnectedDoesNothing() async {
         let api = FakeAPI()
         let plans = PlanStore(api: api, cache: .none)

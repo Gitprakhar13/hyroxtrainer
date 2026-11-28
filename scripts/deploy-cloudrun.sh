@@ -72,11 +72,27 @@ for s in hyrox-database-url hyrox-worker-token; do
     --role=roles/secretmanager.secretAccessor --quiet >/dev/null
 done
 
+# Coach push notifications: on once scripts/setup-apns.sh has stored the key.
+APNS_TEAM_ID="${APNS_TEAM_ID:-U5GLJARWCZ}"
+APNS_TOPIC="${APNS_TOPIC:-com.prakharsrivastava.hyroxtrainer}"
+ENGINE_SECRETS="DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest"
+ENGINE_PUSH_ENV=""
+if secret_exists hyrox-apns-key; then
+  gcloud secrets add-iam-policy-binding hyrox-apns-key --member="serviceAccount:$RUNTIME_SA" \
+    --role=roles/secretmanager.secretAccessor --quiet >/dev/null
+  APNS_KEY_ID="$(gcloud secrets describe hyrox-apns-key --format='value(labels.key-id)' | tr 'a-z' 'A-Z')"
+  ENGINE_SECRETS="$ENGINE_SECRETS,APNS_KEY=hyrox-apns-key:latest"
+  ENGINE_PUSH_ENV=",APNS_KEY_ID=$APNS_KEY_ID,APNS_TEAM_ID=$APNS_TEAM_ID,APNS_TOPIC=$APNS_TOPIC"
+  echo "Push notifications on (key $APNS_KEY_ID)"
+else
+  echo "Push notifications off: run scripts/setup-apns.sh with your AuthKey_<id>.p8 to turn them on"
+fi
+
 echo "==> Deploying the engine worker"
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
-  --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-70}" \
+  --set-secrets "$ENGINE_SECRETS" \
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-70}$ENGINE_PUSH_ENV" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300 \
   --no-cpu-throttling
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
@@ -124,6 +140,11 @@ if [[ "$GEMINI_CHECK" != *'"ok": true'* ]]; then
   echo "  and the engine's account has roles/aiplatform.user ($RUNTIME_SA)."
 fi
 unset GEMINI_CHECK
+
+echo "==> Checking push notifications"
+curl -sS -X POST -H "Authorization: Bearer $(gcloud secrets versions access latest --secret hyrox-worker-token)" \
+  "$WORKER_URL/check/push" || true
+echo
 
 cat <<EOF
 

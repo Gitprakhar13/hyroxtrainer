@@ -454,6 +454,26 @@ describe("feedback loop", () => {
     expect(hk.body).toMatchObject({ source: "healthkit", avg_hr: 148 });
   });
 
+  it("registers a phone for coach notifications and forgets it on sign-out", async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const token = "a1".repeat(32);
+    expect((await call(a, "PUT", "/v1/me/push-token", { token: "nope", environment: "production" })).status).toBe(400);
+    expect((await call(a, "PUT", "/v1/me/push-token", { token, environment: "production", timezone: "Mars/Base" })).status).toBe(400);
+    expect((await call(a, "PUT", "/v1/me/push-token", { token: token.toUpperCase(), environment: "sandbox", timezone: "America/Chicago" })).status).toBe(204);
+    let rows = await db.query("select user_id, environment, timezone from notify.devices where token = $1", [token]);
+    expect(rows.rows).toEqual([{ user_id: a.id, environment: "sandbox", timezone: "America/Chicago" }]);
+    // The same phone signed in as someone else moves to them.
+    expect((await call(b, "PUT", "/v1/me/push-token", { token, environment: "production" })).status).toBe(204);
+    rows = await db.query("select user_id, timezone from notify.devices where token = $1", [token]);
+    expect(rows.rows).toEqual([{ user_id: b.id, timezone: "America/New_York" }]);
+    // Only the owner can remove it.
+    expect((await call(a, "DELETE", `/v1/me/push-token/${token}`)).status).toBe(204);
+    expect((await db.query("select 1 from notify.devices where token = $1", [token])).rowCount).toBe(1);
+    expect((await call(b, "DELETE", `/v1/me/push-token/${token}`)).status).toBe(204);
+    expect((await db.query("select 1 from notify.devices where token = $1", [token])).rowCount).toBe(0);
+  });
+
   it("turns a pain flag into a suggestion the athlete accepts as a new plan version", async () => {
     const u = await newUser();
     const planId = await generatedPlan(u);

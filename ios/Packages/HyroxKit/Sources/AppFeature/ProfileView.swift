@@ -217,7 +217,7 @@ struct ProfileView: View {
                 }
                 Button(role: .destructive) {
                     Task {
-                        await app.auth.signOut()
+                        await app.signOut()
                         hasSeenWelcome = false
                     }
                 } label: {

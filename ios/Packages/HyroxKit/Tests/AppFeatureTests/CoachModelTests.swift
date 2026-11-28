@@ -11,8 +11,12 @@ final class CoachModelTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "coach-test-\(UUID())")!
         let healthModel = HealthModel(source: health, cache: .none, defaults: defaults)
         await healthModel.connect()
-        return (CoachModel(api: api, health: healthModel, plans: plans, defaults: defaults), plans)
+        let coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notifications, defaults: defaults)
+        coach.uploadPoll = .milliseconds(1)
+        return (coach, plans)
     }
+
+    private var notifications: NotificationModel?
 
     private func days(_ count: Int, until today: LocalDay, hrv: Double = 60, rhr: Int = 50) -> [DailyMetrics] {
         (0..<count).map { i in DailyMetrics(date: today.adding(days: i - count + 1), restingHr: rhr, hrvMs: hrv, sleepMinutes: 420) }
@@ -107,4 +111,61 @@ final class CoachModelTests: XCTestCase {
         await coach.refresh(today: today)
         XCTAssertEqual(coach.readiness?.status, .red)
     }
+
+    func testUploadWaitsForTheCoachThenRefreshesToday() async {
+        let api = FakeAPI()
+        let health = FakeHealth()
+        health.dailyToReturn = days(10, until: .today)
+        let (coach, _) = await setUp(api, health: health)
+        api.jobsUntilDone = 2
+        await coach.agree()
+        XCTAssertEqual(api.uploads.count, 1)
+        XCTAssertEqual(api.calls.filter { $0 == "job" }.count, 2, "polled until the coach run finished")
+    }
+
+    func testAgreeingAsksForNotificationsAndRegistersThePhone() async {
+        let api = FakeAPI()
+        let permission = FakePushPermission(answer: true)
+        let defaults = UserDefaults(suiteName: "push-test-\(UUID())")!
+        let model = NotificationModel(api: api, permission: permission, defaults: defaults, environment: "sandbox")
+        notifications = model
+        let (coach, _) = await setUp(api)
+        await coach.agree()
+        XCTAssertEqual(permission.requests, 1)
+        XCTAssertEqual(permission.registers, 1)
+        await model.register("ab12", timeZone: TimeZone(identifier: "America/Chicago")!)
+        XCTAssertEqual(api.pushTokens, ["put:ab12:sandbox:America/Chicago"])
+        XCTAssertEqual(model.token, "ab12")
+        await model.signOut()
+        XCTAssertEqual(api.pushTokens.last, "delete:ab12")
+        XCTAssertNil(model.token)
+        // Next launch: allowed already, so it registers again without asking.
+        await model.refresh()
+        XCTAssertEqual(permission.requests, 1)
+        XCTAssertEqual(permission.registers, 2)
+    }
+
+    func testAlreadySharingIsOfferedNotificationsOnce() async {
+        let api = FakeAPI()
+        let permission = FakePushPermission(answer: false)
+        notifications = NotificationModel(api: api, permission: permission,
+                                          defaults: UserDefaults(suiteName: "push-test-\(UUID())")!)
+        let (coach, _) = await setUp(api)
+        await coach.agree()
+        await coach.refresh()
+        await coach.refresh()
+        XCTAssertEqual(permission.requests, 1)
+        XCTAssertEqual(permission.registers, 0, "declined: no token")
+    }
+}
+
+final class FakePushPermission: PushPermission, @unchecked Sendable {
+    var answer: Bool
+    private var decided: Bool?
+    private(set) var requests = 0
+    @MainActor private(set) var registers = 0
+    init(answer: Bool) { self.answer = answer }
+    func isAllowed() async -> Bool? { decided }
+    func request() async -> Bool { requests += 1; decided = answer; return answer }
+    @MainActor func register() { registers += 1 }
 }

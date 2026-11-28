@@ -370,10 +370,12 @@ public final class PlanStore {
 
     /// Log a session. Returns true once the server has it, or once it is
     /// saved on the phone to send later (no connection, like a basement gym).
-    public func log(_ request: CreateLogRequest) async -> Bool {
+    /// `idempotencyKey` pins the key, as for Health workouts (by their id),
+    /// so logging the same workout again does nothing.
+    public func log(_ request: CreateLogRequest, idempotencyKey: String? = nil) async -> Bool {
         guard let api else { return false }
         let slot = request.sessionId ?? UUID()
-        let key = pendingLogKeys[slot] ?? UUID().uuidString
+        let key = idempotencyKey ?? pendingLogKeys[slot] ?? UUID().uuidString
         pendingLogKeys[slot] = key
         do {
             _ = try await api.log(request, idempotencyKey: key)

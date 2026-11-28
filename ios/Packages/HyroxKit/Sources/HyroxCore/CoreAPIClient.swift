@@ -31,6 +31,9 @@ public extension CoreAPI {
     func suggestions() async throws -> [Suggestion] { [] }
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted { throw CoreAPIError.notConfigured }
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion { throw CoreAPIError.notConfigured }
+    // Coach notifications.
+    func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {}
+    func unregisterPushToken(_ token: String) async throws {}
 }
 
 public protocol CoreAPI: Sendable {
@@ -43,6 +46,10 @@ public protocol CoreAPI: Sendable {
     func suggestions() async throws -> [Suggestion]
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion
+    /// Coach notifications: this phone's APNs token (hex), "sandbox" or
+    /// "production", and its time zone for quiet hours.
+    func registerPushToken(_ token: String, environment: String, timeZone: String) async throws
+    func unregisterPushToken(_ token: String) async throws
     func job(_ id: UUID) async throws -> JobStatus
     func plans() async throws -> [PlanSummary]
     func plan(_ id: UUID) async throws -> PlanTree
@@ -154,6 +161,15 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
         struct Body: Encodable { var reason: String? }
         let declined: SuggestionDeclined = try await send("POST", "/v1/suggestions/\(id.apiString)/decline", body: Body(reason: reason))
         return declined.suggestion
+    }
+
+    public func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {
+        struct Body: Encodable { var token: String; var environment: String; var timezone: String }
+        _ = try await raw("PUT", "/v1/me/push-token", body: Body(token: token, environment: environment, timezone: timeZone))
+    }
+
+    public func unregisterPushToken(_ token: String) async throws {
+        _ = try await raw("DELETE", "/v1/me/push-token/\(token)")
     }
 
     public func job(_ id: UUID) async throws -> JobStatus { try await send("GET", "/v1/jobs/\(id.apiString)") }

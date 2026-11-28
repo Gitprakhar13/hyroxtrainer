@@ -109,3 +109,34 @@ def test_at_most_two_changes():
     many = [{"kind": "scale_sessions", "group": "progress", "title": "t", "reason": "r",
              "session_ids": [i], "factor": 0.9} for i in ids]
     assert len(to_drafts({"changes": many}, plan, [], TODAY)) == 2
+
+
+def test_coach_can_lower_intensity_with_an_rpe_cap():
+    plan = ctx(week_ahead())
+    ids = [plan.upcoming[0].id]
+    fake = Fake({"summary": "Low HRV and short nights.", "changes": [
+        {"kind": "scale_sessions", "group": "safety", "title": "Easier intervals",
+         "reason": "You slept under 6 hours on 3 nights, so keep the intervals but cap them at RPE 6.",
+         "session_ids": ids, "factor": 1.0, "rpe_cap": 6}]})
+    [s] = weekly_review(fake, BRIEF, state(), plan, [], TODAY).drafts
+    assert s.change == {"op": "scale", "factor": 1.0, "rpe_cap": 6, "session_ids": ids}
+    assert "rpe_cap" in fake.schemas[0]["properties"]["changes"]["items"]["properties"]
+    assert "lower intensity" in __import__("hyrox_engine.coach", fromlist=["SYSTEM"]).SYSTEM
+
+
+@pytest.mark.parametrize("extra", [{"factor": 1.0}, {"factor": 0.9, "rpe_cap": 1}, {"factor": 1.05, "rpe_cap": 6}])
+def test_rpe_cap_limits(extra):
+    plan = ctx(week_ahead())
+    answer = {"summary": "", "changes": [{"kind": "scale_sessions", "group": "safety", "title": "x", "reason": "y",
+                                          "session_ids": [plan.upcoming[0].id], **extra}]}
+    with pytest.raises(ValueError):
+        to_drafts(answer, plan, [], TODAY)
+
+
+def test_weekly_review_keeps_the_amber_ease_off():
+    up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
+    plan = ctx(up)
+    rules = evaluate(state(readiness="amber"), "weekly", plan)
+    assert "W3" in [r.rule_id for r in rules]
+    review = weekly_review(Fake({"summary": "", "changes": []}), BRIEF, state(), plan, rules, TODAY)
+    assert "W3" in [r.rule_id for r in review.drafts]

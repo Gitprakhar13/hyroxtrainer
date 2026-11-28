@@ -15,6 +15,7 @@ public final class AppModel {
     public let plans: PlanStore
     public let health: HealthModel
     public let coach: CoachModel
+    public let notifications: NotificationModel
     public let profile: ProfileModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
@@ -26,7 +27,7 @@ public final class AppModel {
 
     public init(config: AppConfig?, configProblem: String?, store: LocalStore, backend: any AuthBackend,
                 api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer(),
-                health: HealthModel? = nil) {
+                health: HealthModel? = nil, notifications: NotificationModel? = nil) {
         self.config = config
         self.configProblem = configProblem
         self.store = store
@@ -35,7 +36,9 @@ public final class AppModel {
         self.plans = plans
         let healthModel = health ?? HealthModel(source: nil, cache: planCache)
         self.health = healthModel
-        self.coach = CoachModel(api: api, health: healthModel, plans: plans)
+        let notificationModel = notifications ?? NotificationModel(api: api, permission: nil)
+        self.notifications = notificationModel
+        self.coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notificationModel)
         let profile = ProfileModel(api: api)
         self.profile = profile
         self.auth = AuthModel(backend: backend) { user in
@@ -44,6 +47,7 @@ public final class AppModel {
                 Task {
                     await plans.refresh()
                     await profile.load()
+                    await notificationModel.refresh()
                 }
             } else {
                 store.clearAccount()
@@ -71,6 +75,13 @@ public final class AppModel {
         if case .signedIn = auth.state, plans.activePlan == nil { showIntake = true }
     }
 
+    /// Sign out: this phone stops getting the person's coach notifications
+    /// first (the call needs the session).
+    public func signOut() async {
+        await notifications.signOut()
+        await auth.signOut()
+    }
+
     /// Delete Account: the server deletes everything, then the phone
     /// forgets the session and goes back to Welcome. Returns false (with
     /// profile.errorMessage set) when the server could not delete it.
@@ -88,7 +99,8 @@ public final class AppModel {
             let api = config.coreAPIURL.map { url in
                 CoreAPIClient(baseURL: url, token: { await backend.accessToken() })
             }
-            return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live())
+            return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live(),
+                            notifications: .live(api: api))
         } catch {
             let problem = String(describing: error)
             return AppModel(config: nil, configProblem: problem, store: store, backend: UnconfiguredBackend(reason: problem))

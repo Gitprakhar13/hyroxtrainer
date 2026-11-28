@@ -89,23 +89,39 @@ public final class HealthModel {
     }
 
     /// Logs this week's planned sessions that a Health workout already
-    /// covers (same kind and day, at least half the time).
+    /// covers (same kind and day, at least half the time), then any other
+    /// Health workouts this week as extra training, so the coach sees the
+    /// real load. Apple's effort score, when there is one, becomes the RPE.
     public func logMatchedWorkouts(_ plans: PlanStore, today: LocalDay = .today, calendar: Calendar = .current) async {
         guard let source, isConnected, let week = plans.activePlan?.week(for: today) else { return }
         let open = week.sessions.filter { $0.status == .planned && $0.scheduledOn <= today && !plans.isLogged($0.id) }
-        guard !open.isEmpty else { return }
         let from = week.startDate.date(calendar: calendar)
         let to = today.adding(days: 1, calendar: calendar).date(calendar: calendar)
-        guard let workouts = try? await source.workouts(from: from, to: to) else { return }
+        guard let workouts = try? await source.workouts(from: from, to: to), !workouts.isEmpty else { return }
+        var matched: [HealthWorkout] = []
         for session in open {
             guard let workout = FitnessMath.match(kind: session.kind, targetMinutes: session.targetMinutes,
-                                                  on: session.scheduledOn, in: workouts, calendar: calendar) else { continue }
-            _ = await plans.log(CreateLogRequest(
-                sessionId: session.id, completedAt: workout.end, kind: session.kind.rawValue, status: .completed,
-                durationMinutes: Int(workout.minutes.rounded()), rpe: nil, notes: "From Apple Health",
-                avgHr: workout.averageHeartRate.map { Int($0.rounded()) },
-                distanceM: workout.distanceMeters.map { Int($0.rounded()) }, source: "healthkit"))
+                                                  on: session.scheduledOn, in: workouts.filter { !matched.contains($0) },
+                                                  calendar: calendar) else { continue }
+            matched.append(workout)
+            _ = await plans.log(request(for: workout, sessionId: session.id, kind: session.kind.rawValue),
+                                idempotencyKey: workout.id.map { "hk-\($0)" })
         }
+        let extra = FitnessMath.unplanned(workouts, matched: matched, loggedAt: plans.weekLogs.map(\.completedAt))
+        for workout in extra {
+            guard let kind = workout.trainingKind else { continue }
+            _ = await plans.log(request(for: workout, sessionId: nil, kind: kind.rawValue),
+                                idempotencyKey: workout.id.map { "hk-\($0)" })
+        }
+    }
+
+    private func request(for workout: HealthWorkout, sessionId: UUID?, kind: String) -> CreateLogRequest {
+        CreateLogRequest(
+            sessionId: sessionId, completedAt: workout.end, kind: kind, status: .completed,
+            durationMinutes: min(600, Int(workout.minutes.rounded())), rpe: workout.effort,
+            notes: sessionId == nil ? "Extra workout from Apple Health" : "From Apple Health",
+            avgHr: workout.averageHeartRate.map { Int($0.rounded()) },
+            distanceM: workout.distanceMeters.map { Int($0.rounded()) }, source: "healthkit")
     }
 
     /// The last `days` of daily summaries, for the coach upload and the
@@ -140,9 +156,16 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     private var readTypes: Set<HKObjectType> {
-        [HKQuantityType(.vo2Max), HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN),
-         HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType(),
-         HKCharacteristicType(.dateOfBirth), HKCategoryType(.sleepAnalysis), HKQuantityType(.activeEnergyBurned)]
+        var types: Set<HKObjectType> = [
+            HKQuantityType(.vo2Max), HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN),
+            HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType(),
+            HKCharacteristicType(.dateOfBirth), HKCategoryType(.sleepAnalysis), HKQuantityType(.activeEnergyBurned)]
+        if #available(iOS 18.0, *) {
+            // How hard a workout felt: the athlete's rating on the Watch, or Apple's estimate.
+            types.insert(HKQuantityType(.workoutEffortScore))
+            types.insert(HKQuantityType(.estimatedWorkoutEffortScore))
+        }
+        return types
     }
 
     func requestAccess() async throws {
@@ -182,12 +205,30 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)])
         let bpm = HKUnit.count().unitDivided(by: .minute())
-        return try await query.result(for: store).map { w in
-            HealthWorkout(
+        var out: [HealthWorkout] = []
+        for w in try await query.result(for: store) {
+            out.append(HealthWorkout(
                 start: w.startDate, end: w.endDate, kind: Self.kind(w.workoutActivityType),
                 distanceMeters: w.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()),
-                averageHeartRate: w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm))
+                averageHeartRate: w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm),
+                id: w.uuid.uuidString.lowercased(), effort: await effort(for: w)))
         }
+        return out
+    }
+
+    /// Apple's effort score for a workout (1 to 10): the athlete's own
+    /// rating first, else Apple's estimate. iOS 18 and later.
+    private func effort(for workout: HKWorkout) async -> Int? {
+        guard #available(iOS 18.0, *) else { return nil }
+        let related = HKQuery.predicateForWorkoutEffortSamplesRelated(workout: workout, activity: nil)
+        for id in [HKQuantityTypeIdentifier.workoutEffortScore, .estimatedWorkoutEffortScore] {
+            let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(id), predicate: related)],
+                                                sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1)
+            if let sample = try? await query.result(for: store).first {
+                return Int(sample.quantity.doubleValue(for: .appleEffortScore()).rounded())
+            }
+        }
+        return nil
     }
 
     func dailyMetrics(days: Int) async throws -> [DailyMetrics] {

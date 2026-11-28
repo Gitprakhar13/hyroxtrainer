@@ -20,15 +20,23 @@ public final class CoachModel {
     private let api: (any CoreAPI)?
     private let health: HealthModel
     private let plans: PlanStore
+    private let notifications: NotificationModel?
     private let defaults: UserDefaults
+    /// How long to wait for the coach to read a new upload before
+    /// refreshing Today (its readiness and any suggestion).
+    var uploadWait: Duration = .seconds(15)
+    var uploadPoll: Duration = .seconds(1)
+    private static let notificationsOfferedKey = "coachNotificationsOffered"
     private static let sharingKey = "coachSharing"
     private static let sharingVersionKey = "coachSharingTermsVersion"
     private static let lastUploadKey = "coachLastUpload"
 
-    public init(api: (any CoreAPI)?, health: HealthModel, plans: PlanStore, defaults: UserDefaults = .standard) {
+    public init(api: (any CoreAPI)?, health: HealthModel, plans: PlanStore, notifications: NotificationModel? = nil,
+                defaults: UserDefaults = .standard) {
         self.api = api
         self.health = health
         self.plans = plans
+        self.notifications = notifications
         self.defaults = defaults
         // Agreed to an older version of the terms: ask again before sharing.
         isSharing = defaults.bool(forKey: Self.sharingKey)
@@ -62,6 +70,9 @@ public final class CoachModel {
             isSharing = true
             showConsent = false
             await health.requestCoachAccess()
+            // The coach's suggestions and "great work" notes come as notifications.
+            defaults.set(true, forKey: Self.notificationsOfferedKey)
+            await notifications?.requestPermission()
             await upload(force: true)
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
@@ -83,7 +94,14 @@ public final class CoachModel {
     public func refresh(today: LocalDay = .today) async {
         let days = await health.dailyMetrics(days: 35)
         localReadiness = FitnessMath.readiness(days, today: today)
-        if isSharing { await upload(days: days, today: today) }
+        if isSharing {
+            // Sharing from before notifications existed: offer them once.
+            if !defaults.bool(forKey: Self.notificationsOfferedKey) {
+                defaults.set(true, forKey: Self.notificationsOfferedKey)
+                await notifications?.requestPermission()
+            }
+            await upload(days: days, today: today)
+        }
         await loadSuggestions()
     }
 
@@ -100,14 +118,32 @@ public final class CoachModel {
         let batch = days.filter { $0.date >= from && $0.date <= today }
         guard !batch.isEmpty else { return }
         do {
-            _ = try await api.uploadDailyMetrics(Array(batch.suffix(60)))
+            let stored = try await api.uploadDailyMetrics(Array(batch.suffix(60)))
             defaults.set(today.iso, forKey: Self.lastUploadKey)
+            if let job = stored.jobId { await waitForCoach(job) }
         } catch CoreAPIError.server(let status, let code, _) where status == 403 && code == "consent_required" {
             // The server lost the consent (revoked on another phone): ask again.
             defaults.set(false, forKey: Self.sharingKey)
             isSharing = false
         } catch {
             // Offline, or a server without the coach yet: try next time.
+        }
+    }
+
+    /// The server works out readiness and today's suggestion from the
+    /// upload in a few seconds: wait for it, then refresh Today so the card
+    /// shows the coach's view instead of the phone's estimate.
+    private func waitForCoach(_ jobId: UUID) async {
+        guard let api else { return }
+        let clock = ContinuousClock()
+        let deadline = clock.now + uploadWait
+        while clock.now < deadline {
+            guard let job = try? await api.job(jobId) else { return }
+            if job.isFinished {
+                await plans.refresh()
+                return
+            }
+            try? await Task.sleep(for: uploadPoll)
         }
     }
 
