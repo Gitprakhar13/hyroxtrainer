@@ -112,6 +112,9 @@ Done.
   Core API: $API_URL
   Worker:   $WORKER_URL
 
-Point the app at it: in ios/Config/Secrets.xcconfig set
+Cloud Run serves each service at two URLs (the one above and
+<service>-<project number>.<region>.run.app); both reach the same service.
+If ios/Config/Secrets.xcconfig already has a CORE_API_URL for hyrox-api,
+leave it. Only for a new setup, set:
   CORE_API_URL = ${API_URL/https:\/\//https:/\$()/}
 EOF
