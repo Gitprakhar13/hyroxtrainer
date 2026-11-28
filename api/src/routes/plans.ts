@@ -47,6 +47,16 @@ export const CreatePlan = z
         intensity_cap: z.number().int().min(1).max(10).optional(),
       })
       .optional(),
+    // About the athlete, for the coach. Health data: needs the health_data consent.
+    athlete: z
+      .object({
+        experience: z.enum(["first_race", "some_races", "many_races"]).optional(),
+        age: z.number().int().min(13).max(100).optional(),
+        height_cm: z.number().int().min(100).max(250).optional(),
+        weight_kg: z.number().int().min(30).max(250).optional(),
+        sex: z.enum(["men", "women"]).optional(),
+      })
+      .optional(),
     work_split: z.number().gt(0).max(1).optional(),
     relay_rounds: z.array(z.number().int().min(1).max(8)).max(8).optional(),
   })
@@ -95,8 +105,8 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
         );
         if (rows[0]) return { job_id: rows[0].id, goal_id: rows[0].goal_id };
       }
-      if (body.constraints && !(await hasConsent(q, userId, "health_data"))) {
-        throw new ApiError(403, "consent_required", "Injuries and limits need the health data consent");
+      if ((body.constraints || body.athlete) && !(await hasConsent(q, userId, "health_data"))) {
+        throw new ApiError(403, "consent_required", "Injuries, limits and body details need the health data consent");
       }
       if (body.goal.team_id) {
         const { rows } = await q.query(
@@ -128,6 +138,7 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
         benchmarks: body.benchmarks ?? {},
         past_splits: body.past_splits ?? null,
         constraints: body.constraints ?? {},
+        ...(body.athlete ? { athlete: body.athlete } : {}),
         ...(body.work_split !== undefined ? { work_split: body.work_split } : {}),
         ...(body.relay_rounds ? { relay_rounds: body.relay_rounds } : {}),
       };

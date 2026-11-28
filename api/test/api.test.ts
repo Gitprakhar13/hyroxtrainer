@@ -268,8 +268,22 @@ describe("plan lifecycle", () => {
     const planId = await generatedPlan(u, { constraints: { avoid_body_areas: ["knees"] } });
     const tree = await call(u, "GET", `/v1/plans/${planId}`);
     const exercises = new Set(allWeeks(tree.body).flatMap((w) => w.sessions.flatMap((s) => (s as unknown as { blocks: { exercise_id: string }[] }).blocks.map((b) => b.exercise_id))));
-    expect(exercises.has("run")).toBe(false);
-    expect(exercises.has("bike")).toBe(true);
+    // Sore knees: train around it. Running stays, knee-loaded moves go.
+    expect(exercises.has("run")).toBe(true);
+    expect(exercises.has("burpee_broad_jump")).toBe(false);
+    expect(exercises.has("back_squat")).toBe(false);
+  });
+
+  it("passes the athlete's details to the engine, with health consent", async () => {
+    const u = await newUser();
+    const athlete = { experience: "first_race", age: 36, height_cm: 180, weight_kg: 86, sex: "men" };
+    expect((await call(u, "POST", "/v1/plans", planBody({ athlete }))).status).toBe(403);
+    await db.query("insert into health.consents (user_id, scope, policy_version) values ($1, 'health_data', 'v1')", [u.id]);
+    const res = await call(u, "POST", "/v1/plans", planBody({ athlete }));
+    expect(res.status).toBe(202);
+    const { rows } = await db.query("select payload from ops.jobs where id = $1", [res.body.job_id]);
+    expect(rows[0].payload.request.athlete).toEqual(athlete);
+    expect((await call(u, "POST", "/v1/plans", planBody({ athlete: { age: 7 } }))).status).toBe(400);
   });
 
   it("grants, lists and revokes consents", async () => {

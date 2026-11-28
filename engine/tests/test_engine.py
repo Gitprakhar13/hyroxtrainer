@@ -168,12 +168,22 @@ def test_paces_follow_goal():
     assert repeat.target_pace_s_km == round(t.average_run_pace_s_km) - 25
 
 
-def test_knee_injury_removes_knee_movements_and_running():
+def test_knee_injury_removes_knee_movements_but_keeps_running():
+    """Sore knees mean "train around it": the race is 8 km of running, so
+    running stays (gentler, as a novice at most); loaded knee work goes."""
     req = racer(constraints=Constraints(avoid_body_areas=frozenset({"knees"})))
     plan = generate_plan(req)
     used = {b.exercise_id for w in plan.weeks for s in w.sessions for b in s.blocks}
-    assert not used & {"run", "back_squat", "sandbag_lunges", "wall_balls", "sled_push", "burpee_broad_jump"}
-    assert "bike" in used
+    assert not used & {"back_squat", "sandbag_lunges", "wall_balls", "sled_push", "burpee_broad_jump"}
+    assert "run" in used
+    assert not any("low impact" in s.title for w in plan.weeks for s in w.sessions)
+
+
+def test_explicit_no_running_swaps_runs_for_low_impact():
+    req = racer(constraints=Constraints(avoid_exercises=frozenset({"run"})))
+    plan = generate_plan(req)
+    used = {b.exercise_id for w in plan.weeks for s in w.sessions for b in s.blocks}
+    assert "run" not in used and "bike" in used
     assert any("low impact" in s.title for w in plan.weeks for s in w.sessions)
 
 
@@ -340,4 +350,4 @@ def test_coached_plans_still_respect_injuries():
     for w in plan.weeks:
         for s in w.sessions:
             for b in s.blocks:
-                assert not (b.exercise_id and "knees" in CATALOG[b.exercise_id].body_areas)
+                assert b.exercise_id == "run" or not (b.exercise_id and "knees" in CATALOG[b.exercise_id].body_areas)
