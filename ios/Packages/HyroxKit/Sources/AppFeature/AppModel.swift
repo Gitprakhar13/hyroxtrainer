@@ -13,6 +13,7 @@ public final class AppModel {
     public let auth: AuthModel
     public let sample: SamplePlan
     public let plans: PlanStore
+    public let health: HealthModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -22,13 +23,15 @@ public final class AppModel {
     public var showIntake = false
 
     public init(config: AppConfig?, configProblem: String?, store: LocalStore, backend: any AuthBackend,
-                api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer()) {
+                api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer(),
+                health: HealthModel? = nil) {
         self.config = config
         self.configProblem = configProblem
         self.store = store
         self.sample = sample
         let plans = PlanStore(api: api, cache: planCache)
         self.plans = plans
+        self.health = health ?? HealthModel(source: nil, cache: planCache)
         self.auth = AuthModel(backend: backend) { user in
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
@@ -66,7 +69,7 @@ public final class AppModel {
             let api = config.coreAPIURL.map { url in
                 CoreAPIClient(baseURL: url, token: { await backend.accessToken() })
             }
-            return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api)
+            return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live())
         } catch {
             let problem = String(describing: error)
             return AppModel(config: nil, configProblem: problem, store: store, backend: UnconfiguredBackend(reason: problem))

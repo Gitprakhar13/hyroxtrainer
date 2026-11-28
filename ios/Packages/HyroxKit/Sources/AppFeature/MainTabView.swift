@@ -35,7 +35,11 @@ struct MainTabView: View {
 
     private func refreshAll() async {
         await app.plans.refresh()
-        if app.plans.hasOwnPlan { await app.plans.refreshHistory() }
+        if app.plans.hasOwnPlan {
+            await app.health.logMatchedWorkouts(app.plans)
+            await app.plans.refreshHistory()
+        }
+        await app.health.refresh()
     }
 }
 
