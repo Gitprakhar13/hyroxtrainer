@@ -36,7 +36,7 @@ from .targets import SegmentTargets
 from .templates import DAY_SLOTS, Allowed
 from .validator import RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, Violation, validate
 
-PROMPT_VERSION = "planner-2026-11-28"
+PROMPT_VERSION = "planner-2026-11-28b"
 CHUNK_WEEKS = 4
 # Violations that come from the outline (minutes, effort, which sessions):
 # fixing them means rewriting the outline, not only the steps.
@@ -139,6 +139,9 @@ How you coach:
   Sore knees do not mean no running; they mean shorter runs, softer ground, no jumping.
 - Without a 5K time, time goal or race splits, prescribe effort (RPE and the talk test),
   never paces.
+- Mobility and stretching are part of training: cool-downs end with a few minutes of
+  stretching for the muscles just worked (hips, hamstrings, calves, upper back), and a
+  recovery session can be mostly mobility.
 - Write for the athlete: plain, warm, specific. Every session gets a description of what to
   do, how it should feel and why it matters at this point in the plan.
 - Follow the hard rules you are given exactly. The plan is checked by software and
@@ -172,6 +175,10 @@ def hard_rules(req: PlanRequest, weeks: list[Week], config: RuleConfig) -> str:
         "- Strength and hard running (intervals, tempo, compromised_run, hyrox_sim) never on the same day.",
         f"- This athlete's running level is {level}.",
     ]
+    if weeks and req.start_date < weeks[0].start_date:
+        lines.append(f"- The app gives easy warm-up days (walks, mobility and stretching) from "
+                     f"{req.start_date.isoformat()} until week 1. Schedule nothing before week 1's Monday "
+                     f"{weeks[0].start_date.isoformat()}, and keep week 1 a gentle start.")
     max_run = FIRST_WEEKS_MAX_RUN_S[level]
     if max_run:
         lines.append(f"- In weeks 1 and 2 no single run piece longer than {max_run // 60} min.")

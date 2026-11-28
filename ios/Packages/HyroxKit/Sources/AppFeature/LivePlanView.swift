@@ -189,6 +189,8 @@ struct LivePlanView: View {
     /// Days this week with nothing else planned, before race day and not in
     /// the past (the server checks the same rules).
     private func freeDays(in week: PlanWeek, for session: PlannedSession) -> [LocalDay] {
+        // Warm-up days before week 1's Monday stay where they are.
+        if session.scheduledOn < week.startDate { return [] }
         let taken = Set(week.sessions.filter { $0.id != session.id && $0.status == .planned }.map(\.scheduledOn))
         let race = plan.goal?.raceDate
         return (0..<7).map { week.startDate.adding(days: $0) }.filter { day in

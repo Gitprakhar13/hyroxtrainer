@@ -377,7 +377,8 @@ extension SessionSheetModel {
     /// before race day: later days first, then earlier ones. The server only
     /// accepts moves inside the week, so the sheet never offers next week.
     static func moveOptions(for session: PlannedSession, plan: PlanTree, today: LocalDay = .today) -> [MoveOption] {
-        guard let week = plan.week(for: session.scheduledOn) else { return [] }
+        guard let week = plan.week(for: session.scheduledOn),
+              session.scheduledOn >= week.startDate else { return [] }  // warm-up days stay put
         let taken = Set(week.sessions.filter { $0.id != session.id && $0.status == .planned }.map(\.scheduledOn))
         let race = plan.goal?.raceDate
         let days = (0..<7).map { week.startDate.adding(days: $0) }.filter { day in

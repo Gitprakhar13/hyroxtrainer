@@ -71,6 +71,22 @@ def test_generates_and_stores_a_draft_plan(conn):
         assert cur.fetchone()[0] == 1
 
 
+def test_warmup_days_are_stored_with_week_one(conn):
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": {**REQUEST, "start_date": "2026-11-28"}})
+    assert run_once(conn, "test")
+    status, result, err, _ = job(conn, jid)
+    assert status == "succeeded", err
+    pid = result["plan_id"]
+    with conn.cursor() as cur:
+        cur.execute("select start_date::text from plans.plans where id = %s", (pid,))
+        assert cur.fetchone()[0] == "2026-11-28"
+        cur.execute("""select s.scheduled_on::text, w.number, w.start_date::text from plans.sessions s
+                         join plans.weeks w on w.id = s.week_id
+                        where s.plan_id = %s and s.scheduled_on < '2026-11-30' order by 1""", (pid,))
+        assert cur.fetchall() == [("2026-11-28", 1, "2026-11-30"), ("2026-11-29", 1, "2026-11-30")]
+
+
 def test_bad_request_is_dead_without_retry(conn):
     uid, gid = make_user_and_goal(conn)
     jid = enqueue(conn, uid, {"goal_id": str(gid), "request": {**REQUEST, "goal_seconds": 100}})

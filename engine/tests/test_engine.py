@@ -369,3 +369,36 @@ def test_every_race_date_builds_a_valid_plan(tier):
 def test_template_validation_failure_is_permanent_for_the_worker():
     from hyrox_engine.generator import PlanValidationError
     assert issubclass(PlanValidationError, ValueError)
+
+
+# --- Warm-up days before the first Monday ------------------------------------
+
+def test_saturday_start_gets_warmup_days_before_week_one():
+    sat = date(2026, 11, 28)
+    plan = generate_plan(racer(start_date=sat))
+    assert plan.skeleton.start_date == START  # week 1 still starts Monday
+    assert [s.scheduled_on for s in plan.warmup] == [sat, sat + timedelta(days=1)]
+    assert all(s.type == "recovery" and s.target_rpe <= 2 and s.target_minutes <= 25 for s in plan.warmup)
+    assert "stretch" in plan.warmup[-1].title.lower()  # Sunday: stretching only
+    assert all(b.exercise_id == "mobility" for b in plan.warmup[-1].blocks)
+    assert validate(racer(start_date=sat), plan.weeks) == []  # weeks unchanged by the warm-up
+    d = plan.to_dict()
+    assert d["start_date"] == sat.isoformat()
+    week1 = d["weeks"][0]
+    assert week1["start_date"] == START.isoformat()
+    assert [s["scheduled_on"] for s in week1["sessions"][:2]] == [sat.isoformat(), (sat + timedelta(days=1)).isoformat()]
+
+
+def test_monday_start_has_no_warmup():
+    plan = generate_plan(racer())
+    assert plan.warmup == []
+    assert plan.to_dict()["start_date"] == START.isoformat()
+
+
+def test_tuesday_start_mixes_easy_moves_stretching_and_rest():
+    tue = date(2026, 11, 24)
+    plan = generate_plan(racer(start_date=tue, race_date=RACE - timedelta(days=0)))
+    days = [s.scheduled_on for s in plan.warmup]
+    assert days[0] == tue and days[-1] == date(2026, 11, 29)
+    assert len(days) < 6, "at least one warm-up day is a rest day"
+    assert any(b.exercise_id == "run" for s in plan.warmup for b in s.blocks)
