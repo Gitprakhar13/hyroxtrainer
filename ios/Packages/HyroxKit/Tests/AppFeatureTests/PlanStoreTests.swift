@@ -127,7 +127,13 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     }
 
     func activate(plan id: UUID) async throws -> PlanTree { try await accept(plan: id) }
-    func archive(plan id: UUID) async throws -> PlanTree { fatalError() }
+    private(set) var archived: [UUID] = []
+    func archive(plan id: UUID) async throws -> PlanTree {
+        try check(); archived.append(id)
+        var p = draft
+        p.status = .archived
+        return p
+    }
     /// Same rule as the server: a move stays inside the session's week.
     func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
         try check(); calls.append("update")
@@ -176,6 +182,33 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(store.generation, .idle)
         XCTAssertEqual(store.activePlan?.id, api.draft.id)
         XCTAssertEqual(store.today?.sessions.count, 1)
+    }
+
+    func testClosingTheQuestionsWhileBuildingLeavesNoDraftBehind() async throws {
+        let api = FakeAPI()
+        api.jobsUntilDone = 3
+        let store = PlanStore(api: api, cache: .none)
+        store.abandonedPollEvery = .milliseconds(1)
+        let building = Task { await store.build(IntakeAnswers(), pollEvery: .milliseconds(50)) }
+        for _ in 0..<500 where !api.calls.contains("job") { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(store.generation, .building)
+
+        store.discardDraft() // the person taps Close
+        await building.value
+        XCTAssertEqual(store.generation, .idle, "the old draft never shows up when the questions open again")
+        XCTAssertEqual(api.archived, [api.draft.id], "the draft that still landed is archived on the server")
+        XCTAssertNil(store.activePlan)
+    }
+
+    func testGoingBackFromThePreviewArchivesTheDraft() async throws {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        await store.build(IntakeAnswers(), pollEvery: .milliseconds(1))
+        XCTAssertEqual(store.generation, .ready(api.draft))
+        store.discardDraft()
+        XCTAssertEqual(store.generation, .idle)
+        for _ in 0..<500 where api.archived.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(api.archived, [api.draft.id])
     }
 
     func testFailedJobShowsAMessage() async {

@@ -38,6 +38,10 @@ public final class PlanStore {
     /// after a dropped connection never logs twice.
     @ObservationIgnored private var pendingLogKeys: [UUID: String] = [:]
     @ObservationIgnored private var lastPlanFetch: Date?
+    /// The build the questions are waiting on; nil once they close.
+    @ObservationIgnored private var currentBuild: UUID?
+    /// How often an abandoned build is checked before archiving its draft.
+    @ObservationIgnored var abandonedPollEvery: Duration = .seconds(2)
 
     public init(api: (any CoreAPI)?, cache: PlanCache = PlanCache()) {
         self.api = api
@@ -151,7 +155,12 @@ public final class PlanStore {
     /// (usually a few seconds; the API's target is under 60 s).
     public func build(_ answers: IntakeAnswers, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(90)) async {
         guard let api else { generation = .failed(CoreAPIError.notConfigured.message); return }
+        let id = UUID()
+        currentBuild = id
         generation = .building
+        // Closing the questions (discardDraft) ends this build: it stops
+        // polling, never shows its draft, and archives one that still lands.
+        var abandoned: Bool { currentBuild != id }
         do {
             let request = answers.request()
             // Injuries and limits are health data: record the consent first.
@@ -162,13 +171,17 @@ public final class PlanStore {
             let clock = ContinuousClock()
             let deadline = clock.now + timeout
             while true {
+                if abandoned { return await archiveWhenDone(created.jobId, api: api) }
                 let job = try await api.job(created.jobId)
+                if abandoned { return await archiveWhenDone(created.jobId, api: api, job: job) }
                 if job.isFinished {
                     guard job.succeeded, let planId = job.result?.planId else {
                         generation = .failed("We couldn't build that plan. Check your answers and try again.")
                         return
                     }
-                    generation = .ready(try await api.plan(planId))
+                    let draft = try await api.plan(planId)
+                    if abandoned { _ = try? await api.archive(plan: planId); return }
+                    generation = .ready(draft)
                     return
                 }
                 if clock.now > deadline {
@@ -178,7 +191,24 @@ public final class PlanStore {
                 try await Task.sleep(for: pollEvery)
             }
         } catch {
+            guard !abandoned else { return }
             generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
+        }
+    }
+
+    /// An abandoned build: keep polling quietly (a little while) and archive
+    /// its draft, so it never comes back when the questions open again.
+    private func archiveWhenDone(_ jobId: UUID, api: any CoreAPI, job first: JobStatus? = nil,
+                                 attempts: Int = 30) async {
+        var job = first
+        for _ in 0..<attempts {
+            if job == nil || job?.isFinished == false {
+                try? await Task.sleep(for: abandonedPollEvery)
+                job = try? await api.job(jobId)
+            }
+            guard let done = job, done.isFinished else { continue }
+            if done.succeeded, let planId = done.result?.planId { _ = try? await api.archive(plan: planId) }
+            return
         }
     }
 
@@ -196,8 +226,14 @@ public final class PlanStore {
         }
     }
 
+    /// Close the questions or go back from the preview: stop any build in
+    /// progress and archive its draft on the server, so the next time the
+    /// questions open they start fresh.
     public func discardDraft() {
-        // The draft stays on the server, unaccepted, and can be archived later.
+        currentBuild = nil
+        if case .ready(let draft) = generation, let api {
+            Task { _ = try? await api.archive(plan: draft.id) }
+        }
         generation = .idle
     }
 
@@ -286,6 +322,7 @@ public final class PlanStore {
         history = []
         pendingLogs = []
         generation = .idle
+        currentBuild = nil
         pendingLogKeys = [:]
         skipReasons = [:]
         lastPlanFetch = nil
