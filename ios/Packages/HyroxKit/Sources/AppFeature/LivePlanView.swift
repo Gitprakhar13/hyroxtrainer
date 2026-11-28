@@ -198,32 +198,38 @@ struct LivePlanView: View {
 }
 
 /// All the person's plans. Switching pauses the current one; it can come back.
+/// A plan that is not active can be deleted: swipe left (or long-press) and
+/// confirm. The active plan has no Delete; switch to another plan first.
 struct PlansListSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @State private var pendingDelete: PlanSummary?
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(app.plans.plans) { plan in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(plan.name).font(Typo.headline)
-                            Text(detail(plan)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        }
-                        Spacer()
-                        if plan.status == .active {
-                            Pill("Active", foreground: Palette.greenText, background: Palette.greenTint)
-                        } else {
-                            Button(plan.status == .draft ? "Start" : "Switch") {
-                                Task {
-                                    await app.plans.switchTo(plan)
-                                    dismiss()
+                Section {
+                    ForEach(app.plans.plans) { plan in
+                        row(plan)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                if plan.status != .active {
+                                    Button(role: .destructive) { pendingDelete = plan } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
                                 }
                             }
-                            .buttonStyle(.bordered)
-                            .tint(Palette.accent)
-                        }
+                            .contextMenu {
+                                if plan.status != .active {
+                                    Button(plan.status == .draft ? "Start This Plan" : "Switch to This Plan",
+                                           systemImage: "arrow.left.arrow.right") { switchTo(plan) }
+                                    Button("Delete Plan", systemImage: "trash", role: .destructive) { pendingDelete = plan }
+                                }
+                            }
+                    }
+                } footer: {
+                    if app.plans.plans.contains(where: { $0.status != .active }) {
+                        Text("Swipe left on a plan you no longer need to delete it. To delete your active plan, switch to another one first.")
                     }
                 }
                 Section {
@@ -233,16 +239,77 @@ struct PlansListSheet: View {
                     } label: { Label("Build a New Plan", systemImage: "plus.circle.fill") }
                 }
             }
+            .animation(.snappy, value: app.plans.plans.map(\.id))
             .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("My Plans")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog(
+                pendingDelete.map { "Delete \($0.name)?" } ?? "Delete plan?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingDelete
+            ) { plan in
+                Button("Delete Plan", role: .destructive) {
+                    Task {
+                        if !(await app.plans.delete(plan)) {
+                            deleteError = app.plans.errorMessage ?? "The plan couldn't be deleted. Try again."
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Its weeks and sessions are removed. Workouts you logged stay in your history.")
+            }
+            .alert("Couldn't Delete Plan", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
+            }
+            .sensoryFeedback(.success, trigger: app.plans.plans.count) { old, new in new < old }
         }
     }
 
-    private func detail(_ plan: PlanSummary) -> String {
+    private func row(_ plan: PlanSummary) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plan.name).font(Typo.headline)
+                Text(Self.detail(plan)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            Spacer()
+            if plan.status == .active {
+                Pill("Active", foreground: Palette.greenText, background: Palette.greenTint)
+            } else {
+                Button(plan.status == .draft ? "Start" : "Switch") { switchTo(plan) }
+                    .buttonStyle(.bordered)
+                    .tint(Palette.accent)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(plan.status == .active ? "" : "Swipe left to delete")
+    }
+
+    private func switchTo(_ plan: PlanSummary) {
+        Task {
+            await app.plans.switchTo(plan)
+            dismiss()
+        }
+    }
+
+    /// The line under a plan's name. Dates tell apart plans with the same
+    /// name: "Paused · Nov 30, 2026 – Feb 21, 2027 · 12 weeks", or the race
+    /// day and goal time for a race plan.
+    static func detail(_ plan: PlanSummary, calendar: Calendar = .current, locale: Locale = .current) -> String {
         var parts = [plan.status.rawValue.capitalized]
-        if let race = plan.raceDate { parts.append("race \(race.date().formatted(date: .abbreviated, time: .omitted))") }
+        if let race = plan.raceDate {
+            parts.append("race \(race.date(calendar: calendar).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone)))")
+        } else {
+            let range = plan.startDate.date(calendar: calendar)..<plan.endDate.date(calendar: calendar)
+            let style = Date.IntervalFormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            parts.append(range.formatted(style))
+            let weeks = (plan.startDate.days(until: plan.endDate, calendar: calendar) + 1 + 6) / 7
+            if weeks > 0 { parts.append(weeks == 1 ? "1 week" : "\(weeks) weeks") }
+        }
         if let goal = plan.targetSeconds { parts.append("goal \(RaceTime.format(goal))") }
         return parts.joined(separator: " · ")
     }

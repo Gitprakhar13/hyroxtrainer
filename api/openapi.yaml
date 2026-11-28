@@ -158,6 +158,17 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
         "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a plan that is not active
+      description: |
+        Removes the plan, its weeks, sessions and coach suggestions. Logged
+        workouts stay in history, unlinked from the plan. The active plan
+        cannot be deleted (409); switch to another plan first.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /v1/plans/{id}/accept:
     post:

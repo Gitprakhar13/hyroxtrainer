@@ -318,6 +318,39 @@ describe("plan lifecycle", () => {
     expect((await call(u, "GET", "/v1/plans")).body.plans.map((p: { id: string }) => p.id)).toEqual([second]);
     expect((await call(u, "GET", "/v1/plans?include_archived=true")).body.plans).toHaveLength(2);
   });
+
+  it("deletes a paused plan but never the active one, and keeps logged workouts", async () => {
+    const u = await newUser();
+    const first = await generatedPlan(u);
+    const second = await generatedPlan(u, { name: "Base block", goal: { type: "finish" } });
+    await call(u, "POST", `/v1/plans/${first}/accept`);
+    const tree = (await call(u, "GET", `/v1/plans/${first}`)).body as Tree;
+    const session = allWeeks(tree)[0]!.sessions[0]!;
+    const log = await call(u, "POST", "/v1/logs",
+      { session_id: session.id, completed_at: new Date().toISOString(), status: "completed", duration_minutes: 40 },
+      { "idempotency-key": "del-1" });
+    expect(log.status).toBe(201);
+
+    expect((await call(u, "DELETE", `/v1/plans/${first}`)).status).toBe(409);
+    expect((await call(u, "GET", `/v1/plans/${first}`)).body.status).toBe("active");
+
+    await call(u, "POST", `/v1/plans/${second}/accept`);
+    const goal = (await db.query("select goal_id from plans.plans where id = $1", [first])).rows[0].goal_id;
+    expect((await call(u, "DELETE", `/v1/plans/${first}`)).status).toBe(204);
+    expect((await call(u, "GET", `/v1/plans/${first}`)).status).toBe(404);
+    expect((await call(u, "DELETE", `/v1/plans/${first}`)).status).toBe(404);
+    expect((await call(u, "GET", "/v1/plans?include_archived=true")).body.plans.map((p: { id: string }) => p.id)).toEqual([second]);
+    expect((await db.query("select 1 from plans.goals where id = $1", [goal])).rowCount).toBe(0);
+    expect((await call(u, "GET", "/v1/me")).body.active_plan_id).toBe(second);
+
+    const logs = (await call(u, "GET", "/v1/logs")).body.logs;
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ id: log.body.id, plan_id: null, session_id: null, duration_minutes: 40 });
+
+    // A draft that was never started can be deleted too.
+    const draft = await generatedPlan(u, { name: "Spare" });
+    expect((await call(u, "DELETE", `/v1/plans/${draft}`)).status).toBe(204);
+  });
 });
 
 describe("session edits", () => {
@@ -362,6 +395,7 @@ describe("isolation", () => {
     expect((await call(other, "GET", `/v1/plans/${planId}`)).status).toBe(404);
     expect((await call(other, "POST", `/v1/plans/${planId}/accept`)).status).toBe(404);
     expect((await call(other, "POST", `/v1/plans/${planId}/archive`)).status).toBe(404);
+    expect((await call(other, "DELETE", `/v1/plans/${planId}`)).status).toBe(404);
     expect((await call(other, "PATCH", `/v1/sessions/${session.id}`, { status: "skipped" })).status).toBe(404);
     expect((await call(other, "PATCH", `/v1/logs/${log.body.id}`, { rpe: 1 })).status).toBe(404);
     expect((await call(other, "POST", "/v1/logs", { session_id: session.id, completed_at: new Date().toISOString(), status: "skipped" }, { "idempotency-key": "y" })).status).toBe(404);

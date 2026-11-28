@@ -249,6 +249,24 @@ public final class PlanStore {
         }
     }
 
+    /// Deletes a plan that is not the active one (switch first). It leaves
+    /// the list at once and comes back if the server refuses. Returns false
+    /// when it was not deleted (errorMessage says why).
+    @discardableResult
+    public func delete(_ plan: PlanSummary) async -> Bool {
+        guard let api, plan.status != .active else { return false }
+        let before = plans
+        plans.removeAll { $0.id == plan.id }
+        do {
+            try await api.delete(plan: plan.id)
+            return true
+        } catch {
+            plans = before
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
+        }
+    }
+
     // MARK: - Sessions and logs
 
     /// Returns false when the server refused it (errorMessage says why).

@@ -109,7 +109,16 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         return JobStatus(id: id, kind: "plan.generate", status: "succeeded", result: .init(planId: draft.id, generator: "template"), error: nil)
     }
 
-    func plans() async throws -> [PlanSummary] { try check(); return [] }
+    var summaries: [PlanSummary] = []
+    var deleteFailure: CoreAPIError?
+    private(set) var deletedPlans: [UUID] = []
+    func plans() async throws -> [PlanSummary] { try check(); return summaries }
+    func delete(plan id: UUID) async throws {
+        try check()
+        if let deleteFailure { throw deleteFailure }
+        deletedPlans.append(id)
+        summaries.removeAll { $0.id == id }
+    }
 
     func plan(_ id: UUID) async throws -> PlanTree {
         try check()
@@ -288,6 +297,68 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(store.errorMessage, "Sessions can only move within their week")
         let inWeek = await store.move(session, to: LocalDay(iso: "2026-12-02")!)
         XCTAssertTrue(inWeek)
+    }
+
+    private func summary(_ name: String, _ status: PlanStatus) -> PlanSummary {
+        let start = LocalDay(iso: "2026-11-30")!
+        return PlanSummary(id: UUID(), name: name, tier: "finisher", status: status, startDate: start,
+                           endDate: start.adding(days: 83), raceDate: nil, goalType: "finish", targetSeconds: nil)
+    }
+
+    func testDeletingAPausedPlanRemovesItButTheActivePlanStays() async {
+        let api = FakeAPI()
+        let active = summary("Race plan", .active)
+        let paused = summary("Training block", .paused)
+        api.summaries = [active, paused]
+        let store = PlanStore(api: api, cache: .none)
+        await store.refresh()
+        XCTAssertEqual(store.plans.map(\.id), [active.id, paused.id])
+
+        let refused = await store.delete(active)
+        XCTAssertFalse(refused, "the active plan is never deleted; switch first")
+        XCTAssertEqual(api.deletedPlans, [])
+
+        let ok = await store.delete(paused)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(api.deletedPlans, [paused.id])
+        XCTAssertEqual(store.plans.map(\.id), [active.id])
+    }
+
+    func testADeleteTheServerRefusesPutsThePlanBack() async {
+        let api = FakeAPI()
+        let paused = summary("Training block", .paused)
+        api.summaries = [summary("Race plan", .active), paused]
+        api.deleteFailure = .server(status: 409, code: "conflict", message: "Switch to another plan before deleting the active one")
+        let store = PlanStore(api: api, cache: .none)
+        await store.refresh()
+
+        let ok = await store.delete(paused)
+        XCTAssertFalse(ok)
+        XCTAssertEqual(store.plans.count, 2)
+        XCTAssertEqual(store.errorMessage, "Switch to another plan before deleting the active one")
+    }
+
+    func testPlansWithTheSameNameShowTheirDates() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let locale = Locale(identifier: "en_US")
+        let block = summary("Training block", .paused)
+        let text = PlansListSheet.detail(block, calendar: calendar, locale: locale)
+        XCTAssertTrue(text.hasPrefix("Paused · "), text)
+        XCTAssertTrue(text.contains("Nov 30"), text)
+        XCTAssertTrue(text.contains("Feb 21, 2027"), text)
+        XCTAssertTrue(text.hasSuffix("12 weeks"), text)
+
+        var later = block
+        later.startDate = LocalDay(iso: "2027-01-04")!
+        later.endDate = later.startDate.adding(days: 55)
+        XCTAssertNotEqual(PlansListSheet.detail(later, calendar: calendar, locale: locale), text)
+
+        var race = summary("Race plan", .active)
+        race.raceDate = LocalDay(iso: "2027-05-31")
+        race.targetSeconds = 5400
+        let raceText = PlansListSheet.detail(race, calendar: calendar, locale: locale)
+        XCTAssertTrue(raceText.hasPrefix("Active · race May 31, 2027 · goal "), raceText)
     }
 
     func testWithoutAnAPIEverythingIsANoOp() async {
