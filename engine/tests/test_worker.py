@@ -107,7 +107,7 @@ def test_http_drain_needs_the_token(conn, monkeypatch):
     base = "http://127.0.0.1:18733"
     for _ in range(50):
         try:
-            urllib.request.urlopen(f"{base}/healthz", timeout=1)
+            urllib.request.urlopen(f"{base}/health", timeout=1)
             break
         except OSError:
             import time

@@ -198,7 +198,7 @@ def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
 
 
 def serve(argv: list[str]) -> int:
-    """HTTP mode: GET /healthz, POST /drain (Authorization: Bearer $WORKER_TOKEN)."""
+    """HTTP mode: GET /health, POST /drain (Authorization: Bearer $WORKER_TOKEN)."""
     import hmac
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -219,7 +219,8 @@ def serve(argv: list[str]) -> int:
             self.wfile.write(data)
 
         def do_GET(self):  # noqa: N802
-            if self.path == "/healthz":
+            # Cloud Run reserves /healthz; /health is the public check.
+            if self.path in ("/health", "/healthz"):
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "not found"})
 
