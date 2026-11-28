@@ -1,0 +1,30 @@
+# Training Engine
+
+Python package (`hyrox_engine`) that turns a goal and an athlete's intake
+into a plan, following the plan rules doc. Pure functions, no I/O and no
+dependencies, so job workers can call it and tests run in milliseconds.
+
+| Module | What it does |
+| --- | --- |
+| `targets.py` | Goal-time model: splits a goal into 8 run, 8 station and Roxzone targets. Uses the athlete's past race splits when given, tier defaults otherwise. Runs fade from x0.96 to x1.04. |
+| `prediction.py` | Predicted finish from benchmarks (fresh 1 km + 25 s/km race penalty, station tests or share-based estimates) and the gap per segment. |
+| `skeleton.py` | Weeks to race, base/build/peak/taper phases, deload every 4th week, taper, volume multipliers within the tier's weekly cap. |
+| `templates.py` | Weekly shape (3 endurance + 2 strength, one Hyrox-format session once the base is in) and session blocks with paces and station weights. Injuries swap movements; conditions cap RPE. |
+| `validator.py` | Guardrails every plan must pass: load rise cap, taper and deload lighter, avoided movements, intensity cap, no strength with hard running on one day, session length, days per week. |
+| `generator.py` | Targets, skeleton, optional AI personaliser (validated, 2 retries), template fallback. |
+| `config.py` | Every [Guess] threshold, versioned, for coach review. |
+
+```sh
+cd engine
+python -m pytest                                    # tests
+python -m hyrox_engine targets 5400 racer           # segment targets for a 1:30 goal
+python -m hyrox_engine generate < request.json      # full plan as JSON
+```
+
+Example request:
+
+```json
+{"start_date": "2026-11-30", "tier": "racer", "goal_type": "target", "goal_seconds": 5400,
+ "race_date": "2027-03-13", "days_per_week": 5, "benchmarks": {"one_km_s": 240},
+ "constraints": {"avoid_body_areas": ["knees"], "intensity_cap": null}}
+```
