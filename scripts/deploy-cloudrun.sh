@@ -76,7 +76,7 @@ echo "==> Deploying the engine worker"
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
   --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT" \
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
 
