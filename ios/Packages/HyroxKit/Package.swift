@@ -20,7 +20,7 @@ let package = Package(
     targets: [
         // Colors, type, cards, rings, training-kind icons (screens V2).
         .target(name: "DesignSystem", dependencies: ["HyroxCore"]),
-        // Config, models, sample plan, local store.
+        // Config, models, Core API client, intake, sample plan, local store.
         .target(name: "HyroxCore"),
         // Guest, Apple and Google sign-in on Supabase Auth.
         .target(
@@ -33,8 +33,10 @@ let package = Package(
         ),
         // App shell: welcome, sample plan tabs, sign-in sheet.
         .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem"]),
-        .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"]),
+        // Fixtures are real Core API responses (api/test/dump-fixtures.ts).
+        .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "AuthKitTests", dependencies: ["AuthKit"]),
+        .testTarget(name: "AppFeatureTests", dependencies: ["AppFeature", "HyroxCore"]),
     ],
     swiftLanguageModes: [.v5]
 )

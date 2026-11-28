@@ -6,11 +6,14 @@ public struct AppConfig: Equatable, Sendable {
     public var supabaseURL: URL
     public var supabaseAnonKey: String
     public var googleClientID: String?
+    /// The Core API (api/). Optional: without it the app shows the sample plan only.
+    public var coreAPIURL: URL?
 
-    public init(supabaseURL: URL, supabaseAnonKey: String, googleClientID: String? = nil) {
+    public init(supabaseURL: URL, supabaseAnonKey: String, googleClientID: String? = nil, coreAPIURL: URL? = nil) {
         self.supabaseURL = supabaseURL
         self.supabaseAnonKey = supabaseAnonKey
         self.googleClientID = googleClientID
+        self.coreAPIURL = coreAPIURL
     }
 
     public enum ConfigError: Error, Equatable, CustomStringConvertible {
@@ -39,7 +42,10 @@ public struct AppConfig: Equatable, Sendable {
         else { throw ConfigError.invalid("SUPABASE_URL") }
         guard let key = value("SupabaseAnonKey") else { throw ConfigError.missing("SUPABASE_ANON_KEY") }
 
-        return AppConfig(supabaseURL: url, supabaseAnonKey: key, googleClientID: value("GIDClientID"))
+        let api = value("CoreAPIURL").flatMap(URL.init(string:)).flatMap { url in
+            (url.scheme == "https" || url.scheme == "http") && url.host != nil ? url : nil
+        }
+        return AppConfig(supabaseURL: url, supabaseAnonKey: key, googleClientID: value("GIDClientID"), coreAPIURL: api)
     }
 
     public static func fromMainBundle() throws -> AppConfig {

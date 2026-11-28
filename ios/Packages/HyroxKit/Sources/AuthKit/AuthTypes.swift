@@ -76,4 +76,10 @@ public protocol AuthBackend: Sendable {
     /// Signs in to the account that owns the identity, creating it if new.
     func signIn(_ credential: IDTokenCredential) async throws -> AuthUser
     func signOut() async throws
+    /// A current access token for the Core API (refreshed if needed), or nil.
+    func accessToken() async -> String?
+}
+
+public extension AuthBackend {
+    func accessToken() async -> String? { nil }
 }

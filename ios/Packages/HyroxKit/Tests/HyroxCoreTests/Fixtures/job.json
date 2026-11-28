@@ -1,0 +1,13 @@
+{
+ "id": "185fc250-5380-4aa1-95a3-6b9d68aed8b1",
+ "kind": "plan.generate",
+ "status": "succeeded",
+ "attempts": 1,
+ "result": {
+  "plan_id": "e30cf03c-7495-4f68-9bd0-1f0a4196ac26",
+  "generator": "template"
+ },
+ "created_at": "2026-11-28T02:20:45.384Z",
+ "updated_at": "2026-11-28T02:20:45.577Z",
+ "error": null
+}
