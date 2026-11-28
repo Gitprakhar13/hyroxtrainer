@@ -21,7 +21,12 @@ cd "$(dirname "$0")/.."
 # (Supabase us-east-2 Ohio -> us-east5 Columbus, us-east-1 -> us-east4,
 # us-west-1 -> us-west2). SCHEDULER_REGION overrides where the sweep lives.
 REGION="${REGION:-us-east5}"
-SCHEDULER_REGION="${SCHEDULER_REGION:-$REGION}"
+# Cloud Scheduler isn't offered in every Cloud Run region (not us-east5).
+case "$REGION" in
+  us-east5) DEFAULT_SCHEDULER_REGION=us-east4 ;;
+  *) DEFAULT_SCHEDULER_REGION="$REGION" ;;
+esac
+SCHEDULER_REGION="${SCHEDULER_REGION:-$DEFAULT_SCHEDULER_REGION}"
 PROJECT="$(gcloud config get-value project 2>/dev/null)"
 : "${SUPABASE_URL:?Set SUPABASE_URL, for example https://<ref>.supabase.co}"
 [[ -n "$PROJECT" ]] || { echo "Run: gcloud config set project <your-project-id>"; exit 1; }
