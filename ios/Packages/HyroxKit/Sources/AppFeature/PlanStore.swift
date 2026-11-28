@@ -155,7 +155,9 @@ public final class PlanStore {
         do {
             let request = answers.request()
             // Injuries and limits are health data: record the consent first.
-            if request.constraints != nil { try await api.grantConsent("health_data", policyVersion: "v1") }
+            if request.constraints != nil || request.athlete != nil {
+                try await api.grantConsent("health_data", policyVersion: "v1")
+            }
             let created = try await api.createPlan(request, idempotencyKey: UUID().uuidString)
             let clock = ContinuousClock()
             let deadline = clock.now + timeout

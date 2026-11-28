@@ -348,6 +348,18 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
         public var intensityCap: Int?
     }
 
+    /// About the athlete, for the coach. Health data: only sent when the
+    /// person allows their health info, under the health_data consent.
+    public struct Athlete: Encodable, Equatable, Sendable {
+        /// "first_race", "some_races" or "many_races".
+        public var experience: String
+        public var age: Int?
+        public var heightCm: Int?
+        public var weightKg: Int?
+        /// "men" or "women", from the race category.
+        public var sex: String?
+    }
+
     public var name: String?
     public var tier: String
     public var startDate: LocalDay?
@@ -357,6 +369,7 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public var benchmarks: Benchmarks?
     public var pastSplits: PastSplits?
     public var constraints: Constraints?
+    public var athlete: Athlete? = nil
 }
 
 public struct CreateLogRequest: Codable, Equatable, Sendable {

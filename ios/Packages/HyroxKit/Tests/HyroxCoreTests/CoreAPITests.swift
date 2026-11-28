@@ -74,6 +74,26 @@ final class CoreAPIModelTests: XCTestCase {
         XCTAssertEqual(body["pain_flag"] as? Bool, false)
     }
 
+    func testAthleteProfileIsSentOnlyWithHealthInfo() throws {
+        var a = IntakeAnswers()
+        a.experience = .someRaces
+        a.age = 36
+        a.heightCm = 180
+        a.weightKg = 86
+        a.category = .men
+        let json = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(a.request(today: LocalDay(iso: "2026-11-28")!))) as! [String: Any]
+        let athlete = json["athlete"] as! [String: Any]
+        XCTAssertEqual(athlete["experience"] as? String, "some_races")
+        XCTAssertEqual(athlete["age"] as? Int, 36)
+        XCTAssertEqual(athlete["height_cm"] as? Int, 180)
+        XCTAssertEqual(athlete["weight_kg"] as? Int, 86)
+        XCTAssertEqual(athlete["sex"] as? String, "men")
+
+        a.useHealthInfo = false
+        let off = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(a.request())) as! [String: Any]
+        XCTAssertNil(off["athlete"], "no consent, no health data")
+    }
+
     func testInjuriesSplitsAndStationTimesAreSent() throws {
         var a = IntakeAnswers()
         a.injuries = [.knees, .back]
