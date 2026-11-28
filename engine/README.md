@@ -10,6 +10,7 @@ dependencies, so job workers can call it and tests run in milliseconds.
 | `prediction.py` | Predicted finish from benchmarks (fresh 1 km + 25 s/km race penalty, station tests or share-based estimates) and the gap per segment. |
 | `skeleton.py` | Weeks to race, base/build/peak/taper phases, deload every 4th week, taper, volume multipliers within the tier's weekly cap. |
 | `templates.py` | Weekly shape (3 endurance + 2 strength, one Hyrox-format session once the base is in) and session blocks with paces and station weights. Injuries swap movements; conditions cap RPE. |
+| `coaching.py` | The coach layer: what each station depends on (for example, the row needs hip drive, back and core), weak stations ranked from past splits or station tests against typical shares, and the lifts and accessories that build each need. Strength days use slots: a main squat or hinge, a pull, a press, two accessories for the weakest stations, and a core and grip finisher. Lifts rotate every 3 weeks. |
 | `validator.py` | Guardrails every plan must pass: load rise cap, taper and deload lighter, avoided movements, intensity cap, no strength with hard running on one day, session length, days per week. |
 | `generator.py` | Targets, skeleton, optional AI personaliser (validated, 2 retries), template fallback. |
 | `worker.py` | Job worker: claims `plan.generate` jobs from `ops.jobs`, stores the plan tree as a draft with version 1, retries with backoff, marks bad requests dead. Needs `pip install ".[worker]"`. |

@@ -48,6 +48,21 @@ CATALOG: dict[str, Exercise] = {e.id: e for e in [
     _e("suitcase_hold", "Suitcase hold", None, "grip,core", ""),
     _e("plank", "Plank", None, "core", ""),
     _e("mobility", "Mobility", None, "", ""),
+    # Accessories and lifts for the coach's station work (coaching.py).
+    _e("deadlift", "Deadlift", None, "back,hamstrings,legs", "romanian_deadlift,hip_thrust"),
+    _e("bent_over_row", "Bent-over row", None, "back,arms", "cable_row"),
+    _e("lat_pulldown", "Lat pulldown", None, "back,arms,shoulders", "cable_row"),
+    _e("bulgarian_split_squat", "Bulgarian split squat", None, "legs,knees,hips", "split_squat,leg_press"),
+    _e("walking_lunge", "Walking lunge", None, "legs,knees,hips", "step_up,leg_press"),
+    _e("kb_swing", "Kettlebell swing", None, "hips,hamstrings,back", "hip_thrust"),
+    _e("box_jump", "Box jump", None, "legs,knees,ankles", "kb_swing,leg_press"),
+    _e("wall_sit", "Wall sit", None, "legs,knees", "leg_press"),
+    _e("dead_bug", "Dead bug", None, "core", "plank"),
+    _e("pallof_press", "Pallof press", None, "core", "plank"),
+    _e("hanging_knee_raise", "Hanging knee raise", None, "core,grip,shoulders", "dead_bug"),
+    _e("copenhagen_plank", "Copenhagen plank", None, "core,hips", "plank"),
+    _e("farmer_hold", "Farmer hold", None, "grip,core", "suitcase_hold"),
+    _e("plate_pinch", "Plate pinch", None, "grip", "suitcase_hold"),
 ]}
 
 STATION_EXERCISES: dict[int, str] = {e.station: e.id for e in CATALOG.values() if e.station}

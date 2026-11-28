@@ -7,6 +7,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
+from .coaching import (CORE_FINISHER, GRIP_FINISHER, MAIN_LOWER_HINGE, MAIN_LOWER_SQUAT, PRESS,
+                       QUALITY_LABELS, UPPER_PULL, Rx, Weakness, accessories_for,
+                       focus_stations, rank_stations)
 from .config import DEFAULT_CONFIG, RuleConfig
 from .exercises import CATALOG, STATION_EXERCISES
 from .model import Block, Session, Week
@@ -169,14 +172,30 @@ def _station_block(allowed: Allowed, station: int, req: PlanRequest, fraction: f
     return _block(allowed, st.exercise_id, st.name, **kw)
 
 
-def _focus_stations(targets: SegmentTargets | None, week: int, count: int) -> list[int]:
-    """Rotate through stations so each gets practice; 2 at a time."""
-    start = (week * count) % 8
-    return [((start + i) % 8) + 1 for i in range(count)]
+def _rx_block(allowed: Allowed, rx: Rx, rpe: int | None, sets: int | None = None) -> Block | None:
+    return _block(allowed, rx.exercise_id, rx.label, sets=sets or rx.sets, reps=rx.reps,
+                  duration_s=rx.duration_s, distance_m=rx.distance_m, target_rpe=rpe, notes=rx.notes)
+
+
+def _finisher(allowed: Allowed, week_no: int, index: int) -> list[Block | None]:
+    """A short core and grip finisher, rotating each week."""
+    core = CORE_FINISHER[(week_no + index) % len(CORE_FINISHER)]
+    grip = GRIP_FINISHER[(week_no + index) % len(GRIP_FINISHER)]
+    return [_rx_block(allowed, core, 5), _rx_block(allowed, grip, 6)]
+
+
+def _station_names(stations: list[int]) -> str:
+    names = [STATIONS[s - 1].name.lower() for s in stations]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
-                  paces: Paces, targets: SegmentTargets | None, allowed: Allowed) -> Session:
+                  paces: Paces, targets: SegmentTargets | None, allowed: Allowed,
+                  weakness: Weakness | None = None, index: int = 0) -> Session:
+    """`index` counts sessions of this kind in the week (0 for the first
+    strength day, 1 for the second)."""
+    weakness = weakness or rank_stations(targets, None, None)
+    rationale = RATIONALE[kind]
     minutes, rpe, key = BASE_DOSE[kind]
     if req.tier == "finisher":
         minutes = round(minutes * 0.85)
@@ -202,7 +221,8 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
         blocks.append(run_block("Tempo", round(minutes * 0.6 * 60 / paces.race_s_km) * 1000, paces.race_s_km, rpe))
     elif kind == "compromised_run":
         rounds = clamp(round(4 * mult), 3, 6)
-        stations = _focus_stations(targets, week_no, 2)
+        stations = focus_stations(weakness, week_no, 2)[:2]
+        rationale = f"{rationale} Stations: your weakest, {_station_names(stations)}."
         blocks.append(run_block("Warm-up", 1500, paces.easy_s_km, 3))
         for st in stations:
             blocks.append(_station_block(allowed, st, req, 0.5, rpe))
@@ -218,21 +238,41 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
             blocks.append(_station_block(allowed, st, req, 1.0, rpe))
         minutes = clamp(max(minutes, len(stations) * 9), 20, req.max_session_minutes)
     elif kind == "station_skill":
-        for st in _focus_stations(targets, week_no, 2):
+        stations = focus_stations(weakness, week_no, 2)
+        for st in stations:
             b = _station_block(allowed, st, req, 0.5, rpe)
             if b:
-                b.sets = 4
+                b.sets = 4 if st in weakness.top(2) else 2
             blocks.append(b)
+        blocks += _finisher(allowed, week_no, index)
+        rationale = f"Technique and capacity where you lose the most time: {weakness.reason(stations[0])}."
     elif kind == "strength":
         sets = 4 if mult >= 1 else 3
+        block_no = (week_no - 1) // 3          # lifts rotate every 3 weeks
+        lower = (MAIN_LOWER_SQUAT if index % 2 == 0 else MAIN_LOWER_HINGE)[block_no % 2]
+        pull = UPPER_PULL[(block_no + index) % 2]
+        press = PRESS[(block_no + index) % 2]
+        used = {lower.exercise_id, pull.exercise_id, press.exercise_id}
+        extras = accessories_for(weakness, block_no + index, used, n=2)
         blocks += [
-            _block(allowed, "back_squat", "Back squat", sets=sets, reps=5, target_rpe=rpe, notes="Heavy, 2 reps in reserve"),
-            _block(allowed, "romanian_deadlift", "Romanian deadlift", sets=3, reps=6, target_rpe=rpe),
-            _block(allowed, "pull_up", "Pull ups", sets=3, reps=8, target_rpe=rpe),
-            _block(allowed, "push_press", "Push press", sets=3, reps=5, target_rpe=rpe),
-            _block(allowed, "farmers_carry", "Farmers carry", sets=3, distance_m=50,
-                   load_kg=station_weights(req.division, req.weight_class)["farmers_carry"], target_rpe=rpe),
+            _rx_block(allowed, lower, rpe, sets),
+            _rx_block(allowed, pull, rpe),
+            _rx_block(allowed, press, rpe),
         ]
+        for rx, st, quality in extras:
+            b = _rx_block(allowed, rx, max(5, rpe - 1))
+            if b:
+                b.notes = f"For your {STATIONS[st - 1].name.lower()} ({QUALITY_LABELS[quality]})"
+            blocks.append(b)
+        blocks += _finisher(allowed, week_no, index)
+        targets_named = list(dict.fromkeys(st for _, st, _ in extras))
+        if targets_named:
+            first = targets_named[0]
+            gap = weakness.gaps.get(first, 0)
+            why = (f" ({STATIONS[first - 1].name.lower()} is {gap} s slower than typical for your time)" if gap > 0
+                   else "" if weakness.known else ", where most first-timers lose time")
+            rationale = (f"Heavy strength for sleds, lunges and wall balls, plus extra work for your "
+                         f"{_station_names(targets_named)}{why}. Core and grip finish every session.")
     elif kind == "recovery":
         blocks += [
             _block(allowed, "bike", "Easy bike", duration_s=(minutes - 10) * 60, target_rpe=2),
@@ -243,13 +283,15 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
     clean = [b for b in blocks if b is not None]
     if kind in ("easy_run", "long_run", "intervals", "tempo") and clean and all(b.exercise_id != "run" for b in clean):
         title = f"{title} (low impact)"
-    return Session(day, kind, title, minutes, rpe, RATIONALE[kind], clean, key)
+    return Session(day, kind, title, minutes, rpe, rationale, clean, key)
 
 
 def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
                 config: RuleConfig = DEFAULT_CONFIG) -> list[Week]:
     paces = Paces.from_targets(targets, req.tier, config)
     allowed = Allowed(req.constraints)
+    weakness = rank_stations(targets, req.past_splits.stations if req.past_splits else None,
+                             req.benchmarks.stations_s or None)
     days = req.days_per_week or config.tier(req.tier).default_days_per_week
     sim_every = config.tier(req.tier).sim_every_n_weeks
     weeks: list[Week] = []
@@ -265,6 +307,7 @@ def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
         week_start = sk.start_date + timedelta(weeks=w - 1)
         mult = sk.multipliers[w]
         sessions = []
+        seen: dict[str, int] = {}
         for kind, wd in zip(kinds, DAY_SLOTS[days]):
             day = week_start + timedelta(days=wd)
             if req.race_date is not None and day >= req.race_date:
@@ -272,6 +315,8 @@ def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
             if w in sk.taper_weeks and w == sk.weeks and kind in ("intervals", "compromised_run", "hyrox_sim", "strength"):
                 # Race week: keep it short and sharp.
                 kind = "easy_run" if kind != "strength" else "recovery"
-            sessions.append(build_session(kind, day, w, mult, req, paces, targets, allowed))
+            index = seen.get(kind, 0)
+            seen[kind] = index + 1
+            sessions.append(build_session(kind, day, w, mult, req, paces, targets, allowed, weakness, index))
         weeks.append(Week(w, week_start, phase, w in sk.deload_weeks, sessions))
     return weeks
