@@ -70,17 +70,20 @@ final class CoachTests: XCTestCase {
         XCTAssertNil(today.suggestion)
     }
 
-    func testReadinessFromBaseline() {
+    func testReadinessMatchesTheServerRule() {
         let today = LocalDay(iso: "2026-11-30")!
-        let base = (1...14).map { DailyMetrics(date: today.adding(days: -$0, calendar: utc), restingHr: 50, hrvMs: 60) }
-        func status(hrv: Double, rhr: Int) -> Readiness.Status? {
-            FitnessMath.readiness(base + [DailyMetrics(date: today, restingHr: rhr, hrvMs: hrv)], today: today, calendar: utc)?.status
+        let base = (2...8).map { DailyMetrics(date: today.adding(days: -$0, calendar: utc), restingHr: 50, hrvMs: 60) }
+        func status(yesterday: DailyMetrics, hrv: Double, rhr: Int) -> Readiness.Status? {
+            FitnessMath.readiness(base + [yesterday, DailyMetrics(date: today, restingHr: rhr, hrvMs: hrv)],
+                                  today: today, calendar: utc)?.status
         }
-        XCTAssertEqual(status(hrv: 62, rhr: 50), .green)
-        XCTAssertEqual(status(hrv: 52, rhr: 51), .amber)
-        XCTAssertEqual(status(hrv: 45, rhr: 50), .red)
-        XCTAssertEqual(status(hrv: 60, rhr: 58), .red)
-        XCTAssertNil(FitnessMath.readiness(Array(base.prefix(5)) + [DailyMetrics(date: today, hrvMs: 40)], today: today, calendar: utc),
-                     "needs a week of baseline")
+        let normal = DailyMetrics(date: today.adding(days: -1, calendar: utc), restingHr: 50, hrvMs: 60)
+        let low = DailyMetrics(date: today.adding(days: -1, calendar: utc), restingHr: 50, hrvMs: 48)
+        XCTAssertEqual(status(yesterday: normal, hrv: 55, rhr: 52), .green)
+        XCTAssertEqual(status(yesterday: normal, hrv: 50, rhr: 50), .amber, "HRV down 15% or more")
+        XCTAssertEqual(status(yesterday: normal, hrv: 60, rhr: 57), .amber, "resting HR up 7")
+        XCTAssertEqual(status(yesterday: low, hrv: 48, rhr: 50), .red, "low two days running")
+        XCTAssertNil(FitnessMath.readiness(Array(base.prefix(2)) + [DailyMetrics(date: today, hrvMs: 40)], today: today, calendar: utc),
+                     "needs 3 days of baseline")
     }
 }

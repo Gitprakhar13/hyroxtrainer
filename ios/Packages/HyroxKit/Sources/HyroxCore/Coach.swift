@@ -235,31 +235,38 @@ public extension FitnessMath {
         }
     }
 
-    /// On-phone readiness when the server has none yet: today's HRV and
-    /// resting heart rate against the athlete's previous 28 days. Needs at
-    /// least 7 days of baseline. A first estimate; the coach review of these
-    /// thresholds is still open.
+    /// On-phone readiness when the server has none yet, using the server's
+    /// rule: a day is low when HRV is down 15% or more, or resting HR is up
+    /// 7 bpm or more, against the mean of the 7 days before it (at least 3).
+    /// Amber when today is low, red when today and yesterday are both low.
+    /// The coach review of these thresholds is still open.
     static func readiness(_ days: [DailyMetrics], today: LocalDay, calendar: Calendar = .current) -> Readiness? {
-        guard let current = days.first(where: { $0.date == today }) else { return nil }
-        let start = today.adding(days: -28, calendar: calendar)
-        let baseline = days.filter { $0.date >= start && $0.date < today }
+        guard let current = deltas(days, on: today, calendar: calendar) else { return nil }
+        let status: Readiness.Status
+        if !current.low {
+            status = .green
+        } else if deltas(days, on: today.adding(days: -1, calendar: calendar), calendar: calendar)?.low == true {
+            status = .red
+        } else {
+            status = .amber
+        }
+        return Readiness(date: today, status: status, hrvVsBaselinePct: current.hrvPct, restingHrVsBaselineBpm: current.rhrDelta)
+    }
+
+    private static func deltas(_ days: [DailyMetrics], on day: LocalDay,
+                               calendar: Calendar) -> (hrvPct: Double?, rhrDelta: Double?, low: Bool)? {
+        guard let current = days.first(where: { $0.date == day }) else { return nil }
+        let start = day.adding(days: -7, calendar: calendar)
+        let baseline = days.filter { $0.date >= start && $0.date < day }
         let hrvBase = baseline.compactMap(\.hrvMs)
         let rhrBase = baseline.compactMap(\.restingHr).map(Double.init)
         let hrvPct: Double? = current.hrvMs.flatMap { hrv in
-            hrvBase.count >= 7 ? (hrv / (hrvBase.reduce(0, +) / Double(hrvBase.count)) - 1) * 100 : nil
+            hrvBase.count >= 3 ? (hrv / (hrvBase.reduce(0, +) / Double(hrvBase.count)) - 1) * 100 : nil
         }
         let rhrDelta: Double? = current.restingHr.flatMap { rhr in
-            rhrBase.count >= 7 ? Double(rhr) - rhrBase.reduce(0, +) / Double(rhrBase.count) : nil
+            rhrBase.count >= 3 ? Double(rhr) - rhrBase.reduce(0, +) / Double(rhrBase.count) : nil
         }
         guard hrvPct != nil || rhrDelta != nil else { return nil }
-        let status: Readiness.Status
-        if (hrvPct ?? 0) <= -20 || (rhrDelta ?? 0) >= 7 {
-            status = .red
-        } else if (hrvPct ?? 0) <= -10 || (rhrDelta ?? 0) >= 4 {
-            status = .amber
-        } else {
-            status = .green
-        }
-        return Readiness(date: today, status: status, hrvVsBaselinePct: hrvPct, restingHrVsBaselineBpm: rhrDelta)
+        return (hrvPct, rhrDelta, (hrvPct ?? 0) <= -15 || (rhrDelta ?? 0) >= 7)
     }
 }

@@ -99,7 +99,8 @@ final class CoachModelTests: XCTestCase {
         let api = FakeAPI()
         let health = FakeHealth()
         let today = LocalDay.today
-        var metrics = days(20, until: today.adding(days: -1))
+        var metrics = days(20, until: today.adding(days: -2))
+        metrics.append(DailyMetrics(date: today.adding(days: -1), restingHr: 58, hrvMs: 40))
         metrics.append(DailyMetrics(date: today, restingHr: 58, hrvMs: 40))
         health.dailyToReturn = metrics
         let (coach, _) = await setUp(api, health: health)
