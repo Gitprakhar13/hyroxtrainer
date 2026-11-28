@@ -290,7 +290,9 @@ public final class PlanStore {
     /// questions open they start fresh.
     public func discardDraft() {
         currentBuild = nil
-        if let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
+        // While building, the polling loop archives the draft itself; after a
+        // timed-out build nothing is polling, so archive that job here.
+        if case .failed = generation, let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
         waitingJob = nil
         lastAnswers = nil
         if case .ready(let draft) = generation, let api {
