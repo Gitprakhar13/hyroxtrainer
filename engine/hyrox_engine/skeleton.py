@@ -135,8 +135,11 @@ def build_skeleton(req: PlanRequest, config: RuleConfig = DEFAULT_CONFIG) -> Ske
     start, weeks = plan_weeks(req, config)
     phases = split_phases(weeks, req.race_date is not None)
     taper = tuple(w for p in phases if p.type == "taper" for w in range(p.first_week, p.last_week + 1))
+    # No deload in the taper, nor in the week just before it: the taper is the
+    # reduction, and a deload there would make the first taper week heavier.
+    no_deload = set(taper) | ({taper[0] - 1} if taper else set())
     deloads = frozenset(w for w in range(1, weeks + 1)
-                        if w % config.deload_every == 0 and w not in taper)
+                        if w % config.deload_every == 0 and w not in no_deload)
     cap = config.tier(req.tier).max_weekly_load_increase
     ramp = min(config.base_weekly_ramp, cap)
     multipliers: dict[int, float] = {}
