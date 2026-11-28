@@ -94,12 +94,12 @@ public final class ProfileModel {
     }
 
     /// Save the edit. Returns false and sets errorMessage when it fails.
-    public func save(name: String, username: String, choice: NameChoice, deviceName: String = ProfileModel.deviceName) async -> Bool {
+    public func save(name: String, username: String, choice: NameChoice, deviceName: String? = nil) async -> Bool {
         if let problem = Self.problem(name: name, username: username, choice: choice) {
             errorMessage = problem
             return false
         }
-        let patch = Self.patch(name: name, username: username, choice: choice, deviceName: deviceName, current: me)
+        let patch = Self.patch(name: name, username: username, choice: choice, deviceName: deviceName ?? Self.deviceName, current: me)
         return await run { api in
             let updated = try await api.updateProfile(patch)
             self.me = updated

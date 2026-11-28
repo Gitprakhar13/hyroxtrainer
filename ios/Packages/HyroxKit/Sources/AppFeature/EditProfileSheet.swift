@@ -18,6 +18,7 @@ struct EditProfileSheet: View {
 
     var body: some View {
         let profile = app.profile
+        let hasPhoto = profile.photo != nil
         NavigationStack {
             Form {
                 Section {
@@ -26,7 +27,7 @@ struct EditProfileSheet: View {
                         VStack(spacing: 10) {
                             UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo)
                             PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                                Text(profile.photo == nil ? "Add Photo" : "Change Photo").font(.headline)
+                                Text(hasPhoto ? "Change Photo" : "Add Photo").font(.headline)
                             }
                             if profile.photo != nil {
                                 Button("Remove Photo", role: .destructive) {
