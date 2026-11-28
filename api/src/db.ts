@@ -10,7 +10,24 @@ export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
 export function createPool(url: string): Db {
-  return new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_SIZE ?? 10) });
+  return new pg.Pool({ ...connectionOptions(url), max: Number(process.env.DB_POOL_SIZE ?? 10) });
+}
+
+/**
+ * Read sslmode the way libpq (and the Python worker) does, so one
+ * DATABASE_URL works for both: require = encrypted, certificate not
+ * checked; verify-full = encrypted and checked. node-pg would otherwise
+ * treat require as verify-full and refuse Supabase's pooler certificate.
+ */
+export function connectionOptions(url: string): pg.PoolConfig {
+  if (!/[?&]sslmode=/.test(url)) return { connectionString: url };
+  const parsed = new URL(url);
+  const mode = parsed.searchParams.get("sslmode");
+  parsed.searchParams.delete("sslmode");
+  const connectionString = parsed.toString();
+  if (mode === "require" || mode === "prefer") return { connectionString, ssl: { rejectUnauthorized: false } };
+  if (mode === "verify-ca" || mode === "verify-full") return { connectionString, ssl: true };
+  return { connectionString };
 }
 
 /** Run fn in one transaction; rolls back on any error. */

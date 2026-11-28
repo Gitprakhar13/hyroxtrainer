@@ -92,3 +92,38 @@ def test_empty_queue(conn):
     while run_once(conn, "test"):
         pass
     assert not run_once(conn, "test")
+
+
+def test_http_drain_needs_the_token(conn, monkeypatch):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from hyrox_engine import worker
+
+    monkeypatch.setenv("WORKER_TOKEN", "secret-token")
+    monkeypatch.setenv("PORT", "18733")
+    threading.Thread(target=worker.serve, args=([],), daemon=True).start()
+    base = "http://127.0.0.1:18733"
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(f"{base}/healthz", timeout=1)
+            break
+        except OSError:
+            import time
+            time.sleep(0.05)
+
+    def post(token):
+        req = urllib.request.Request(f"{base}/drain", method="POST", headers={"Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    assert post("wrong")[0] == 401
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": REQUEST})
+    status, body = post("secret-token")
+    assert status == 200 and body["processed"] >= 1
+    assert job(conn, jid)[0] == "succeeded"

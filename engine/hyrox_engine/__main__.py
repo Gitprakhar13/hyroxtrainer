@@ -3,6 +3,7 @@
     python -m hyrox_engine generate < request.json > plan.json
     python -m hyrox_engine targets 5400 racer
     python -m hyrox_engine worker [--once]   # needs DATABASE_URL and psycopg
+    python -m hyrox_engine serve             # HTTP drain endpoint (Cloud Run)
 """
 
 from __future__ import annotations
@@ -28,6 +29,9 @@ def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] == "worker":
         from .worker import main as worker_main
         return worker_main(argv[2:])
+    if len(argv) >= 2 and argv[1] == "serve":
+        from .worker import serve
+        return serve(argv[2:])
     sys.stderr.write(__doc__ or "")
     return 2
 
