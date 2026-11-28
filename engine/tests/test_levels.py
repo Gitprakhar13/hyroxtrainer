@@ -70,13 +70,13 @@ def test_intake_athlete_is_parsed():
     assert req.athlete.age == 36 and req.athlete.experience == "first_race"
 
 
-@pytest.mark.parametrize("tier,days,weeks_out,five_k,injury", list(itertools.product(
+@pytest.mark.parametrize("tier,days,weeks_out,five_k,injury,minutes", list(itertools.product(
     ["finisher", "racer"], [3, 4, 5, 6], [None, 3, 8, 16, 27, 40], [None, 38 * 60, 32 * 60, 22 * 60],
-    [None, "knees", "back"])))
-def test_rule_plan_is_valid_everywhere(tier, days, weeks_out, five_k, injury):
+    [None, "knees", "back"], [45, 60, 90])))
+def test_rule_plan_is_valid_everywhere(tier, days, weeks_out, five_k, injury, minutes):
     race = START + timedelta(weeks=weeks_out) - timedelta(days=2) if weeks_out else None
     req = PlanRequest(start_date=START, tier=tier, race_date=race, days_per_week=days,
-                      goal_type="target" if tier == "racer" else "finish",
+                      max_session_minutes=minutes, goal_type="target" if tier == "racer" else "finish",
                       goal_seconds=6000 if tier == "racer" else None,
                       benchmarks=Benchmarks(five_km_s=five_k),
                       constraints=Constraints(avoid_body_areas=frozenset({injury}) if injury else frozenset()))

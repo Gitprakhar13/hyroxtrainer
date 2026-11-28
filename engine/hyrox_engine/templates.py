@@ -228,9 +228,11 @@ TECHNIQUE_LIFTS = {
 TALK_TEST = "Talk-test pace: you can speak in full sentences"
 
 
-def _run_walk_session(kind: str, day, week_no: int, rw, allowed: Allowed) -> Session:
+def _run_walk_session(kind: str, day, week_no: int, rw, allowed: Allowed, max_minutes: int = 90) -> Session:
     rounds = rw.rounds + (1 if kind == "long_run" and week_no >= 3 else 0)
     walk = rw.walk_s
+    # Fit the athlete's longest session (10 min of walking around the rounds).
+    rounds = max(1, min(rounds, ((max_minutes - 10) * 60) // (rw.jog_s + walk)))
     walk_words = f"{walk // 60} min" if walk % 60 == 0 else f"{walk} s"
     jog_words = f"{rw.jog_s // 60} min" if rw.jog_s % 60 == 0 else f"{rw.jog_s} s"
     minutes = 10 + round(rounds * (rw.jog_s + walk) / 60)
@@ -260,7 +262,7 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
     if kind in run_kinds:
         rw = run_walk(level.name, week_no)
         if rw is not None:
-            return _run_walk_session(kind, day, week_no, rw, allowed)
+            return _run_walk_session(kind, day, week_no, rw, allowed, req.max_session_minutes)
         if kind in ("intervals", "tempo") and not level.hard_running_ok(week_no):
             kind = "easy_run"
     rationale = RATIONALE[kind]
