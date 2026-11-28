@@ -9,6 +9,7 @@ import SwiftUI
 struct IntakeFlow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answers = IntakeAnswers()
     @State private var step = 0
@@ -38,10 +39,14 @@ struct IntakeFlow: View {
                         .transition(.opacity)
                 } else {
                     switch app.plans.generation {
+                    case .failed(let message) where app.plans.canRetryBuild:
+                        BuildFailedView(message: message,
+                                        onRetry: { Task { await app.plans.retryBuild() } },
+                                        onEdit: { app.plans.editAnswersAfterFailure() })
                     case .idle, .failed:
                         questions
                     case .building:
-                        BuildingView()
+                        BuildingView(started: app.plans.buildStarted ?? .now)
                     case .ready(let draft):
                         PlanPreviewView(plan: draft, onAccept: accept, onBack: { app.plans.discardDraft() })
                     }
@@ -65,6 +70,9 @@ struct IntakeFlow: View {
             .navigationBarTitleDisplayModeInlineIfAvailable()
         }
         .tint(Palette.accent)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { app.plans.checkStalledBuild() }
+        }
     }
 
     // MARK: - Questions
@@ -392,6 +400,7 @@ private extension View {
 // MARK: - Building
 
 private struct BuildingView: View {
+    var started: Date = .now
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spin = false
 
@@ -403,13 +412,43 @@ private struct BuildingView: View {
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(reduceMotion ? nil : .linear(duration: 2.4).repeatForever(autoreverses: false), value: spin)
             Text("Building your plan").font(Typo.title)
-            Text("Setting your segment targets, phases and every session.")
-                .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
+            TimelineView(.periodic(from: started, by: 5)) { context in
+                Text(context.date.timeIntervalSince(started) > 25
+                     ? "Your coach is still writing every session. This can take up to two minutes."
+                     : "Setting your segment targets, phases and every session.")
+                    .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
+                    .animation(.easeInOut, value: context.date.timeIntervalSince(started) > 25)
+            }
             Spacer()
         }
         .padding(Metrics.gutter)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { spin = true }
+    }
+}
+
+/// A build that failed or ran long: say so, and offer Try Again (which
+/// keeps waiting on a slow build) or going back to the answers.
+private struct BuildFailedView: View {
+    let message: String
+    var onRetry: () -> Void
+    var onEdit: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            IconTile("exclamationmark.triangle.fill", color: Palette.warning, tint: Palette.fill, size: 72)
+            Text("Your plan isn't ready yet").font(Typo.title).multilineTextAlignment(.center)
+            Text(message)
+                .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
+            Spacer()
+            Button { onRetry() } label: { Label("Try Again", systemImage: "arrow.clockwise") }
+                .buttonStyle(.primary)
+            Button("Edit Answers") { onEdit() }
+                .buttonStyle(.outline)
+        }
+        .padding(Metrics.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

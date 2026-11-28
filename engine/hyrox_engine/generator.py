@@ -9,12 +9,13 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from .config import DEFAULT_CONFIG, ENGINE_VERSION, RuleConfig
-from .model import Phase, Week, to_jsonable
+from .model import Phase, Session, Week, to_jsonable
 from .prediction import Prediction, predict, suggested_finish_time
 from .skeleton import PlanRequest, Skeleton, build_skeleton
 from .targets import SegmentTargets, segment_targets
 from .templates import build_weeks
 from .validator import Violation, comparable_previous, validate
+from .warmup import warmup_sessions
 
 
 class PlanValidationError(ValueError):
@@ -46,10 +47,20 @@ class GeneratedPlan:
     model_version: str | None
     rules_version: str
     attempts: list[dict] = field(default_factory=list)
+    # Easy days before the first Monday; stored with week 1 (see warmup.py).
+    warmup: list[Session] = field(default_factory=list)
 
     @property
     def phases(self) -> tuple[Phase, ...]:
         return self.skeleton.phases
+
+    def weeks_with_warmup(self) -> list[Week]:
+        """The weeks as stored: warm-up sessions lead week 1."""
+        if not self.warmup or not self.weeks:
+            return self.weeks
+        first = self.weeks[0]
+        return [Week(first.number, first.start_date, first.phase, first.is_deload,
+                     list(self.warmup) + list(first.sessions))] + self.weeks[1:]
 
     def to_dict(self) -> dict:
         return {
@@ -58,13 +69,13 @@ class GeneratedPlan:
             "generator": self.generator,
             "model_version": self.model_version,
             "goal_seconds": self.goal_seconds,
-            "start_date": self.skeleton.start_date.isoformat(),
+            "start_date": (self.warmup[0].scheduled_on if self.warmup else self.skeleton.start_date).isoformat(),
             "end_date": self.weeks[-1].sessions[-1].scheduled_on.isoformat() if self.weeks[-1].sessions
                         else self.skeleton.start_date.isoformat(),
             "targets": self.targets.to_dict() if self.targets else None,
             "prediction": self.prediction.to_dict() if self.prediction else None,
             "phases": to_jsonable(list(self.skeleton.phases)),
-            "weeks": to_jsonable(self.weeks),
+            "weeks": to_jsonable(self.weeks_with_warmup()),
             "attempts": self.attempts,
         }
 
@@ -193,6 +204,7 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
     targets = segment_targets(goal, req.tier, req.past_splits, config) if goal else None
     prediction = predict(req.benchmarks, req.tier, targets, req.past_splits, config)
     sk = build_skeleton(req, config)
+    warmup = warmup_sessions(req, sk.start_date)
 
     template = build_weeks(req, sk, targets, config)
     repair(req, template, config)
@@ -222,7 +234,7 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
                     _fit_ai_steps(s)
                 return GeneratedPlan(req, targets, prediction, goal, sk, candidate,
                                      f"ai:{personalizer.name}", personalizer.model_version,
-                                     config.version, attempts)
+                                     config.version, attempts, warmup)
 
     return GeneratedPlan(req, targets, prediction, goal, sk, template, "template", None,
-                         config.version, attempts)
+                         config.version, attempts, warmup)

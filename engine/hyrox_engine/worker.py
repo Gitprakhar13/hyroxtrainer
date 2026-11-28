@@ -127,7 +127,7 @@ def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan, request: d
             (plan_id, pos, ph.type, ph.first_week, ph.last_week, ph.focus))
         phase_ids[ph.type, ph.first_week] = cur.fetchone()[0]
 
-    for week in plan.weeks:
+    for week in plan.weeks_with_warmup():
         ph = plan.skeleton.phase_of(week.number)
         cur.execute(
             """insert into plans.weeks (plan_id, phase_id, number, start_date, planned_load, is_deload)

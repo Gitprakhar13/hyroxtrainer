@@ -41,6 +41,8 @@ struct WeekPlanner: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
     var onLog: ((String) -> Void)? = nil
+    /// Opens the full session write-up (Read More).
+    var onOpen: ((String) -> Void)? = nil
     @State private var selection: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -198,17 +200,32 @@ struct WeekPlanner: View {
                 Label(status, systemImage: status == "Skipped" ? "forward.fill" : "checkmark.circle.fill")
                     .font(.headline)
                     .foregroundStyle(onGradient ? .white : Palette.greenText)
-            } else {
-                if session.canStart {
-                    Button { onStart(session.id) } label: { Label("Start Workout", systemImage: "play.fill") }
-                        .buttonStyle(.onGradient)
+            } else if session.canStart {
+                Button { onStart(session.id) } label: { Label("Start Workout", systemImage: "play.fill") }
+                    .buttonStyle(.onGradient)
+            }
+            let canLog = session.status == nil && session.canLog && onLog != nil
+            if onOpen != nil || canLog {
+                HStack(spacing: 8) {
+                    if let onOpen {
+                        Button { onOpen(session.id) } label: {
+                            Label("Read More", systemImage: "text.alignleft")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityHint("Shows why it's in your plan and how to do each move")
+                    }
+                    if canLog, let onLog {
+                        Button { onLog(session.id) } label: {
+                            Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                    }
                 }
-                if session.canLog, let onLog {
-                    Button(session.canStart ? "Already Done? Log It" : "Did It? Log It") { onLog(session.id) }
-                        .font(.system(.subheadline, weight: .semibold))
-                        .foregroundStyle(onGradient ? .white : Palette.accentText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
+                .buttonStyle(.plain)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(onGradient ? .white : Palette.accentText)
             }
         }
     }

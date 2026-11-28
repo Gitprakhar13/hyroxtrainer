@@ -154,7 +154,7 @@ public struct DailyMetricsStored: Decodable, Equatable, Sendable {
 /// uploaded. Bump `version` whenever the text changes.
 public enum CoachTerms {
     public static let scope = "health_sync"
-    public static let version = "health-sync-2026-11-28"
+    public static let version = "hs-2026-11-28"  // under 20 characters so older servers accept it
 
     public static let summary: [String] = [
         "Once a day, HyroxTrainer sends a short summary from Apple Health to its servers: resting heart rate, HRV, sleep time, VO2 max and active energy.",

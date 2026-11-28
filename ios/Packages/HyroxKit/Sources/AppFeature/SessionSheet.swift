@@ -2,7 +2,7 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// One move in the session sheet's carousel.
+/// One move in the session sheet's write-up.
 struct MoveCard: Identifiable, Equatable {
     var id: String
     var name: String
@@ -61,10 +61,10 @@ enum SkipReason: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Plan tap, option B revised (design spec "Plan tap: half sheet"): opens at
-/// half height with the header, small looping move cards and the actions.
-/// Pulling up (or tapping a card) shows why the session is in the plan and
-/// a write-up of each exercise; the actions stay pinned at the bottom.
+/// Plan tap: one step to everything (Prakhar, 2026-11-28, replacing the
+/// half-height option B). Tapping a session opens the full sheet with the
+/// header, why it's in the plan and a write-up of each exercise; Start,
+/// Move and Skip stay pinned at the bottom.
 struct SessionSheet: View {
     let model: SessionSheetModel
     var onStart: () -> Void
@@ -76,26 +76,18 @@ struct SessionSheet: View {
     @State private var mode: Mode = .actions
     @State private var chosenDay: LocalDay?
     @State private var reason: SkipReason?
-    @State private var detent: PresentationDetent = .medium
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isFull: Bool { detent == .large }
 
     var body: some View {
         VStack(spacing: 0) {
-            grabber
             VStack(alignment: .leading, spacing: 16) {
                 header
-                if isFull {
-                    writeUp
-                } else if mode == .actions, !model.moves.isEmpty {
-                    carousel
-                }
+                writeUp
             }
             .padding(.horizontal, 20)
-            if !isFull { Spacer(minLength: 0) }
+            .padding(.top, 24)
             VStack(spacing: 0) {
-                if isFull { Divider().overlay(Palette.separator) }
+                Divider().overlay(Palette.separator)
                 ZStack {
                     switch mode {
                     case .actions: actions.transition(slide)
@@ -109,37 +101,15 @@ struct SessionSheet: View {
                 .padding(.bottom, 12)
             }
         }
-        .animation(reduceMotion ? Motion.reduced : .easeInOut(duration: 0.38), value: isFull)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
-        .presentationDetents([.medium, .large], selection: $detent)
-        .presentationDragIndicator(.hidden)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
     }
 
     private var slide: AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity)
-    }
-
-    private func expand() { detent = .large }
-
-    // MARK: Grabber
-
-    private var grabber: some View {
-        Button { detent = isFull ? .medium : .large } label: {
-            VStack(spacing: 4) {
-                Capsule().fill(Palette.separator).frame(width: 36, height: 5)
-                Label(isFull ? "Pull down for less" : "Pull up for exercise details",
-                      systemImage: isFull ? "chevron.down" : "chevron.up")
-                    .font(.system(.caption, weight: .semibold))
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 6)
-        .accessibilityLabel(isFull ? "Show less" : "Show exercise details")
     }
 
     // MARK: Header
@@ -151,41 +121,20 @@ struct SessionSheet: View {
                 Text(model.headerLine).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                 Text(model.title).font(.system(size: 22, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.85)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: Half: small move cards
-
-    private var carousel: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 10) {
-                ForEach(Array(model.moves.enumerated()), id: \.element.id) { i, move in
-                    Button { expand() } label: { moveCard(move) }
-                        .buttonStyle(.plain)
-                        .popIn(delay: 0.1 + Double(i) * 0.05)
-                        .accessibilityHint("Shows how to do it")
-                }
+            Button { onClose() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(Palette.fill, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .scrollTargetLayout()
-            .padding(.horizontal, 20)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
         }
-        .scrollTargetBehavior(.viewAligned)
-        .padding(.horizontal, -20)
-    }
-
-    private func moveCard(_ move: MoveCard) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            figure(move, size: 74).frame(maxWidth: .infinity)
-            Text(move.name).font(.system(.footnote, weight: .bold)).lineLimit(2).minimumScaleFactor(0.85)
-            Text(move.amount).font(Typo.caption2).foregroundStyle(Palette.textSecondary).lineLimit(1)
-        }
-        .padding(10)
-        .frame(width: 104, alignment: .topLeading)
-        .frame(minHeight: 140, alignment: .top)
-        .background(move.kind.tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -201,7 +150,7 @@ struct SessionSheet: View {
         }
     }
 
-    // MARK: Full: write-up
+    // MARK: Write-up
 
     private var writeUp: some View {
         ScrollView {
@@ -428,7 +377,8 @@ extension SessionSheetModel {
     /// before race day: later days first, then earlier ones. The server only
     /// accepts moves inside the week, so the sheet never offers next week.
     static func moveOptions(for session: PlannedSession, plan: PlanTree, today: LocalDay = .today) -> [MoveOption] {
-        guard let week = plan.week(for: session.scheduledOn) else { return [] }
+        guard let week = plan.week(for: session.scheduledOn),
+              session.scheduledOn >= week.startDate else { return [] }  // warm-up days stay put
         let taken = Set(week.sessions.filter { $0.id != session.id && $0.status == .planned }.map(\.scheduledOn))
         let race = plan.goal?.raceDate
         let days = (0..<7).map { week.startDate.adding(days: $0) }.filter { day in

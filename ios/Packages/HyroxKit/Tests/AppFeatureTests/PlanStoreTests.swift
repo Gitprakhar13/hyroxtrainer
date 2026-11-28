@@ -228,6 +228,32 @@ final class PlanStoreTests: XCTestCase {
         guard case .failed = store.generation else { return XCTFail("expected failure, got \(store.generation)") }
     }
 
+    func testASlowBuildFailsThenTryAgainKeepsWaitingOnTheSameJob() async {
+        let api = FakeAPI()
+        api.jobsUntilDone = 4
+        let store = PlanStore(api: api, cache: .none)
+        await store.build(IntakeAnswers(), pollEvery: .milliseconds(1), timeout: .zero)
+        guard case .failed = store.generation else { return XCTFail("expected failure, got \(store.generation)") }
+        XCTAssertTrue(store.canRetryBuild)
+
+        await store.retryBuild(pollEvery: .milliseconds(1), timeout: .seconds(10))
+        XCTAssertEqual(store.generation, .ready(api.draft))
+        XCTAssertEqual(api.calls.filter { $0 == "create" }.count, 1, "Try Again never sends the answers twice")
+    }
+
+    func testTryAgainAfterADeadJobSendsTheAnswersAgain() async {
+        let api = FakeAPI()
+        api.jobFails = true
+        let store = PlanStore(api: api, cache: .none)
+        await store.build(IntakeAnswers(), pollEvery: .milliseconds(1))
+        guard case .failed = store.generation else { return XCTFail("expected failure, got \(store.generation)") }
+        api.jobFails = false
+        api.jobsUntilDone = 1
+        await store.retryBuild(pollEvery: .milliseconds(1))
+        XCTAssertEqual(store.generation, .ready(api.draft))
+        XCTAssertEqual(api.calls.filter { $0 == "create" }.count, 2)
+    }
+
     func testRetryAfterAFailedLogReusesTheIdempotencyKey() async {
         let api = FakeAPI()
         let store = PlanStore(api: api, cache: .none)

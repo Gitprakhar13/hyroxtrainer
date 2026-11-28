@@ -8,6 +8,7 @@ struct LiveTodayView: View {
     let plan: PlanTree
     @State private var logging: LogTarget?
     @State private var workout: WorkoutPlan?
+    @State private var open: PlannedSession?
 
     /// A session to log, with minutes from a finished workout if there was one.
     struct LogTarget: Identifiable {
@@ -33,7 +34,18 @@ struct LiveTodayView: View {
                 daysToGo: today?.plan?.daysToRace
             )
 
-            if let week {
+            if let first = Self.upcomingStart(plan, today: day) {
+                // The plan hasn't begun: show the real day, not week 1's Monday.
+                PrePlanCard(today: day, start: first,
+                            warmups: plan.weeks.flatMap(\.sessions).filter { $0.scheduledOn == day && $0.status != .removed },
+                            session: Self.firstSession(plan, from: first),
+                            isDone: { app.plans.isLogged($0.id) },
+                            onStart: { workout = WorkoutPlan(session: $0) },
+                            onLog: { logging = LogTarget(session: $0) },
+                            onOpen: { open = $0 })
+                    .riseIn(delay: 0.42)
+                CoachCard().riseIn(delay: 0.5)
+            } else if let week {
                 WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         workout = WorkoutPlan(session: session)
@@ -42,6 +54,8 @@ struct LiveTodayView: View {
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         logging = LogTarget(session: session)
                     }
+                }, onOpen: { id in
+                    open = week.sessions.first { $0.id.uuidString == id }
                 })
                 .riseIn(delay: 0.42)
                 CoachCard().riseIn(delay: 0.5)
@@ -61,6 +75,25 @@ struct LiveTodayView: View {
             await app.coach.refresh()
         }
         .sheet(item: $logging) { LogSessionSheet(session: $0.session, minutes: $0.minutes) }
+        .sheet(item: $open) { session in
+            if let week = plan.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) {
+                SessionSheet(
+                    model: SessionSheetModel(session: session, week: week, plan: plan, isDone: app.plans.isLogged(session.id)),
+                    onStart: {
+                        open = nil
+                        workout = WorkoutPlan(session: session)
+                    },
+                    onMove: { day in
+                        open = nil
+                        Task { await app.plans.move(session, to: day) }
+                    },
+                    onSkip: { reason in
+                        open = nil
+                        Task { await app.plans.skip(session, reason: reason.rawValue) }
+                    },
+                    onClose: { open = nil })
+            }
+        }
         .workoutCover(item: $workout) { running in
             WorkoutView(plan: running) { workout = nil }
         }
@@ -105,6 +138,10 @@ struct LiveTodayView: View {
 
     private func eyebrow(day: LocalDay, week: PlanWeek?) -> String {
         let weekday = day.date().formatted(.dateTime.weekday(.wide))
+        if let start = Self.upcomingStart(plan, today: day) {
+            let days = day.days(until: start)
+            return "\(weekday) · week 1 starts \(days == 1 ? "tomorrow" : "in \(days) days")"
+        }
         guard let week else { return weekday }
         return "\(weekday), week \(week.number) of \(plan.weeks.count)"
     }
@@ -125,9 +162,118 @@ struct LiveTodayView: View {
         return session.status == .skipped ? "Skipped" : nil
     }
 
+    /// The plan's first day when it is still ahead of today, else nil.
+    static func upcomingStart(_ plan: PlanTree, today: LocalDay) -> LocalDay? {
+        guard let start = plan.weeks.map(\.startDate).min(), today < start else { return nil }
+        return start
+    }
+
+    /// Week 1's first session, for the preview before the plan starts.
+    /// Warm-up days (dated before week 1's Monday) are not it.
+    static func firstSession(_ plan: PlanTree, from start: LocalDay) -> PlannedSession? {
+        plan.weeks.flatMap(\.sessions).filter { $0.status == .planned && $0.scheduledOn >= start }
+            .min { $0.scheduledOn < $1.scheduledOn }
+    }
+
     /// A station is on pace when its predicted time is at or under target.
     static func stationsOnPace(_ prediction: Prediction?) -> [Bool] {
         guard let gaps = prediction?.stationGapSeconds else { return Array(repeating: false, count: 8) }
         return (0..<8).map { $0 < gaps.count && gaps[$0] <= 0 }
+    }
+}
+
+/// Today before the plan's first week: the real date, today's warm-up
+/// (with Start and Read More) when there is one, when week 1 starts, and a
+/// preview of its first session.
+struct PrePlanCard: View {
+    let today: LocalDay
+    let start: LocalDay
+    var warmups: [PlannedSession] = []
+    let session: PlannedSession?
+    var isDone: (PlannedSession) -> Bool = { _ in false }
+    var onStart: (PlannedSession) -> Void = { _ in }
+    var onLog: (PlannedSession) -> Void = { _ in }
+    var onOpen: (PlannedSession) -> Void
+
+    var body: some View {
+        let days = today.days(until: start)
+        let startText = start.date().formatted(.dateTime.weekday(.wide).day().month())
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Today · \(today.date().formatted(.dateTime.weekday(.wide).day().month()))")
+                .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+
+            Label {
+                Text(warmups.isEmpty
+                     ? "Week 1 starts \(startText). \(days == 1 ? "Rest today; your first session is tomorrow." : "Rest up, or take an easy walk.")"
+                     : "Warm-up day. Week 1 starts \(startText); until then, short easy sessions get you moving.")
+                    .font(.system(.subheadline, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "sparkles").foregroundStyle(Palette.accent)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            if warmups.isEmpty {
+                HStack(spacing: 12) {
+                    IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
+                    Text("Rest day").font(Typo.headline)
+                }
+            }
+            ForEach(warmups) { warmup in
+                sessionSummary(warmup)
+                if isDone(warmup) {
+                    Label("Done", systemImage: "checkmark.circle.fill")
+                        .font(.headline).foregroundStyle(Palette.greenText)
+                } else {
+                    Button { onStart(warmup) } label: { Label("Start Workout", systemImage: "play.fill") }
+                        .buttonStyle(.primary)
+                }
+                HStack(spacing: 8) {
+                    Button { onOpen(warmup) } label: {
+                        Label("Read More", systemImage: "text.alignleft").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    if !isDone(warmup) {
+                        Button { onLog(warmup) } label: {
+                            Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(Palette.accentText)
+            }
+
+            if let session {
+                Divider().overlay(Palette.separator)
+                Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
+                    .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                sessionSummary(session)
+                Button { onOpen(session) } label: { Label("Read More", systemImage: "text.alignleft") }
+                    .buttonStyle(.secondary)
+                    .accessibilityHint("Shows why it's in your plan and how to do each move")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func sessionSummary(_ session: PlannedSession) -> some View {
+        HStack(spacing: 12) {
+            IconTile(session.kind.symbol, color: session.kind.color, tint: session.kind.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title).font(.system(.title3, weight: .heavy))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(PlannedSessionRow.meta(session)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+        }
+        ForEach(PlannedSessionRow.lines(session), id: \.self) { line in
+            Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
