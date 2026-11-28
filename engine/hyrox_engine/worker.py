@@ -51,9 +51,11 @@ def default_planner():
         from .ai_planner import GeminiPlanner
         from .gemini import GeminiClient
         client, reason = GeminiClient.from_env_with_reason()
-        _planner = GeminiPlanner(client) if client else False
+        budget = float(os.environ.get("GEMINI_BUDGET_S") or 70)
+        _planner = GeminiPlanner(client, budget_s=budget) if client else False
         if client:
-            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project)
+            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project,
+                budget_s=budget)
         else:
             log("ERROR", f"Gemini planner OFF, plans come from the rule builder: {reason}")
     return _planner or None
@@ -308,6 +310,8 @@ def serve(argv: list[str]) -> int:
         sys.stderr.write("DATABASE_URL and WORKER_TOKEN must be set\n")
         return 2
     worker_id = f"engine@{socket.gethostname()}:{os.getpid()}"
+    import threading
+    draining = threading.BoundedSemaphore(2)  # background drains per instance
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status: int, body: dict) -> None:
@@ -325,12 +329,13 @@ def serve(argv: list[str]) -> int:
             self._send(404, {"error": "not found"})
 
         def do_POST(self):  # noqa: N802
-            if self.path not in ("/drain", "/check/gemini"):
+            path, _, query = self.path.partition("?")
+            if path not in ("/drain", "/check/gemini"):
                 return self._send(404, {"error": "not found"})
             given = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if not hmac.compare_digest(given.encode(), token.encode()):
                 return self._send(401, {"error": "unauthorized"})
-            if self.path == "/check/gemini":
+            if path == "/check/gemini":
                 planner = default_planner()
                 if planner is None:
                     from .gemini import GeminiClient
@@ -340,6 +345,23 @@ def serve(argv: list[str]) -> int:
                 except Exception as exc:
                     log("ERROR", f"Gemini check failed: {exc}")
                     return self._send(503, {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:500]})
+            if "wait=1" not in query:
+                # Answer at once and drain in the background: an AI plan
+                # takes longer than the API waits for this call. Needs the
+                # service deployed with CPU always allocated
+                # (--no-cpu-throttling), or the work pauses once we answer.
+                if not draining.acquire(blocking=False):
+                    return self._send(202, {"started": False, "reason": "busy"})
+                def run():
+                    try:
+                        n = drain(url, worker_id, budget_seconds=240.0)
+                        log("INFO", "Background drain finished", processed=n)
+                    except Exception as exc:  # database unreachable
+                        log("ERROR", f"Background drain failed: {type(exc).__name__}: {exc}"[:500])
+                    finally:
+                        draining.release()
+                threading.Thread(target=run, daemon=True).start()
+                return self._send(202, {"started": True})
             try:
                 self._send(200, {"processed": drain(url, worker_id)})
             except Exception as exc:  # database unreachable
