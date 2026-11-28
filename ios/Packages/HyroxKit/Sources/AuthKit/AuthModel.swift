@@ -1,0 +1,130 @@
+import Foundation
+import Observation
+
+/// Where the person is in the sign-in journey.
+public enum AuthState: Equatable, Sendable {
+    /// Restoring a stored session.
+    case starting
+    /// No account yet (first launch offline, or after sign-out). The sample
+    /// plan still works; a guest account is created once we're online.
+    case noAccount
+    /// Anonymous account on the server (ACC-3).
+    case guest(AuthUser)
+    /// Apple or Google linked (ACC-1, ACC-2, ACC-4).
+    case signedIn(AuthUser)
+
+    public var user: AuthUser? {
+        switch self {
+        case .guest(let user), .signedIn(let user): user
+        case .starting, .noAccount: nil
+        }
+    }
+}
+
+/// Drives guest, Apple and Google sign-in. One user record from first
+/// launch: a guest is linked to Apple or Google, never replaced, unless the
+/// person chooses to switch to an account that already exists.
+@MainActor
+@Observable
+public final class AuthModel {
+    public private(set) var state: AuthState = .starting
+    public private(set) var isWorking = false
+    public var errorMessage: String?
+    /// Set when the Apple or Google account already has a HyroxTrainer
+    /// account. The UI asks whether to switch to it.
+    public var pendingSwitch: IDTokenCredential?
+
+    private let backend: any AuthBackend
+    private let onChange: @MainActor (AuthUser?) -> Void
+
+    public init(backend: any AuthBackend, onChange: @escaping @MainActor (AuthUser?) -> Void = { _ in }) {
+        self.backend = backend
+        self.onChange = onChange
+    }
+
+    /// Restore the stored session, or create a guest silently so the person
+    /// can explore without a sign-in screen.
+    public func start() async {
+        if let user = await backend.restore() {
+            apply(user)
+            return
+        }
+        await ensureGuest()
+    }
+
+    /// Create the anonymous account if there isn't one yet.
+    public func ensureGuest() async {
+        guard state.user == nil else { return }
+        do {
+            apply(try await backend.signInAnonymously())
+        } catch {
+            // Offline or guests disabled: keep exploring the sample, retry later.
+            state = .noAccount
+        }
+    }
+
+    /// Handle an Apple or Google credential from the sign-in sheet.
+    public func complete(with credential: IDTokenCredential) async {
+        await perform {
+            if let user = self.state.user, user.isGuest {
+                do {
+                    self.apply(try await self.backend.link(credential))
+                } catch AuthFailure.identityAlreadyLinked {
+                    self.pendingSwitch = credential
+                }
+            } else {
+                self.apply(try await self.backend.signIn(credential))
+            }
+        }
+    }
+
+    /// The person chose to sign in to their existing account instead of
+    /// keeping the guest. The server keeps the guest's data for 30 days.
+    public func confirmSwitch() async {
+        guard let credential = pendingSwitch else { return }
+        pendingSwitch = nil
+        await perform { self.apply(try await self.backend.signIn(credential)) }
+    }
+
+    public func cancelSwitch() {
+        pendingSwitch = nil
+    }
+
+    public func signOut() async {
+        await perform {
+            try await self.backend.signOut()
+            self.state = .noAccount
+            self.onChange(nil)
+        }
+    }
+
+    public func report(_ failure: AuthFailure) {
+        guard failure != .cancelled else { return }
+        errorMessage = failure.message
+    }
+
+    /// Google Sign-In finishes in a redirect back to the app.
+    public func handle(url: URL) {
+        GoogleSignInProvider.handle(url: url)
+    }
+
+    // MARK: - Private
+
+    private func apply(_ user: AuthUser) {
+        state = user.isGuest ? .guest(user) : .signedIn(user)
+        onChange(user)
+    }
+
+    private func perform(_ body: @MainActor () async throws -> Void) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            try await body()
+        } catch let failure as AuthFailure {
+            report(failure)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

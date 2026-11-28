@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  database:
+    name: Database migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations and run SQL tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: scripts/test-db.sh
+
+  ios:
+    name: iOS build and unit tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Unit tests (HyroxKit package)
+        working-directory: ios/Packages/HyroxKit
+        run: swift test
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen
+      - name: Build app for the simulator
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project HyroxTrainer.xcodeproj \
+            -scheme HyroxTrainer \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
