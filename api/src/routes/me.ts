@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import type { Db } from "../db.js";
 import { notFound } from "../errors.js";
 import { uuidParam } from "./plans.js";
@@ -16,6 +17,49 @@ export function meRoutes(db: Db) {
       [userId],
     );
     return c.json(rows[0]);
+  });
+
+  // Consents (health data, AI processing, friend sharing). One live grant
+  // per scope; revoking keeps the row for the record.
+  const Scope = z.enum(["health_data", "ai_processing", "friend_sharing"]);
+  const Grant = z.object({ scope: Scope, policy_version: z.string().trim().min(1).max(20) });
+
+  app.get("/me/consents", async (c) => {
+    const { userId } = c.get("caller");
+    const { rows } = await db.query(
+      `select scope, policy_version, granted_at from health.consents
+        where user_id = $1 and revoked_at is null order by scope`,
+      [userId],
+    );
+    return c.json({ consents: rows });
+  });
+
+  app.post("/me/consents", async (c) => {
+    const { userId } = c.get("caller");
+    const body = Grant.parse(await c.req.json());
+    const { rows } = await db.query(
+      `with existing as (
+         select scope, policy_version, granted_at from health.consents
+          where user_id = $1 and scope = $2 and revoked_at is null
+       ), inserted as (
+         insert into health.consents (user_id, scope, policy_version)
+         select $1, $2, $3 where not exists (select 1 from existing)
+         returning scope, policy_version, granted_at
+       )
+       select * from inserted union all select * from existing`,
+      [userId, body.scope, body.policy_version],
+    );
+    return c.json(rows[0], 201);
+  });
+
+  app.delete("/me/consents/:scope", async (c) => {
+    const { userId } = c.get("caller");
+    const scope = Scope.parse(c.req.param("scope"));
+    await db.query(
+      "update health.consents set revoked_at = now() where user_id = $1 and scope = $2 and revoked_at is null",
+      [userId, scope],
+    );
+    return c.body(null, 204);
   });
 
   // Poll a queued job (plan generation today; exports and deletes later).

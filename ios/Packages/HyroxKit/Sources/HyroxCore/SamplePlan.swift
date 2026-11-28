@@ -112,4 +112,16 @@ public enum RaceTime {
         let s = max(0, seconds)
         return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
+
+    /// "4:35" -> 275, "1:32:10" -> 5530. nil for anything else.
+    public static func parse(_ text: String) -> Int? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+        guard (2...3).contains(parts.count) else { return nil }
+        let numbers = parts.map { Int($0) }
+        guard numbers.allSatisfy({ $0 != nil }) else { return nil }
+        let n = numbers.map { $0! }
+        guard n.dropFirst().allSatisfy({ (0..<60).contains($0) }), n[0] >= 0 else { return nil }
+        let total = n.reduce(0) { $0 * 60 + $1 }
+        return total > 0 ? total : nil
+    }
 }

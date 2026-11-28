@@ -18,10 +18,17 @@ struct IntakeFlow: View {
     @State private var targetMinutes = 90
     @State private var askToSave = false
 
-    private let titles = ["What are you training for?", "What's your goal?", "How often can you train?"]
+    @State private var finishText = ""
+    @State private var stationText = Array(repeating: "", count: 8)
+
+    private let titles = ["What are you training for?", "What's your goal?", "How often can you train?",
+                          "About you", "Your last Hyrox"]
     private let subtitles = ["Pick your race day, or train for 12 weeks without one.",
                              "This sets your segment targets.",
-                             "This sets your first paces and loads. You can change it any week."]
+                             "This sets your first paces and loads. You can change it any week.",
+                             "So the plan fits your body and keeps load off anything that hurts.",
+                             "Optional. Your station times show where you lose the most time, so the plan works on those."]
+    private var lastStep: Int { titles.count - 1 }
 
     var body: some View {
         NavigationStack {
@@ -66,13 +73,13 @@ struct IntakeFlow: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Palette.fill)
-                        Capsule().fill(Palette.accent).frame(width: geo.size.width * Double(step + 1) / 3)
+                        Capsule().fill(Palette.accent).frame(width: geo.size.width * Double(step + 1) / Double(titles.count))
                     }
                 }
                 .frame(height: 6)
                 .animation(Motion.slide, value: step)
                 .accessibilityHidden(true)
-                Text("Step \(step + 1) of 3").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                Text("Step \(step + 1) of \(titles.count)").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
             }
             .padding(.horizontal, Metrics.gutter)
 
@@ -89,7 +96,9 @@ struct IntakeFlow: View {
                         switch step {
                         case 0: raceStep
                         case 1: goalStep
-                        default: runningStep
+                        case 2: runningStep
+                        case 3: aboutStep
+                        default: lastRaceStep
                         }
                     }
                     if case .failed(let message) = app.plans.generation {
@@ -120,9 +129,14 @@ struct IntakeFlow: View {
                         .frame(width: 72)
                         .accessibilityLabel("Back")
                 }
-                Button(step == 2 ? "Build My Plan" : "Continue") { next() }
-                    .buttonStyle(.primary)
-                    .disabled(currentProblem != nil)
+                if step == lastStep && finishText.isEmpty && stationText.allSatisfy(\.isEmpty) {
+                    Button("Skip and Build") { next() }
+                        .buttonStyle(.primary)
+                } else {
+                    Button(step == lastStep ? "Build My Plan" : "Continue") { next() }
+                        .buttonStyle(.primary)
+                        .disabled(currentProblem != nil)
+                }
             }
         }
         .padding(Metrics.gutter)
@@ -130,7 +144,14 @@ struct IntakeFlow: View {
     }
 
     private var currentProblem: String? {
-        step == 0 ? syncedAnswers.raceDateProblem() : nil
+        switch step {
+        case 0: return syncedAnswers.raceDateProblem()
+        case 4:
+            if !finishText.isEmpty && RaceTime.parse(finishText) == nil { return "Enter the finish time like 1:32:10." }
+            if stationText.contains(where: { !$0.isEmpty && RaceTime.parse($0) == nil }) { return "Enter station times like 4:35." }
+            return nil
+        default: return nil
+        }
     }
 
     /// Answers with the date and goal pickers folded in.
@@ -138,6 +159,8 @@ struct IntakeFlow: View {
         var a = answers
         a.raceDate = hasRace ? raceDate : nil
         if case .target = a.goal { a.goal = .target(seconds: targetMinutes * 60) }
+        a.lastFinishSeconds = RaceTime.parse(finishText)
+        a.lastStationSeconds = stationText.map { RaceTime.parse($0) }
         return a
     }
 
@@ -147,7 +170,7 @@ struct IntakeFlow: View {
     }
 
     private func next() {
-        if step < 2 {
+        if step < lastStep {
             go(1)
         } else {
             let final = syncedAnswers
@@ -237,9 +260,130 @@ struct IntakeFlow: View {
                 }
                 Tile(title: "Not sure", isOn: answers.fiveK == nil) { answers.fiveK = nil }
             }
-            Text("Injuries, past race splits and your gym can sharpen the plan later, in Profile.")
+        }
+    }
+
+    // MARK: Step 4: about you
+
+    private var aboutStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Segmented(title: "Hyrox experience", options: IntakeAnswers.Experience.allCases.map { ($0.label, $0) },
+                      selection: $answers.experience)
+            Card(padding: 14) {
+                VStack(spacing: 10) {
+                    NumberRow(title: "Age", unit: "years", value: $answers.age, range: 14...90)
+                    Divider()
+                    NumberRow(title: "Height", unit: "cm", value: $answers.heightCm, range: 120...230)
+                    Divider()
+                    NumberRow(title: "Weight", unit: "kg", value: $answers.weightKg, range: 35...200)
+                }
+            }
+            Text("Anything to go easy on?").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(IntakeAnswers.BodyArea.allCases) { area in
+                    Tile(title: area.label, isOn: answers.injuries.contains(area)) {
+                        if answers.injuries.contains(area) { answers.injuries.remove(area) } else { answers.injuries.insert(area) }
+                    }
+                }
+            }
+            Toggle("A doctor asked me to keep my effort moderate", isOn: $answers.keepEffortModerate)
+                .font(.system(.subheadline, weight: .semibold))
+                .tint(Palette.accent)
+            if !answers.injuries.isEmpty || answers.keepEffortModerate {
+                Card(background: Palette.blueTint, padding: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Use this to shape my plan", isOn: $answers.useHealthInfo)
+                            .font(.system(.subheadline, weight: .semibold)).tint(Palette.accent)
+                        Text("This is health data. It's stored encrypted and used only to build your plan. Turn it off and the plan won't know about it.")
+                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.slide, value: answers.injuries.isEmpty && !answers.keepEffortModerate)
+    }
+
+    // MARK: Step 5: last race
+
+    private var lastRaceStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Card(padding: 14) {
+                TimeRow(title: "Finish time", placeholder: "1:32:10", text: $finishText)
+            }
+            Text("Station times").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            Card(padding: 14) {
+                VStack(spacing: 10) {
+                    ForEach(0..<8, id: \.self) { i in
+                        TimeRow(title: Stations.names[i], placeholder: "m:ss", text: $stationText[i])
+                        if i < 7 { Divider() }
+                    }
+                }
+            }
+            Text("Find them in your results on the Hyrox site or app. Any you know help.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
+    }
+}
+
+/// "Age  [ 34 ] years": a number you can type or leave blank.
+private struct NumberRow: View {
+    let title: String
+    let unit: String
+    @Binding var value: Int?
+    let range: ClosedRange<Int>
+
+    var body: some View {
+        HStack {
+            Text(title).font(.system(.subheadline, weight: .semibold))
+            Spacer()
+            TextField("Optional", value: Binding(get: { value }, set: { v in value = v.map { min(max($0, range.lowerBound), range.upperBound) } }),
+                      format: .number)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 90)
+                .numberPadKeyboard()
+            Text(unit).font(Typo.caption).foregroundStyle(Palette.textSecondary).frame(width: 40, alignment: .leading)
+        }
+        .frame(minHeight: 36)
+    }
+}
+
+/// A station or finish time typed as m:ss or h:mm:ss.
+private struct TimeRow: View {
+    let title: String
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack {
+            Text(title).font(.system(.subheadline, weight: .semibold))
+            Spacer()
+            TextField(placeholder, text: $text)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 100)
+                .numbersAndPunctuationKeyboard()
+                .foregroundStyle(!text.isEmpty && RaceTime.parse(text) == nil ? Palette.warning : Palette.textPrimary)
+        }
+        .frame(minHeight: 36)
+    }
+}
+
+private extension View {
+    @ViewBuilder func numberPadKeyboard() -> some View {
+        #if os(iOS)
+        keyboardType(.numberPad)
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder func numbersAndPunctuationKeyboard() -> some View {
+        #if os(iOS)
+        keyboardType(.numbersAndPunctuation)
+        #else
+        self
+        #endif
     }
 }
 

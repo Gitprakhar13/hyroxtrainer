@@ -272,6 +272,19 @@ describe("plan lifecycle", () => {
     expect(exercises.has("bike")).toBe(true);
   });
 
+  it("grants, lists and revokes consents", async () => {
+    const u = await newUser();
+    const first = await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
+    expect(first.status).toBe(201);
+    const again = await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
+    expect(again.body.granted_at).toBe(first.body.granted_at);
+    expect((await call(u, "GET", "/v1/me/consents")).body.consents.map((c: { scope: string }) => c.scope)).toEqual(["health_data"]);
+    expect((await call(u, "POST", "/v1/plans", planBody({ constraints: { avoid_body_areas: ["knees"] } }))).status).toBe(202);
+    expect((await call(u, "DELETE", "/v1/me/consents/health_data")).status).toBe(204);
+    expect((await call(u, "GET", "/v1/me/consents")).body.consents).toEqual([]);
+    expect((await call(u, "POST", "/v1/me/consents", { scope: "everything", policy_version: "v1" })).status).toBe(400);
+  });
+
   it("switches plans, pausing the old one, and archives", async () => {
     const u = await newUser();
     const first = await generatedPlan(u);
