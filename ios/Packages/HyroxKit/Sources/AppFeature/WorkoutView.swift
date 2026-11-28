@@ -32,7 +32,7 @@ struct WorkoutPlan: Identifiable {
         let blocks = session.blocks.sorted { $0.position < $1.position }
         steps = blocks.enumerated().map { i, b in
             let easy = Self.isEasy(b.label)
-            return Step(id: i, tag: easy ? b.label : "Block \(i + 1) of \(blocks.count)", title: b.label,
+            return Step(id: i, tag: "Block \(i + 1) of \(blocks.count)", title: b.label,
                         detail: [b.detail, b.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". "),
                         seconds: b.durationS, isEasy: easy)
         }
@@ -49,10 +49,10 @@ struct WorkoutPlan: Identifiable {
         targetMinutes = sample.minutes
         session = nil
         steps = [
-            Step(id: 0, tag: "Warm-up", title: "Warm-up", detail: "Easy jog, leg swings, 2 build-ups", seconds: 600, isEasy: true),
-            Step(id: 1, tag: "Main set", title: sample.title, detail: sample.detail,
+            Step(id: 0, tag: "Step 1 of 3", title: "Warm-up", detail: "Easy jog, leg swings, 2 build-ups", seconds: 600, isEasy: true),
+            Step(id: 1, tag: "Main set · step 2 of 3", title: sample.title, detail: sample.detail,
                  seconds: max(sample.minutes - 20, 10) * 60, isEasy: false),
-            Step(id: 2, tag: "Cool-down", title: "Cool-down", detail: "Walk, then stretch hips and calves", seconds: 600, isEasy: true),
+            Step(id: 2, tag: "Step 3 of 3", title: "Cool-down", detail: "Walk, then stretch hips and calves", seconds: 600, isEasy: true),
         ]
     }
 

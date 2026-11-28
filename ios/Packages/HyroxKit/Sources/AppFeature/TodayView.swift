@@ -18,7 +18,7 @@ struct TodayView: View {
         let plan = app.sample
         let onPace = plan.stationsOnPace.filter { $0 }.count
         let behind = zip(Stations.names, plan.stationsOnPace).filter { !$0.1 }.map(\.0)
-        return Screen(title: "Today", eyebrow: "\(Date.now.formatted(.dateTime.weekday(.wide))), week \(plan.currentWeek) of \(plan.totalWeeks)") {
+        return Screen(title: "Today", eyebrow: "\(plan.today.day), week \(plan.currentWeek) of \(plan.totalWeeks)") {
             HStack(spacing: 6) {
                 Pill("Sample")
             }

@@ -92,6 +92,13 @@ struct PredictionCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
 
+    /// Minutes, padded around the trend and the goal so the line has room.
+    private var yDomain: ClosedRange<Double> {
+        let values = trend.map { Double($0) / 60 } + (goal.map { [Double($0) / 60] } ?? [])
+        let lo = (values.min() ?? 0) - 1.5, hi = (values.max() ?? 1) + 1
+        return lo...hi
+    }
+
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
@@ -125,12 +132,13 @@ struct PredictionCard: View {
                             RuleMark(y: .value("Goal", Double(goal) / 60))
                                 .foregroundStyle(Palette.green)
                                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 5]))
-                                .annotation(position: .top, alignment: .leading) {
+                                .annotation(position: .bottom, alignment: .trailing) {
                                     Text("Goal \(RaceTime.format(goal))").font(.system(.caption, weight: .semibold)).foregroundStyle(Palette.greenText)
                                 }
                         }
                     }
-                    .chartYScale(domain: .automatic(includesZero: false))
+                    .chartYScale(domain: yDomain)
+                    .chartXScale(domain: 1...trend.count)
                     .chartXAxis {
                         AxisMarks(values: Array(1...trend.count)) { value in
                             AxisValueLabel { Text("Wk \(value.as(Int.self) ?? 0)").font(Typo.caption2) }
@@ -175,7 +183,8 @@ struct StationsGrid: View {
                     Text("\(s.index + 1)").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
                         .frame(width: 30, height: 30).background(Palette.stations[s.index], in: Circle())
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(s.name).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(s.name.replacingOccurrences(of: "Burpee broad jumps", with: "Burpee jumps"))
+                            .font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         Text(s.note).font(.system(.caption, weight: s.onPace ? .medium : .bold))
                             .foregroundStyle(s.onPace ? Palette.greenText : Palette.warning)
                     }

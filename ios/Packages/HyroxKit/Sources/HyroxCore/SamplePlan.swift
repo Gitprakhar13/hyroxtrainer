@@ -79,7 +79,7 @@ public struct SamplePlan: Sendable {
                 Phase(name: "Taper", weeks: 11...12),
             ],
             thisWeek: [
-                Session(id: "mon", day: "Mon", kind: .run, title: "Easy run", detail: "5 mi at conversational pace", minutes: 45,
+                Session(id: "mon", day: "Mon", kind: .run, title: "Easy run", detail: "8 km at conversational pace", minutes: 45,
                         why: "Builds the aerobic base that carries you through 8 km of running.", done: true),
                 Session(id: "tue", day: "Tue", kind: .strength, title: "Lower body strength", detail: "Squat, RDL, sled push", minutes: 55,
                         why: "Sled push and lunges need leg strength under fatigue.", done: true),

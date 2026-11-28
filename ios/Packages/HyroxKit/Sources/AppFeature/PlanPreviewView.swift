@@ -167,17 +167,20 @@ struct JourneyCard: View {
                 }
                 .padding(.vertical, 3)
                 .accessibilityHidden(true)
-                HStack(spacing: 0) {
+                // Each label starts under its phase's first week.
+                GeometryReader { geo in
+                    let unit = geo.size.width / Double(max(totalWeeks, 1))
                     ForEach(phases) { phase in
                         Text(phase.name)
                             .font(.system(.caption, weight: .semibold))
                             .foregroundStyle(Palette.phase(phase.type))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .layoutPriority(Double(phase.lastWeek - phase.firstWeek + 1))
+                            .brightness(-0.12)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(width: max(unit * Double(phase.lastWeek - phase.firstWeek + 1), 36), alignment: .leading)
+                            .offset(x: min(unit * Double(phase.firstWeek - 1), geo.size.width - 36))
                     }
                 }
-                .brightness(-0.12)
+                .frame(height: 16)
             }
         }
         .accessibilityElement(children: .combine)

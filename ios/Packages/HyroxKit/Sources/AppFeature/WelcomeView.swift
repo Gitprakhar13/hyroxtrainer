@@ -34,6 +34,7 @@ struct SplashView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 24)
         }
+        .preferredColorScheme(.dark)
         .onAppear {
             withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.42, dampingFraction: 0.6)) { popped = true }
             withAnimation(reduceMotion ? Motion.reduced : .easeOut(duration: 0.42).delay(0.82)) { wordmark = true }

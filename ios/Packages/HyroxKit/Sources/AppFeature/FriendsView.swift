@@ -42,7 +42,7 @@ struct FriendsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         HStack(spacing: -12) {
-                            avatar("AL", fg: Color(hex: 0x0A5BC4), bg: .white)
+                            avatar("AL", fg: Color(hex: 0x0A5BC4), bg: .white).zIndex(1)
                             avatar("SR", fg: Color(hex: 0x0B6F65), bg: Color(hex: 0xE0F5F2))
                         }
                         VStack(alignment: .leading, spacing: 0) {

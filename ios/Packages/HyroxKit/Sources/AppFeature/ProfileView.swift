@@ -32,8 +32,12 @@ struct ProfileView: View {
     private var hero: some View {
         let user = app.auth.state.user
         let plan = app.plans.activePlan
-        let todayWeek = plan?.week(for: .today)?.number
-        let done = app.plans.history.filter { $0.status != .skipped }.count
+        let sample = app.sample
+        // Without a plan of their own, show the sample's numbers like the other tabs.
+        let weeksIn = plan.map { $0.week(for: .today)?.number.description ?? "–" } ?? "\(sample.currentWeek)"
+        let done = plan == nil ? sample.thisWeek.filter(\.done).count + (sample.currentWeek - 1) * 5
+                               : app.plans.history.filter { $0.status != .skipped }.count
+        let predicted = plan == nil ? RaceTime.format(sample.predictedSeconds) : plan?.prediction.map { RaceTime.format($0.totalSeconds) } ?? "–"
         return GradientCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
@@ -50,9 +54,9 @@ struct ProfileView: View {
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 8) {
-                    stat(todayWeek.map(String.init) ?? "–", "weeks in", delay: 0.2)
+                    stat(weeksIn, "weeks in", delay: 0.2)
                     stat("\(done)", "sessions done", delay: 0.26)
-                    stat(plan?.prediction.map { RaceTime.format($0.totalSeconds) } ?? "–", "predicted", delay: 0.32)
+                    stat(predicted, "predicted", delay: 0.32)
                 }
             }
         }
@@ -94,7 +98,7 @@ struct ProfileView: View {
                 ForEach(items, id: \.0) { item in
                     HStack(spacing: 12) {
                         IconTile(item.2, color: item.3, tint: item.4, size: 34)
-                        Text(item.0).font(.system(.subheadline, weight: .semibold))
+                        Text(item.0).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
                         Pill(item.1, foreground: item.3, background: item.4)
                     }
@@ -166,8 +170,8 @@ struct ProfileView: View {
     }
 
     private func statusLine(_ user: AuthUser?, plan: PlanTree?) -> String {
-        let tier = plan.map { $0.tier == "finisher" ? "Finisher" : "Racer" }
+        let tier = plan.map { $0.tier == "finisher" ? "Finisher" : "Racer" } ?? "Sample plan"
         let who = (user?.isGuest ?? true) ? "Guest" : user?.providers.first?.label ?? "Signed in"
-        return [who, tier].compactMap { $0 }.joined(separator: " · ")
+        return "\(who) · \(tier)"
     }
 }
