@@ -30,8 +30,11 @@ done
 
 echo "==> Updating the retry sweep"
 TOKEN="$(gcloud secrets versions access latest --secret "$SECRET")"
-gcloud scheduler jobs update http hyrox-engine-sweep --location "$SCHEDULER_REGION" \
-  --update-headers "Authorization=Bearer $TOKEN" --quiet >/dev/null 2>&1
+if ! err="$(gcloud scheduler jobs update http hyrox-engine-sweep --location "$SCHEDULER_REGION" \
+  --update-headers "Authorization=Bearer $TOKEN" --quiet 2>&1 >/dev/null)"; then
+  printf '%s\n' "${err//$TOKEN/[token hidden]}" >&2   # never print the token
+  exit 1
+fi
 unset TOKEN
 
 echo "==> Disabling the old versions"
