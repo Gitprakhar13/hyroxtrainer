@@ -7,12 +7,19 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Sign In from Welcome or Profile (V4): "Welcome back", Apple, Google,
-/// and a way to sign up instead.
+/// Which way the account sheet opens.
+public enum AccountSheetMode: String, Identifiable, Sendable {
+    case signUp, signIn
+    public var id: String { rawValue }
+}
+
+/// Sign Up or Sign In (V4): Apple and Google, and a switch to the other
+/// mode. Sign Up comes before the plan questions, so the plan is saved to
+/// the account from the start.
 struct SignInSheet: View {
     @Environment(AppModel.self) private var app
+    @State var mode: AccountSheetMode
     var onDone: () -> Void
-    var onSignUp: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,23 +36,31 @@ struct SignInSheet: View {
             Spacer()
             VStack(spacing: 14) {
                 LogoTile(size: 72).popIn()
-                Text("Welcome back").font(Typo.title).riseIn(delay: 0.1)
-                Text("Sign in to pick up your plan, your progress and your friends.")
+                Text(mode == .signIn ? "Welcome back" : "Create your account")
+                    .font(Typo.title)
+                    .contentTransition(.opacity)
+                    .riseIn(delay: 0.1)
+                Text(mode == .signIn
+                     ? "Sign in to pick up your plan, your progress and your friends."
+                     : "Then a few quick questions, and we build a plan around you.")
                     .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .riseIn(delay: 0.16)
             }
             Spacer()
-            AccountButtons(intent: .signIn, onDone: onDone).riseIn(delay: 0.22)
-            if let onSignUp {
-                Button(action: onSignUp) {
-                    Text("New here? ").foregroundStyle(Palette.textSecondary) + Text("Sign Up").fontWeight(.semibold)
-                }
-                .font(Typo.body)
-                .foregroundStyle(Palette.accentText)
-                .frame(minHeight: 44)
-                .padding(.top, 6)
+            AccountButtons(intent: mode == .signIn ? .signIn : .signUp, onDone: onDone)
+                .id(mode)
+                .riseIn(delay: 0.22)
+            Button {
+                withAnimation(Motion.slide) { mode = mode == .signIn ? .signUp : .signIn }
+            } label: {
+                Text(mode == .signIn ? "New here? " : "Already have an account? ").foregroundStyle(Palette.textSecondary)
+                    + Text(mode == .signIn ? "Sign Up" : "Sign In").fontWeight(.semibold)
             }
+            .font(Typo.body)
+            .foregroundStyle(Palette.accentText)
+            .frame(minHeight: 44)
+            .padding(.top, 6)
         }
         .padding(20)
         .foregroundStyle(Palette.textPrimary)
@@ -54,9 +69,9 @@ struct SignInSheet: View {
 }
 
 /// Apple and Google buttons, errors, and the "account already exists" switch.
-/// Used by Sign In and by "Save your plan" after Sign Up.
+/// Used by Sign Up, Sign In and "Save your plan".
 struct AccountButtons: View {
-    enum Intent { case signIn, save }
+    enum Intent { case signIn, signUp, save }
 
     @Environment(AppModel.self) private var app
     @State private var apple = AppleSignInProvider()
@@ -66,7 +81,7 @@ struct AccountButtons: View {
     var body: some View {
         @Bindable var auth = app.auth
         VStack(spacing: 10) {
-            SignInWithAppleButton(intent == .signIn ? .signIn : .continue) { request in
+            SignInWithAppleButton(intent == .signIn ? .signIn : intent == .signUp ? .signUp : .continue) { request in
                 apple.prepare(request)
             } onCompletion: { result in
                 switch apple.credential(from: result) {
@@ -88,7 +103,7 @@ struct AccountButtons: View {
             } label: {
                 HStack(spacing: 10) {
                     Text("G").font(.system(size: 20, weight: .black)).foregroundStyle(Palette.accent)
-                    Text(intent == .signIn ? "Sign In with Google" : "Continue with Google")
+                    Text(intent == .signIn ? "Sign In with Google" : intent == .signUp ? "Sign Up with Google" : "Continue with Google")
                 }
             }
             .buttonStyle(.outline)

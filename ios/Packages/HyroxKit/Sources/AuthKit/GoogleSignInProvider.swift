@@ -32,7 +32,8 @@ public enum GoogleSignInProvider {
                 idToken: idToken,
                 rawNonce: rawNonce,
                 accessToken: result.user.accessToken.tokenString,
-                fullName: result.user.profile?.name
+                fullName: result.user.profile?.name,
+                avatarURL: result.user.profile?.hasImage == true ? result.user.profile?.imageURL(withDimension: 240) : nil
             ))
         } catch let error as GIDSignInError where error.code == .canceled {
             return .failure(.cancelled)

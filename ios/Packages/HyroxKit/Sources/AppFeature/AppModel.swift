@@ -13,7 +13,11 @@ public final class AppModel {
     public let auth: AuthModel
     public let sample: SamplePlan
     public let plans: PlanStore
-    public var showSignIn = false
+    public var tab: AppTab = .today
+    /// Sign Up or Sign In, when showing.
+    public var accountSheet: AccountSheetMode?
+    /// Sign Up was started to build a plan: open the questions once signed in.
+    public var intakeAfterSignUp = false
     /// The three quick steps that build the person's own plan.
     public var showIntake = false
 
@@ -36,16 +40,22 @@ public final class AppModel {
         }
     }
 
-    /// "Make it mine": the intake needs an account (a guest is fine).
+    /// Sign Up or "Make It Mine": sign up with Apple or Google first, then
+    /// the plan questions, so the plan belongs to the account from the start.
     public func startOwnPlan() {
-        if auth.state.user == nil {
-            Task {
-                await auth.ensureGuest()
-                if auth.state.user != nil { showIntake = true } else { showSignIn = true }
-            }
-        } else {
+        if case .signedIn = auth.state {
             showIntake = true
+        } else {
+            intakeAfterSignUp = true
+            accountSheet = .signUp
         }
+    }
+
+    /// The account sheet closed: carry on to the questions if that was the point.
+    public func accountSheetClosed() {
+        guard intakeAfterSignUp else { return }
+        intakeAfterSignUp = false
+        if case .signedIn = auth.state, plans.activePlan == nil { showIntake = true }
     }
 
     public static func live() -> AppModel {
@@ -88,10 +98,12 @@ struct PreviewBackend: AuthBackend {
     func restore() async -> AuthUser? { user }
     func signInAnonymously() async throws -> AuthUser { AuthUser(id: UUID(), isGuest: true) }
     func link(_ credential: IDTokenCredential) async throws -> AuthUser {
-        AuthUser(id: user?.id ?? UUID(), isGuest: false, email: "you@example.com", providers: [credential.provider])
+        AuthUser(id: user?.id ?? UUID(), isGuest: false, email: "you@example.com", providers: [credential.provider],
+                 name: credential.fullName, avatarURL: credential.avatarURL)
     }
     func signIn(_ credential: IDTokenCredential) async throws -> AuthUser {
-        AuthUser(id: UUID(), isGuest: false, email: "you@example.com", providers: [credential.provider])
+        AuthUser(id: UUID(), isGuest: false, email: "you@example.com", providers: [credential.provider],
+                 name: credential.fullName, avatarURL: credential.avatarURL)
     }
     func signOut() async throws {}
 }

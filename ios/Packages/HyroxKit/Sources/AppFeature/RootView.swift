@@ -3,7 +3,8 @@ import DesignSystem
 import SwiftUI
 
 /// Launch flow (screens V4): Splash, then a three-page Intro on first launch
-/// only, then Welcome with Sign Up, Sign In and Explore the App. People who
+/// only, then Welcome with Sign Up, Sign In and Explore the App. Sign Up is
+/// Apple or Google first, then the plan questions. People who
 /// are signed in, or who already explored or built a plan, go straight to
 /// the tabs.
 public struct RootView: View {
@@ -37,7 +38,7 @@ public struct RootView: View {
             case .welcome:
                 WelcomeView(
                     onSignUp: { app.startOwnPlan() },
-                    onSignIn: { app.showSignIn = true },
+                    onSignIn: { app.accountSheet = .signIn },
                     onExplore: { withAnimation(Motion.slide) { hasSeenWelcome = true } }
                 )
                 .transition(.opacity)
@@ -51,16 +52,13 @@ public struct RootView: View {
             try? await Task.sleep(for: .milliseconds(1500))
             splashDone = true
         }
-        .sheet(isPresented: $app.showSignIn) {
-            SignInSheet(onDone: {
-                app.showSignIn = false
-                if case .signedIn = app.auth.state { hasSeenWelcome = true }
-            }, onSignUp: {
-                app.showSignIn = false
-                app.startOwnPlan()
-            })
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
+        .sheet(item: $app.accountSheet, onDismiss: {
+            if case .signedIn = app.auth.state { hasSeenWelcome = true }
+            app.accountSheetClosed()
+        }) { mode in
+            SignInSheet(mode: mode, onDone: { app.accountSheet = nil })
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $app.showIntake, onDismiss: {
             // Built a plan from Welcome: go to the tabs.

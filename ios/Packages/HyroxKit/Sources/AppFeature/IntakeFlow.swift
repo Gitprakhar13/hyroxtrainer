@@ -1,3 +1,4 @@
+import AuthKit
 import DesignSystem
 import HyroxCore
 import SwiftUI
@@ -78,6 +79,9 @@ struct IntakeFlow: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 4) {
+                        if step == 0, let first = app.auth.state.user?.firstName {
+                            Text("Hi, \(first)").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.accentText)
+                        }
                         Text(titles[step]).font(Typo.title)
                         Text(subtitles[step]).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     }

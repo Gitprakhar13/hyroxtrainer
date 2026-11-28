@@ -41,11 +41,7 @@ struct ProfileView: View {
         return GradientCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Text(initials(user))
-                        .font(.system(size: 22, weight: .heavy))
-                        .foregroundStyle(Color(hex: 0x0A5BC4))
-                        .frame(width: 62, height: 62)
-                        .background(.white, in: Circle())
+                    UserAvatar(user: user, size: 62, onGradient: true)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName(user)).font(.system(.title3, weight: .heavy))
@@ -120,7 +116,7 @@ struct ProfileView: View {
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
             case .noAccount, .guest:
                 row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.rest)
-                Button { app.showSignIn = true } label: {
+                Button { app.accountSheet = .signIn } label: {
                     row("Sign In with Apple or Google", value: nil, symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
                 }
                 .buttonStyle(.plain)
@@ -161,12 +157,8 @@ struct ProfileView: View {
 
     private func displayName(_ user: AuthUser?) -> String {
         guard let user, !user.isGuest else { return "Guest athlete" }
+        if let name = user.name { return name }
         return user.email.map { String($0.split(separator: "@").first ?? "") } ?? "Athlete"
-    }
-
-    private func initials(_ user: AuthUser?) -> String {
-        let name = displayName(user)
-        return String(name.prefix(2)).uppercased()
     }
 
     private func statusLine(_ user: AuthUser?, plan: PlanTree?) -> String {
