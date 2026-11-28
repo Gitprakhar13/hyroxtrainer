@@ -18,8 +18,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Pick the Google region closest to your Supabase project's region
-# (Supabase us-east-1 -> us-east4, us-west-1 -> us-west2).
-REGION="${REGION:-us-east4}"
+# (Supabase us-east-2 Ohio -> us-east5 Columbus, us-east-1 -> us-east4,
+# us-west-1 -> us-west2). SCHEDULER_REGION overrides where the sweep lives.
+REGION="${REGION:-us-east5}"
+# Cloud Scheduler isn't offered in every Cloud Run region (not us-east5).
+case "$REGION" in
+  us-east5) DEFAULT_SCHEDULER_REGION=us-east4 ;;
+  *) DEFAULT_SCHEDULER_REGION="$REGION" ;;
+esac
+SCHEDULER_REGION="${SCHEDULER_REGION:-$DEFAULT_SCHEDULER_REGION}"
 PROJECT="$(gcloud config get-value project 2>/dev/null)"
 : "${SUPABASE_URL:?Set SUPABASE_URL, for example https://<ref>.supabase.co}"
 [[ -n "$PROJECT" ]] || { echo "Run: gcloud config set project <your-project-id>"; exit 1; }
@@ -76,9 +83,9 @@ API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='v
 
 echo "==> Scheduling the retry sweep"
 TOKEN="$(gcloud secrets versions access latest --secret hyrox-worker-token)"
-SWEEP=(--location "$REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
+SWEEP=(--location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
        --headers "Authorization=Bearer $TOKEN" --attempt-deadline 120s --quiet)
-if gcloud scheduler jobs describe hyrox-engine-sweep --location "$REGION" >/dev/null 2>&1; then
+if gcloud scheduler jobs describe hyrox-engine-sweep --location "$SCHEDULER_REGION" >/dev/null 2>&1; then
   gcloud scheduler jobs update http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null
 else
   gcloud scheduler jobs create http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null

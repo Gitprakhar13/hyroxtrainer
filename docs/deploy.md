@@ -32,14 +32,14 @@ scheduler sweep picks up anything that was retried or missed.
    the session pooler (IPv4), not the direct connection (IPv6 only, which
    Cloud Run can't reach).
 4. Note your Supabase project's region (Project Settings > General) and
-   pick the closest Google region: `us-east-1` → `us-east4`, `us-west-1` → `us-west2`.
+   pick the closest Google region: `us-east-2` (Ohio) → `us-east5` (the default), `us-east-1` → `us-east4`, `us-west-1` → `us-west2`.
 
 ## Deploy (and redeploy)
 
 From the repo root, on `main`:
 
 ```sh
-REGION=us-east4 SUPABASE_URL=https://<ref>.supabase.co scripts/deploy-cloudrun.sh
+REGION=us-east5 SUPABASE_URL=https://<ref>.supabase.co scripts/deploy-cloudrun.sh
 ```
 
 The first run enables the APIs, stores the connection string and a random
