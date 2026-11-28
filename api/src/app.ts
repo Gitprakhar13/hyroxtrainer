@@ -7,8 +7,9 @@ import { meRoutes } from "./routes/me.js";
 import { plansRoutes } from "./routes/plans.js";
 import { sessionsRoutes } from "./routes/sessions.js";
 import { todayRoutes } from "./routes/today.js";
+import type { WakeWorker } from "./worker.js";
 
-export function createApp(deps: { db: Db; verify: Verifier }) {
+export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWorker }) {
   const app = new Hono();
   app.onError((err, c) => toResponse(err, c));
   app.notFound((c) => c.json({ error: { code: "not_found", message: "No such endpoint" } }, 404));
@@ -31,7 +32,9 @@ export function createApp(deps: { db: Db; verify: Verifier }) {
     }
     await next();
   });
-  for (const routes of [meRoutes, plansRoutes, sessionsRoutes, todayRoutes, logsRoutes]) {
+  v1.route("/", meRoutes(deps.db));
+  v1.route("/", plansRoutes(deps.db, deps.wakeWorker ?? (async () => {})));
+  for (const routes of [sessionsRoutes, todayRoutes, logsRoutes]) {
     v1.route("/", routes(deps.db));
   }
   app.route("/v1", v1);

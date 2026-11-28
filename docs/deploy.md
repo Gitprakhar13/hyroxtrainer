@@ -1,0 +1,64 @@
+# Deploying the backend (Cloud Run)
+
+Supabase hosts Postgres and Auth. The Core API (`api/`) and the Training
+Engine worker (`engine/`) run on Google Cloud Run and scale to zero when
+nobody is using them.
+
+```
+iPhone / simulator ──► hyrox-api (Cloud Run) ──► Supabase Postgres
+                              │  POST /drain           ▲
+                              ▼                        │
+                        hyrox-engine (Cloud Run) ──────┘
+                              ▲
+        Cloud Scheduler, every 5 min (retries) ┘
+```
+
+When the app asks for a plan, the API queues a `plan.generate` job and
+wakes the worker, which builds the plan and stores it as a draft. The
+scheduler sweep picks up anything that was retried or missed.
+
+## One-time setup
+
+1. Install the Google Cloud CLI and sign in:
+   ```sh
+   brew install --cask google-cloud-sdk
+   gcloud auth login
+   gcloud config set project <project-id>      # the project that has your Google sign-in client
+   ```
+2. Turn on billing for that project (console.cloud.google.com > Billing).
+   Idle cost is close to zero; Cloud Scheduler's first three jobs are free.
+3. In Supabase, open **Connect > Session pooler** and copy the connection
+   string. You'll paste it once, with your database password filled in. Use
+   the session pooler (IPv4), not the direct connection (IPv6 only, which
+   Cloud Run can't reach).
+4. Note your Supabase project's region (Project Settings > General) and
+   pick the closest Google region: `us-east-1` → `us-east4`, `us-west-1` → `us-west2`.
+
+## Deploy (and redeploy)
+
+From the repo root, on `main`:
+
+```sh
+REGION=us-east4 SUPABASE_URL=https://<ref>.supabase.co scripts/deploy-cloudrun.sh
+```
+
+The first run enables the APIs, stores the connection string and a random
+worker token in Secret Manager, deploys both services and creates the
+sweep. Later runs just redeploy. It ends by checking `/healthz` on both
+and printing the API URL.
+
+Then point the app at it in `ios/Config/Secrets.xcconfig`:
+
+```
+CORE_API_URL = https:/$()/hyrox-api-xxxxx.a.run.app
+```
+
+## Notes
+
+- Tokens: the API checks Supabase access tokens against the project's
+  published keys (`/auth/v1/.well-known/jwks.json`). Projects still on the
+  legacy HS256 secret also need `SUPABASE_JWT_SECRET` set on `hyrox-api`.
+- The worker URL is public but every call needs the worker token.
+- Logs: Cloud Run > hyrox-api or hyrox-engine > Logs.
+- Rotate the database password: update it in Supabase, then
+  `gcloud secrets versions add hyrox-database-url --data-file=-` and redeploy.

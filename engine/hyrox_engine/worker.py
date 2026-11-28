@@ -2,7 +2,12 @@
 stores it as a draft (architecture doc, "How they talk").
 
     DATABASE_URL=postgres://... python -m hyrox_engine worker          # loop
-    DATABASE_URL=postgres://... python -m hyrox_engine worker --once   # one job
+    DATABASE_URL=postgres://... python -m hyrox_engine worker --once   # drain and exit
+    DATABASE_URL=postgres://... python -m hyrox_engine serve           # HTTP, for Cloud Run
+
+`serve` is for hosts that scale to zero: it drains the queue when the Core
+API (or a scheduler, as a safety net for retries) calls POST /drain, so no
+instance has to run between jobs.
 
 Needs psycopg 3 (pip install "hyrox-engine[worker]"). The engine itself
 stays dependency free; only this module talks to the database.
@@ -30,7 +35,9 @@ KINDS = ["plan.generate"]
 def _connect(url: str):
     import psycopg  # imported here so the engine has no hard dependency
 
-    return psycopg.connect(url)
+    # prepare_threshold=None: no server-side prepared statements, so the
+    # connection also works through Supabase's connection pooler.
+    return psycopg.connect(url, prepare_threshold=None)
 
 
 def claim(conn, worker_id: str):
@@ -177,3 +184,61 @@ def main(argv: list[str]) -> int:
         while True:
             if not run_once(conn, worker_id):
                 time.sleep(poll)
+
+
+def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
+    """Process ready jobs until the queue is empty or the time budget runs out."""
+    done = 0
+    deadline = time.monotonic() + budget_seconds
+    with _connect(url) as conn:
+        conn.autocommit = True
+        while time.monotonic() < deadline and run_once(conn, worker_id):
+            done += 1
+    return done
+
+
+def serve(argv: list[str]) -> int:
+    """HTTP mode: GET /healthz, POST /drain (Authorization: Bearer $WORKER_TOKEN)."""
+    import hmac
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    url = os.environ.get("DATABASE_URL")
+    token = os.environ.get("WORKER_TOKEN", "")
+    if not url or not token:
+        sys.stderr.write("DATABASE_URL and WORKER_TOKEN must be set\n")
+        return 2
+    worker_id = f"engine@{socket.gethostname()}:{os.getpid()}"
+
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, status: int, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):  # noqa: N802
+            if self.path == "/healthz":
+                return self._send(200, {"ok": True})
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):  # noqa: N802
+            if self.path != "/drain":
+                return self._send(404, {"error": "not found"})
+            given = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not hmac.compare_digest(given.encode(), token.encode()):
+                return self._send(401, {"error": "unauthorized"})
+            try:
+                self._send(200, {"processed": drain(url, worker_id)})
+            except Exception as exc:  # database unreachable
+                traceback.print_exc(file=sys.stderr)
+                self._send(503, {"error": type(exc).__name__})
+
+        def log_message(self, fmt, *args):  # one line per request on stderr
+            sys.stderr.write(f"{self.command} {self.path} {args[1] if len(args) > 1 else ''}\n")
+
+    port = int(os.environ.get("PORT", "8080"))
+    sys.stderr.write(f"engine worker listening on :{port}\n")
+    ThreadingHTTPServer(("", port), Handler).serve_forever()
+    return 0

@@ -72,7 +72,7 @@ async function hasConsent(q: Tx, userId: string, scope: string) {
   return rows[0]?.ok === true;
 }
 
-export function plansRoutes(db: Db) {
+export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () => {}) {
   const app = new Hono();
 
   // Create a goal and queue plan generation. Returns 202 with a job to poll.
@@ -139,6 +139,9 @@ export function plansRoutes(db: Db) {
       );
       return { job_id: job[0].id as string, goal_id: goalId };
     });
+    // Usually finishes the job before we answer, so the app's first poll
+    // already sees the draft. Never fails the request.
+    await wakeWorker();
     return c.json(out, 202);
   });
 

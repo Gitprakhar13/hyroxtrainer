@@ -121,6 +121,34 @@ describe("auth", () => {
     expect((await call(unknown, "GET", "/v1/me")).status).toBe(401);
   });
 
+  it("accepts ES256 tokens signed with the project's published keys", async () => {
+    const { generateKeyPair, exportJWK } = await import("jose");
+    const { createServer } = await import("node:http");
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "ES256", use: "sig" };
+    const server = createServer((req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(req.url === "/auth/v1/.well-known/jwks.json" ? { keys: [jwk] } : {}));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const supabaseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const u = await newUser();
+      const token = await new SignJWT({ role: "authenticated" })
+        .setProtectedHeader({ alg: "ES256", kid: "k1" })
+        .setSubject(u.id).setAudience("authenticated").setIssuer(`${supabaseUrl}/auth/v1`)
+        .setIssuedAt().setExpirationTime("1h").sign(privateKey);
+      const jwksApp = createApp({ db, verify: supabaseVerifier({ supabaseUrl }) });
+      const ok = await jwksApp.request("/v1/me", { headers: { authorization: `Bearer ${token}` } });
+      expect(ok.status).toBe(200);
+      // An HS256 token is refused when no secret is configured.
+      const hs = await jwksApp.request("/v1/me", { headers: { authorization: `Bearer ${u.token}` } });
+      expect(hs.status).toBe(401);
+    } finally {
+      server.close();
+    }
+  });
+
   it("returns the caller", async () => {
     const u = await newUser();
     const me = await call(u, "GET", "/v1/me");
@@ -196,6 +224,21 @@ describe("plan lifecycle", () => {
     const log = await call(u, "POST", "/v1/logs", { completed_at: new Date().toISOString(), status: "completed", kind: "other", duration_minutes: 60, rpe: 5 }, { "idempotency-key": "hike" });
     expect(log.status).toBe(201);
     expect(log.body).toMatchObject({ plan_id: null, session_id: null, kind: "other" });
+  });
+
+  it("wakes the worker after queueing, and still answers if it is down", async () => {
+    let wakes = 0;
+    const woken = createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }), wakeWorker: async () => { wakes++; } });
+    const u = await newUser();
+    const res = await woken.request("/v1/plans", {
+      method: "POST",
+      headers: { authorization: `Bearer ${u.token}`, "content-type": "application/json" },
+      body: JSON.stringify(planBody()),
+    });
+    expect(res.status).toBe(202);
+    expect(wakes).toBe(1);
+    const { workerWaker } = await import("../src/worker.js");
+    await workerWaker({ url: "http://127.0.0.1:9", token: "t", timeoutMs: 500 })(); // nothing listening: logs, no throw
   });
 
   it("dedupes plan creation by Idempotency-Key", async () => {

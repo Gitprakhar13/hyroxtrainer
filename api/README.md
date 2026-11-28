@@ -40,8 +40,11 @@ DATABASE_URL=postgres://... SUPABASE_URL=https://<ref>.supabase.co npm run dev
 | --- | --- |
 | `DATABASE_URL` | Postgres connection with the service role (bypasses RLS; the API checks ownership itself) |
 | `SUPABASE_URL` | Verifies tokens against the project's JWKS (`/auth/v1/.well-known/jwks.json`) |
-| `SUPABASE_JWT_SECRET` | Optional: legacy HS256 secret instead of JWKS (used by tests) |
+| `SUPABASE_JWT_SECRET` | Optional: legacy HS256 secret, for HS256 tokens (used by tests) |
+| `WORKER_URL`, `WORKER_TOKEN` | Optional: wake the engine worker (`POST /drain`) after queueing a job |
 | `PORT` | Default 8080 |
+
+Deploying: [docs/deploy.md](../docs/deploy.md).
 
 ## Test it
 

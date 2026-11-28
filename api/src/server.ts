@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { supabaseVerifier } from "./auth.js";
 import { createPool } from "./db.js";
+import { workerWaker } from "./worker.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -12,6 +13,7 @@ const app = createApp({
     supabaseUrl: process.env.SUPABASE_URL,
     jwtSecret: process.env.SUPABASE_JWT_SECRET,
   }),
+  wakeWorker: workerWaker({ url: process.env.WORKER_URL, token: process.env.WORKER_TOKEN }),
 });
 
 const port = Number(process.env.PORT ?? 8080);

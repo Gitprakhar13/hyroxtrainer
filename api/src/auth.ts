@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { MiddlewareHandler } from "hono";
 import type { Db } from "./db.js";
 import { ApiError } from "./errors.js";
@@ -13,24 +13,28 @@ export type Verifier = (token: string) => Promise<{ sub: string }>;
  */
 export function supabaseVerifier(opts: { supabaseUrl?: string; jwtSecret?: string }): Verifier {
   const issuer = opts.supabaseUrl ? `${opts.supabaseUrl.replace(/\/$/, "")}/auth/v1` : undefined;
-  let key: Uint8Array | JWTVerifyGetKey;
-  if (opts.jwtSecret) {
-    key = new TextEncoder().encode(opts.jwtSecret);
-  } else if (issuer) {
-    key = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`));
-  } else {
-    throw new Error("Set SUPABASE_URL (JWKS) or SUPABASE_JWT_SECRET");
-  }
+  const secret = opts.jwtSecret ? new TextEncoder().encode(opts.jwtSecret) : undefined;
+  const jwks: JWTVerifyGetKey | undefined = issuer
+    ? createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`))
+    : undefined;
+  if (!secret && !jwks) throw new Error("Set SUPABASE_URL (JWKS) or SUPABASE_JWT_SECRET");
+  const options = { audience: "authenticated", ...(issuer ? { issuer } : {}) };
   return async (token) => {
-    const { payload } = await jwtVerify(token, key as Uint8Array, {
-      audience: "authenticated",
-      ...(issuer ? { issuer } : {}),
-    });
+    // HS256 tokens are checked with the shared secret, everything else
+    // (ES256, RS256) against the project's published signing keys.
+    const { alg } = decodeProtectedHeader(token);
+    const { payload } = alg === "HS256"
+      ? await jwtVerify(token, secret ?? noKey(), { ...options, algorithms: ["HS256"] })
+      : await jwtVerify(token, jwks ?? noKey(), { ...options, algorithms: ["ES256", "RS256", "EdDSA"] });
     if (payload.role !== "authenticated" || typeof payload.sub !== "string") {
       throw new Error("not a user token");
     }
     return { sub: payload.sub };
   };
+}
+
+function noKey(): never {
+  throw new Error("no key configured for this token's algorithm");
 }
 
 declare module "hono" {

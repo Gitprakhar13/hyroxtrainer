@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Deploys the Core API and the Training Engine worker to Google Cloud Run.
+# Safe to re-run: it creates what's missing and redeploys both services.
+#
+#   gcloud auth login
+#   gcloud config set project <your-project-id>
+#   SUPABASE_URL=https://<ref>.supabase.co scripts/deploy-cloudrun.sh
+#
+# The first run asks for the database connection string (Supabase dashboard
+# > Connect > Session pooler, with your database password filled in) and
+# stores it in Secret Manager. It is never written to disk or printed.
+#
+# What it sets up (all scale to zero when idle):
+#   hyrox-engine      worker; drains ops.jobs on POST /drain (token protected)
+#   hyrox-api         Core API the app calls; wakes the worker after queueing
+#   hyrox-engine-sweep  Cloud Scheduler call to /drain every 5 min, for retries
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Pick the Google region closest to your Supabase project's region
+# (Supabase us-east-1 -> us-east4, us-west-1 -> us-west2).
+REGION="${REGION:-us-east4}"
+PROJECT="$(gcloud config get-value project 2>/dev/null)"
+: "${SUPABASE_URL:?Set SUPABASE_URL, for example https://<ref>.supabase.co}"
+[[ -n "$PROJECT" ]] || { echo "Run: gcloud config set project <your-project-id>"; exit 1; }
+
+echo "Project $PROJECT, region $REGION"
+
+echo "==> Enabling APIs (first run takes a minute)"
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  secretmanager.googleapis.com cloudscheduler.googleapis.com --quiet
+
+secret_exists() { gcloud secrets describe "$1" >/dev/null 2>&1; }
+
+if ! secret_exists hyrox-database-url; then
+  echo "==> Database connection string"
+  echo "Supabase dashboard > Connect > Session pooler. Paste it with your password in it."
+  echo "(Input is hidden.)"
+  read -r -s -p "DATABASE_URL: " DB_URL; echo
+  [[ "$DB_URL" == postgres* ]] || { echo "That doesn't look like a postgres:// URL."; exit 1; }
+  [[ "$DB_URL" == *sslmode=* ]] || DB_URL="${DB_URL}$([[ "$DB_URL" == *\?* ]] && echo '&' || echo '?')sslmode=require"
+  printf '%s' "$DB_URL" | gcloud secrets create hyrox-database-url --data-file=- --replication-policy=automatic --quiet
+  unset DB_URL
+fi
+
+if ! secret_exists hyrox-worker-token; then
+  echo "==> Creating the worker token"
+  openssl rand -hex 32 | tr -d '\n' | gcloud secrets create hyrox-worker-token --data-file=- --replication-policy=automatic --quiet
+fi
+
+# Cloud Run runs as the default compute service account; let it read the two secrets.
+NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+RUNTIME_SA="${NUMBER}-compute@developer.gserviceaccount.com"
+# Source deploys build with the same account on newer projects.
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUNTIME_SA" \
+  --role=roles/run.builder --condition=None --quiet >/dev/null
+for s in hyrox-database-url hyrox-worker-token; do
+  gcloud secrets add-iam-policy-binding "$s" --member="serviceAccount:$RUNTIME_SA" \
+    --role=roles/secretmanager.secretAccessor --quiet >/dev/null
+done
+
+echo "==> Deploying the engine worker"
+gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
+  --allow-unauthenticated \
+  --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
+  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 120
+WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
+
+echo "==> Deploying the Core API"
+gcloud run deploy hyrox-api --source api --region "$REGION" --quiet \
+  --allow-unauthenticated \
+  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL" \
+  --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
+  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 5 --timeout 60
+API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='value(status.url)')"
+
+echo "==> Scheduling the retry sweep"
+TOKEN="$(gcloud secrets versions access latest --secret hyrox-worker-token)"
+SWEEP=(--location "$REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
+       --headers "Authorization=Bearer $TOKEN" --attempt-deadline 120s --quiet)
+if gcloud scheduler jobs describe hyrox-engine-sweep --location "$REGION" >/dev/null 2>&1; then
+  gcloud scheduler jobs update http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null
+else
+  gcloud scheduler jobs create http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null
+fi
+unset TOKEN
+
+echo "==> Checking"
+curl -fsS "$API_URL/healthz" && echo
+curl -fsS "$WORKER_URL/healthz" && echo
+
+cat <<EOF
+
+Done.
+  Core API: $API_URL
+  Worker:   $WORKER_URL
+
+Point the app at it: in ios/Config/Secrets.xcconfig set
+  CORE_API_URL = ${API_URL/https:\/\//https:/\$()/}
+EOF
