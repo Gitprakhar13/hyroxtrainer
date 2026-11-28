@@ -37,6 +37,8 @@ final class FakeHealth: HealthSource, @unchecked Sendable {
     func requestAccess() async throws {}
     func snapshot(weeks: Int) async throws -> FitnessSnapshot { FitnessSnapshot() }
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout] { workoutsToReturn }
+    var dailyToReturn: [DailyMetrics] = []
+    func dailyMetrics(days: Int) async throws -> [DailyMetrics] { dailyToReturn }
 }
 
 @MainActor

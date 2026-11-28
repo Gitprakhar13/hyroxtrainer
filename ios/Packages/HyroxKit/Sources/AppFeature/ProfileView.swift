@@ -128,6 +128,34 @@ struct ProfileView: View {
         }
     }
 
+    // MARK: Coach
+
+    /// On: the daily health summary goes to the coach. Off revokes it.
+    @ViewBuilder
+    private var coachRow: some View {
+        if app.health.isConnected, app.plans.isAvailable {
+            Toggle(isOn: Binding(
+                get: { app.coach.isSharing },
+                set: { on in
+                    if on { app.coach.showConsent = true } else { Task { await app.coach.stopSharing() } }
+                }
+            )) {
+                HStack(spacing: 12) {
+                    Image(systemName: "figure.run.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Coach data sharing").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                        Text("Daily summary from Apple Health").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                    }
+                }
+            }
+            .tint(Palette.accent)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 52)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        }
+    }
+
     // MARK: Appearance
 
     private var appearanceRow: some View {
@@ -153,6 +181,7 @@ struct ProfileView: View {
     private var account: some View {
         VStack(spacing: Metrics.rowSpacing) {
             healthRow
+            coachRow
             switch app.auth.state {
             case .starting:
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
