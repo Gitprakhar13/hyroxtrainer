@@ -70,3 +70,9 @@ def test_payload_carries_only_the_suggestion_id():
     body = payload("suggestion", "T", "B", {"suggestion_id": "abc", "streak": 3})
     assert body == {"aps": {"alert": {"title": "T", "body": "B"}, "sound": "default", "thread-id": "suggestion"},
                     "kind": "suggestion", "suggestion_id": "abc"}
+
+
+def test_social_payload_carries_where_to_open_but_nothing_private():
+    body = payload("social", "Kudos", "Sam gave you kudos", {"screen": "feed", "log_id": "l1", "rpe": 9, "notes": "x"})
+    assert body["kind"] == "social" and body["screen"] == "feed" and body["log_id"] == "l1"
+    assert "rpe" not in body and "notes" not in body

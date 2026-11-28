@@ -21,7 +21,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "401": { $ref: "#/components/responses/Error" }
     patch:
-      summary: Edit the profile (username, display name, name source, units). Email can never change.
+      summary: Edit the profile (username, display name, name source, units, privacy). Email can never change.
       requestBody:
         required: true
         content:
@@ -34,6 +34,16 @@ paths:
                 display_name: { type: [string, "null"], minLength: 1, maxLength: 50 }
                 name_source: { type: string, enum: [provider, username, device, custom] }
                 units: { type: string, enum: [imperial, metric] }
+                is_private: { type: boolean, description: Followers need approval (default true) }
+                privacy:
+                  type: object
+                  additionalProperties: false
+                  description: What followers see. Only the fields sent change.
+                  properties:
+                    goal: { type: string, enum: [friends, nobody] }
+                    predicted_time: { type: string, enum: [friends, nobody] }
+                    adherence: { type: string, enum: [friends, nobody] }
+                    workouts: { type: string, enum: [friends, nobody] }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -404,6 +414,209 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  # --- Social: search, follow, feed, kudos, train together --------------------
+  # Guests get 403 sign_up_required on every social route. Blocked people (either
+  # way) are 404 to each other.
+  /v1/users/search:
+    get:
+      summary: Find people by @username (prefix) or any word of their name
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 50 }, description: A leading @ is ignored }
+      responses:
+        "200": { description: Up to 20 people, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /v1/users/{id}:
+    get:
+      summary: Someone's profile, with what their privacy settings let the caller see
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PersonProfile" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/users/{id}/photo:
+    get:
+      summary: Their account photo (image/jpeg or image/png)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: The image }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/users/{id}/follow:
+    post:
+      summary: Follow; pending until a private account approves, accepted at once otherwise
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: The person, with the new following status, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Unfollow, or take back a request
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Done }
+  /v1/users/{id}/block:
+    post:
+      summary: Block; ends follows both ways and cancels open invites between you
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Blocked }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Unblock (follows do not come back)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Unblocked }
+  /v1/users/{id}/report:
+    post:
+      summary: Report a person for review (App Store guideline 1.2)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [spam, harassment, inappropriate, impersonation, other] }
+                details: { type: string, maxLength: 500 }
+      responses:
+        "201": { description: Reported }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/me/follow-requests:
+    get:
+      summary: People waiting for you to approve their follow, newest first
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+  /v1/me/follow-requests/{id}/accept:
+    post:
+      summary: Approve a follow request (id is the person asking)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: The person, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/me/follow-requests/{id}/decline:
+    post:
+      summary: Turn down a follow request
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Declined }
+  /v1/me/followers:
+    get:
+      summary: People who follow you
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+  /v1/me/followers/{id}:
+    delete:
+      summary: Remove a follower
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Removed }
+  /v1/me/following:
+    get:
+      summary: People you follow
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+  /v1/me/partners:
+    get:
+      summary: Training partners (you follow each other); the people you can invite
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+  /v1/me/blocks:
+    get:
+      summary: People you blocked
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PeopleList" } } } }
+  /v1/feed:
+    get:
+      summary: Finished workouts by you and the people you follow, newest first
+      description: Never carries heart rate, effort, pain flags or notes. Page with before = next_before.
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FeedItem" } }
+                  next_before: { type: [string, "null"], format: date-time }
+        "400": { $ref: "#/components/responses/Error" }
+  /v1/workouts/{id}/kudos:
+    post:
+      summary: Give kudos on a workout you can see (one each; not your own)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KudosState" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Take kudos back
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KudosState" } } } }
+  /v1/train-invites:
+    get:
+      summary: Upcoming train-together invites you sent or got, soonest first
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { invites: { type: array, items: { $ref: "#/components/schemas/TrainInvite" } } } }
+    post:
+      summary: Invite a training partner to a time and place, optionally for one of your sessions
+      description: Needs a mutual follow (403 not_partners). Neither plan changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [partner_id, starts_at]
+              properties:
+                partner_id: { type: string, format: uuid }
+                starts_at: { type: string, format: date-time, description: Within the next 120 days }
+                session_id: { type: string, format: uuid, description: One of your planned sessions }
+                title: { type: string, maxLength: 60, description: Defaults to the session title }
+                place: { type: string, maxLength: 80 }
+                note: { type: string, maxLength: 200 }
+      responses:
+        "201": { description: Sent, content: { application/json: { schema: { $ref: "#/components/schemas/TrainInvite" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /v1/train-invites/{id}/accept:
+    post:
+      summary: The partner accepts
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TrainInvite" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/train-invites/{id}/decline:
+    post:
+      summary: The partner declines
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TrainInvite" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/train-invites/{id}/cancel:
+    post:
+      summary: Either side calls it off
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TrainInvite" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -431,6 +644,81 @@ components:
                   issues: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
 
   schemas:
+    Person:
+      type: object
+      description: Another person as the caller sees them. following = caller -> them, follows_me = them -> caller.
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: [string, "null"] }
+        display_name: { type: [string, "null"] }
+        is_private: { type: boolean }
+        photo_updated_at: { type: [string, "null"], format: date-time, description: "Set when there is a photo (GET /v1/users/{id}/photo)" }
+        following: { type: string, enum: [none, pending, accepted] }
+        follows_me: { type: string, enum: [none, pending, accepted] }
+    PeopleList:
+      type: object
+      properties:
+        people: { type: array, items: { $ref: "#/components/schemas/Person" } }
+    PersonProfile:
+      allOf:
+        - { $ref: "#/components/schemas/Person" }
+        - type: object
+          properties:
+            followers_count: { type: integer }
+            following_count: { type: integer }
+            can_train_together: { type: boolean }
+            goal:
+              type: [object, "null"]
+              properties:
+                type: { type: string, enum: [finish, target, beat] }
+                target_seconds: { type: [integer, "null"] }
+                race_date: { type: [string, "null"], format: date }
+                format: { type: string, enum: [singles, doubles, relay] }
+                division: { type: string, enum: [open, pro] }
+                plan_name: { type: string }
+            week:
+              type: [object, "null"]
+              description: This week's training sessions in their active plan
+              properties: { planned: { type: integer }, done: { type: integer } }
+            workouts: { type: [array, "null"], items: { $ref: "#/components/schemas/FeedItem" } }
+            visible:
+              type: object
+              properties: { goal: { type: boolean }, adherence: { type: boolean }, workouts: { type: boolean } }
+    FeedItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: The workout log }
+        user: { $ref: "#/components/schemas/Person" }
+        completed_at: { type: string, format: date-time }
+        kind: { type: string, enum: [run, strength, stations, recovery, other] }
+        status: { type: string, enum: [completed, partial] }
+        duration_minutes: { type: [integer, "null"] }
+        distance_m: { type: [integer, "null"] }
+        session_title: { type: [string, "null"] }
+        session_type: { type: [string, "null"] }
+        kudos_count: { type: integer }
+        kudos_by_me: { type: boolean }
+    KudosState:
+      type: object
+      properties:
+        kudos_count: { type: integer }
+        kudos_by_me: { type: boolean }
+    TrainInvite:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [host, partner] }
+        with: { $ref: "#/components/schemas/Person" }
+        title: { type: string }
+        starts_at: { type: string, format: date-time }
+        place: { type: [string, "null"] }
+        note: { type: [string, "null"] }
+        status: { type: string, enum: [pending, accepted, declined, cancelled] }
+        session_id: { type: [string, "null"], format: uuid }
+        session_type: { type: [string, "null"] }
+        session_minutes: { type: [integer, "null"] }
+        created_at: { type: string, format: date-time }
+
     Consent:
       type: object
       required: [scope, policy_version, granted_at]
@@ -452,6 +740,8 @@ components:
         tier: { type: [string, "null"], enum: [finisher, racer, null] }
         division: { type: [string, "null"], enum: [open, pro, null] }
         active_plan_id: { type: [string, "null"], format: uuid }
+        is_private: { type: boolean }
+        privacy: { type: object, additionalProperties: { type: string, enum: [friends, team, nobody] } }
         created_at: { type: string, format: date-time }
 
     Job:
