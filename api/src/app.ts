@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { requireUser, type Verifier } from "./auth.js";
 import type { Db } from "./db.js";
 import { ApiError, toResponse } from "./errors.js";
@@ -14,10 +14,13 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
   app.onError((err, c) => toResponse(err, c));
   app.notFound((c) => c.json({ error: { code: "not_found", message: "No such endpoint" } }, 404));
 
-  app.get("/healthz", async (c) => {
+  // Cloud Run's frontend reserves /healthz, so /health is the public check.
+  const health = async (c: Context) => {
     await deps.db.query("select 1");
     return c.json({ ok: true });
-  });
+  };
+  app.get("/health", health);
+  app.get("/healthz", health);
 
   const v1 = new Hono();
   v1.use("*", requireUser(deps.db, deps.verify));

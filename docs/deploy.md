@@ -44,7 +44,7 @@ REGION=us-east5 SUPABASE_URL=https://<ref>.supabase.co scripts/deploy-cloudrun.s
 
 The first run enables the APIs, stores the connection string and a random
 worker token in Secret Manager, deploys both services and creates the
-sweep. Later runs just redeploy. It ends by checking `/healthz` on both
+sweep. Later runs just redeploy. It ends by checking `/health` on both (Cloud Run reserves `/healthz`)
 and printing the API URL.
 
 Then point the app at it in `ios/Config/Secrets.xcconfig`:
@@ -60,5 +60,6 @@ CORE_API_URL = https:/$()/hyrox-api-xxxxx.a.run.app
   legacy HS256 secret also need `SUPABASE_JWT_SECRET` set on `hyrox-api`.
 - The worker URL is public but every call needs the worker token.
 - Logs: Cloud Run > hyrox-api or hyrox-engine > Logs.
+- Rotate the worker token (if it was ever shown or shared): `scripts/rotate-worker-token.sh`.
 - Rotate the database password: update it in Supabase, then
   `gcloud secrets versions add hyrox-database-url --data-file=-` and redeploy.

@@ -93,8 +93,8 @@ fi
 unset TOKEN
 
 echo "==> Checking"
-curl -fsS "$API_URL/healthz" && echo
-curl -fsS "$WORKER_URL/healthz" && echo
+curl -fsS "$API_URL/health" && echo
+curl -fsS "$WORKER_URL/health" && echo
 
 cat <<EOF
 
