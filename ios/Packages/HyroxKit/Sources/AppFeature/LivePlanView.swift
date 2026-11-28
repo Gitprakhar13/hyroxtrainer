@@ -10,6 +10,16 @@ struct LivePlanView: View {
     @State private var weekNumber: Int?
     @State private var moving: PlannedSession?
     @State private var showPlans = false
+    @State private var open: PlannedSession?
+    @State private var workout: WorkoutPlan?
+    @State private var banner: Banner?
+
+    /// The undo banner after a move or skip.
+    struct Banner: Equatable {
+        var text: String
+        var session: PlannedSession
+        var undoTo: LocalDay?
+    }
 
     var body: some View {
         let todayWeek = plan.week(for: .today)?.number ?? 1
@@ -57,16 +67,20 @@ struct LivePlanView: View {
                 VStack(spacing: Metrics.rowSpacing) {
                     ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
                         let done = app.plans.isLogged(session.id)
-                        PlannedSessionRow(session: session, isDone: done, isToday: session.scheduledOn == .today)
-                            .contextMenu { menu(for: session, in: week, done: done) }
-                            .riseIn(i)
+                        Button { open = session } label: {
+                            PlannedSessionRow(session: session, isDone: done, isToday: session.scheduledOn == .today)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { menu(for: session, in: week, done: done) }
+                        .accessibilityHint("Opens the session")
+                        .riseIn(i)
                     }
                 }
                 .id(number)
                 if week.sessions.isEmpty {
                     Text("Rest week").font(Typo.body).foregroundStyle(Palette.textSecondary)
                 }
-                Text("Press and hold a session to move or skip it.")
+                Text("Tap a session to see its moves, start it, move it or skip it.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity)
             }
@@ -90,6 +104,62 @@ struct LivePlanView: View {
             }
         }
         .sheet(isPresented: $showPlans) { PlansListSheet() }
+        .sheet(item: $open) { session in
+            if let week = plan.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) {
+                SessionSheet(
+                    model: SessionSheetModel(session: session, week: week, plan: plan, isDone: app.plans.isLogged(session.id)),
+                    onStart: {
+                        open = nil
+                        workout = WorkoutPlan(session: session)
+                    },
+                    onMove: { day in
+                        let from = session.scheduledOn
+                        open = nil
+                        Task {
+                            await app.plans.move(session, to: day)
+                            show(Banner(text: "Moved to \(day.date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))",
+                                        session: session, undoTo: from))
+                        }
+                    },
+                    onSkip: { reason in
+                        open = nil
+                        Task {
+                            await app.plans.skip(session, reason: reason.rawValue)
+                            show(Banner(text: "Skipped \(session.title)", session: session, undoTo: nil))
+                        }
+                    },
+                    onClose: { open = nil })
+            }
+        }
+        .workoutCover(item: $workout) { running in
+            WorkoutView(plan: running) { workout = nil }
+        }
+        .overlay(alignment: .top) {
+            if let banner {
+                UndoBanner(text: banner.text) { undo(banner) }
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.pop, value: banner)
+    }
+
+    private func show(_ b: Banner) {
+        banner = b
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if banner == b { banner = nil }
+        }
+    }
+
+    private func undo(_ b: Banner) {
+        banner = nil
+        // Act on the session as it is now (after the move or skip).
+        let current = plan.weeks.flatMap(\.sessions).first { $0.id == b.session.id } ?? b.session
+        Task {
+            if let day = b.undoTo { await app.plans.move(current, to: day) } else { await app.plans.skip(current) }
+        }
     }
 
     private func weekDetail(_ week: PlanWeek, number: Int, todayWeek: Int) -> String {

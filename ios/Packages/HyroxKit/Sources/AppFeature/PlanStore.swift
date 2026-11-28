@@ -26,6 +26,8 @@ public final class PlanStore {
     public private(set) var pendingLogs: [PendingLog] = []
     /// Logged workouts, newest first (the last 26 weeks), for History.
     public private(set) var history: [WorkoutLog] = []
+    /// Why sessions were skipped, for the weekly check-in (kept on the phone for now).
+    public private(set) var skipReasons: [UUID: String] = [:]
     public private(set) var generation: Generation = .idle
     public private(set) var isLoading = false
     public var errorMessage: String?
@@ -45,6 +47,7 @@ public final class PlanStore {
         history = cache.load([WorkoutLog].self, "history") ?? []
         weekLogs = cache.load([WorkoutLog].self, "week-logs") ?? []
         pendingLogs = cache.load([PendingLog].self, "pending-logs") ?? []
+        skipReasons = cache.load([UUID: String].self, "skip-reasons") ?? [:]
     }
 
     /// A workout log saved on the phone until the server confirms it. The
@@ -207,8 +210,11 @@ public final class PlanStore {
 
     // MARK: - Sessions and logs
 
-    public func skip(_ session: PlannedSession) async {
-        await patch(session, SessionPatch(status: session.status == .skipped ? .planned : .skipped))
+    public func skip(_ session: PlannedSession, reason: String? = nil) async {
+        let skipping = session.status != .skipped
+        skipReasons[session.id] = skipping ? reason : nil
+        cache.save(skipReasons, "skip-reasons")
+        await patch(session, SessionPatch(status: skipping ? .skipped : .planned))
     }
 
     public func move(_ session: PlannedSession, to day: LocalDay) async {
