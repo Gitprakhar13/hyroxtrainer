@@ -114,7 +114,9 @@ struct PredictionCard: View {
                 if trend.count > 1 {
                     Chart {
                         ForEach(Array(trend.enumerated()), id: \.offset) { week, seconds in
-                            AreaMark(x: .value("Week", week + 1), y: .value("Minutes", Double(seconds) / 60))
+                            AreaMark(x: .value("Week", week + 1),
+                                     yStart: .value("Floor", yDomain.lowerBound),
+                                     yEnd: .value("Minutes", Double(seconds) / 60))
                                 .foregroundStyle(LinearGradient(colors: [Palette.stations[4].opacity(drawn ? 0.22 : 0), .clear],
                                                                 startPoint: .top, endPoint: .bottom))
                                 .interpolationMethod(.monotone)
@@ -140,7 +142,7 @@ struct PredictionCard: View {
                     .chartYScale(domain: yDomain)
                     .chartXScale(domain: 1...trend.count)
                     .chartXAxis {
-                        AxisMarks(values: Array(1...trend.count)) { value in
+                        AxisMarks(preset: .aligned, values: Array(1...trend.count)) { value in
                             AxisValueLabel { Text("Wk \(value.as(Int.self) ?? 0)").font(Typo.caption2) }
                         }
                     }

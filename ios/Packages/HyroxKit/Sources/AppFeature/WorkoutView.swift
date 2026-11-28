@@ -133,7 +133,7 @@ struct WorkoutView: View {
 
                 HStack(spacing: 12) {
                     Text("Up next").font(.system(.footnote, weight: .bold)).foregroundStyle(.white.opacity(0.75))
-                    Text(current + 1 < plan.steps.count ? "\(plan.steps[current + 1].tag): \(plan.steps[current + 1].title)" : "Finish and log")
+                    Text(current + 1 < plan.steps.count ? plan.steps[current + 1].title : "Finish and log")
                         .font(.system(.subheadline, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
