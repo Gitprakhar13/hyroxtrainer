@@ -54,7 +54,7 @@ hosted dev project for that).
 2. Link and push the schema:
    ```sh
    supabase link --project-ref <project-ref>
-   supabase db push
+   supabase db push --remote
    ```
 3. Dashboard > Authentication > Sign In / Providers:
    - turn on **Allow anonymous sign-ins**

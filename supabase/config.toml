@@ -47,12 +47,12 @@ enable_manual_linking = true
 [auth.rate_limit]
 anonymous_users = 30
 
-[auth.email]
 # No passwords: sign-in is Apple, Google or guest only.
-enable_signup = false
+[auth.email]
+enabled = false
 
 [auth.sms]
-enable_signup = false
+enabled = false
 
 # Native Sign in with Apple: the app sends Apple's ID token and Supabase
 # verifies it. client_id is the iOS bundle id (comma separate several).
