@@ -9,6 +9,7 @@ changes toward your goal, and train with friends.
 | --- | --- |
 | `ios/` | SwiftUI app (iOS 17+). `project.yml` generates the Xcode project with XcodeGen. |
 | `ios/Packages/HyroxKit` | App code as a Swift package: `DesignSystem`, `HyroxCore`, `AuthKit`, `AppFeature`. |
+| `engine/` | Training Engine (Python): goal-time model, plan generation, guardrails, prediction. |
 | `supabase/` | Supabase config and Postgres migrations (one schema per backend module). |
 | `scripts/test-db.sh` | Applies all migrations to a throwaway Postgres and runs the SQL tests. |
 | `docs/setup.md` | Step-by-step setup: Supabase, Sign in with Apple, Google, running the app. |
@@ -29,6 +30,7 @@ for the full setup.
 
 ```sh
 scripts/test-db.sh                                  # database (needs Postgres 15+ locally, or DATABASE_URL)
+cd engine && python -m pytest                       # training engine
 cd ios/Packages/HyroxKit && swift test              # app logic (macOS with Xcode)
 ```
 

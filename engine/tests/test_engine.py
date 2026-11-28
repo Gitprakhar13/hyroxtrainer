@@ -1,0 +1,283 @@
+import json
+import re
+import subprocess
+import sys
+from dataclasses import replace
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from hyrox_engine import Benchmarks, DEFAULT_CONFIG, RuleConfig, generate_plan, predict, segment_targets, validate
+from hyrox_engine.exercises import CATALOG
+from hyrox_engine.model import HARD_RUN_TYPES
+from hyrox_engine.requests import parse_request
+from hyrox_engine.skeleton import Constraints, PlanRequest, build_skeleton, split_phases
+from hyrox_engine.targets import PastSplits, fade_factors
+
+START = date(2026, 11, 30)  # a Monday
+RACE = date(2027, 3, 13)  # a Saturday, 15 weeks out
+
+
+def racer(**kw) -> PlanRequest:
+    base = dict(start_date=START, tier="racer", goal_type="target", goal_seconds=5400,
+                race_date=RACE, benchmarks=Benchmarks(one_km_s=240))
+    base.update(kw)
+    return PlanRequest(**base)
+
+
+# --- Goal-time model ---------------------------------------------------------
+
+def test_doc_example_split_at_1_30():
+    """Plan rules doc: 52/40/8 at 1:30 gives runs 46:48, Roxzone 7:12,
+    wall balls 5:46 and farmers carry 2:10."""
+    from hyrox_engine.config import TierConfig
+    cfg = RuleConfig(tiers={"racer": TierConfig(0.52, 0.40, 0.08, 0.10, 2, 5),
+                            "finisher": DEFAULT_CONFIG.tiers["finisher"]})
+    t = segment_targets(5400, "racer", config=cfg)
+    assert t.run_total == 46 * 60 + 48
+    assert t.roxzone_seconds == 7 * 60 + 12
+    assert abs(t.station_seconds[7] - (5 * 60 + 46)) <= 1
+    assert abs(t.station_seconds[5] - (2 * 60 + 10)) <= 1
+    assert t.run_total + t.station_total + t.roxzone_seconds == 5400
+
+
+def test_runs_fade_and_sum_exactly():
+    t = segment_targets(5555, "finisher")
+    assert t.run_seconds[0] < t.run_seconds[-1]
+    assert list(t.run_seconds) == sorted(t.run_seconds)
+    assert t.run_total + t.station_total + t.roxzone_seconds == 5555
+    f = fade_factors()
+    assert f[0] == pytest.approx(0.96) and f[-1] == pytest.approx(1.04)
+
+
+def test_tier_defaults_differ():
+    fin = segment_targets(6000, "finisher")
+    rac = segment_targets(6000, "racer")
+    assert fin.run_total < rac.run_total
+    assert fin.split_source == rac.split_source == "tier_default"
+
+
+def test_athlete_splits_come_first():
+    splits = PastSplits(runs=(300,) * 8, stations=(240, 200, 250, 300, 260, 110, 250, 330), roxzone=500)
+    t = segment_targets(splits.total - 300, "racer", splits)
+    assert t.split_source == "athlete_splits"
+    # Same shape as the past race, 300 s faster overall.
+    assert t.station_seconds[7] > t.station_seconds[5]
+    assert t.run_total + t.station_total + t.roxzone_seconds == splits.total - 300
+
+
+def test_goal_bounds():
+    with pytest.raises(ValueError):
+        segment_targets(1000, "racer")
+
+
+# --- Prediction -------------------------------------------------------------
+
+def test_prediction_uses_compromised_run_penalty_and_benchmarks():
+    t = segment_targets(5400, "racer")
+    p = predict(Benchmarks(one_km_s=240, stations_s={8: 300}), "racer", t)
+    assert sum(p.run_seconds) == pytest.approx((240 + 25) * 8, abs=4)
+    assert p.station_seconds[7] == 300
+    assert 8 not in p.estimated_stations and 1 in p.estimated_stations
+    assert p.gap_seconds == p.total_seconds - 5400
+
+
+def test_prediction_from_5k_and_none_without_running():
+    assert predict(Benchmarks(five_km_s=1500), "finisher") is not None
+    assert predict(Benchmarks(), "finisher") is None
+
+
+# --- Skeleton ---------------------------------------------------------------
+
+def test_phases_cover_all_weeks_with_taper():
+    phases = split_phases(15, has_race=True)
+    assert [p.type for p in phases] == ["base", "build", "peak", "taper"]
+    assert phases[0].first_week == 1 and phases[-1].last_week == 15
+    assert phases[-1].last_week - phases[-1].first_week + 1 == 2
+    for a, b in zip(phases, phases[1:]):
+        assert b.first_week == a.last_week + 1
+
+
+def test_short_plan_and_no_race():
+    assert [p.type for p in split_phases(3, True)] == ["build", "taper"]
+    no_race = build_skeleton(racer(race_date=None))
+    assert no_race.weeks == DEFAULT_CONFIG.default_weeks_without_race
+    assert not no_race.taper_weeks
+
+
+def test_far_race_is_capped():
+    sk = build_skeleton(racer(race_date=START + timedelta(weeks=60)))
+    assert sk.weeks == DEFAULT_CONFIG.max_weeks
+
+
+def test_deload_every_fourth_week_outside_taper():
+    sk = build_skeleton(racer())
+    assert {4, 8, 12} <= set(sk.deload_weeks)
+    assert not set(sk.deload_weeks) & set(sk.taper_weeks)
+    assert max(sk.multipliers.values()) <= DEFAULT_CONFIG.max_volume_multiplier
+
+
+# --- Generated plans --------------------------------------------------------
+
+@pytest.mark.parametrize("tier", ["finisher", "racer"])
+@pytest.mark.parametrize("days", [3, 4, 5, 6])
+def test_template_plans_always_validate(tier, days):
+    req = racer(tier=tier, days_per_week=days)
+    plan = generate_plan(req)
+    assert plan.generator == "template"
+    assert validate(req, plan.weeks) == []
+    for w in plan.weeks:
+        assert len(w.sessions) <= days
+        assert all(s.scheduled_on < RACE for s in w.sessions)
+
+
+def test_weekly_shape_and_hyrox_format():
+    plan = generate_plan(racer(days_per_week=5))
+    base_week = plan.weeks[0]
+    types = [s.type for s in base_week.sessions]
+    assert types.count("strength") == 2
+    assert {"intervals", "long_run"} <= set(types)
+    build_types = {s.type for w in plan.weeks if w.phase in ("build", "peak") for s in w.sessions}
+    assert "compromised_run" in build_types and "hyrox_sim" in build_types
+    assert "hyrox_sim" not in {s.type for w in plan.weeks if w.phase == "taper" for s in w.sessions}
+
+
+def test_finisher_gets_fewer_sims_than_racer():
+    def sims(tier):
+        p = generate_plan(racer(tier=tier, days_per_week=4))
+        return sum(s.type == "hyrox_sim" for w in p.weeks for s in w.sessions)
+    assert sims("finisher") < sims("racer")
+
+
+def test_strength_never_shares_a_day_with_hard_running():
+    plan = generate_plan(racer(days_per_week=6))
+    for w in plan.weeks:
+        days = {}
+        for s in w.sessions:
+            days.setdefault(s.scheduled_on, set()).add(s.type)
+        for types in days.values():
+            assert not ("strength" in types and types & HARD_RUN_TYPES)
+
+
+def test_paces_follow_goal():
+    plan = generate_plan(racer())
+    t = plan.targets
+    intervals = next(s for w in plan.weeks for s in w.sessions if s.type == "intervals")
+    repeat = next(b for b in intervals.blocks if b.sets)
+    assert repeat.target_pace_s_km == round(t.average_run_pace_s_km) - 25
+
+
+def test_knee_injury_removes_knee_movements_and_running():
+    req = racer(constraints=Constraints(avoid_body_areas=frozenset({"knees"})))
+    plan = generate_plan(req)
+    used = {b.exercise_id for w in plan.weeks for s in w.sessions for b in s.blocks}
+    assert not used & {"run", "back_squat", "sandbag_lunges", "wall_balls", "sled_push", "burpee_broad_jump"}
+    assert "bike" in used
+    assert any("low impact" in s.title for w in plan.weeks for s in w.sessions)
+
+
+def test_intensity_cap_applies_everywhere():
+    req = racer(constraints=Constraints(intensity_cap=6))
+    plan = generate_plan(req)
+    for w in plan.weeks:
+        for s in w.sessions:
+            assert (s.target_rpe or 0) <= 6
+            assert all((b.target_rpe or 0) <= 6 for b in s.blocks)
+
+
+def test_doubles_halves_station_work_and_pro_uses_pro_weights():
+    singles = generate_plan(racer(days_per_week=4))
+    doubles = generate_plan(racer(days_per_week=4, format="doubles", work_split=0.5, division="pro"))
+
+    def first_sim(p):
+        return next(s for w in p.weeks for s in w.sessions if s.type == "hyrox_sim")
+    wb = lambda s: next(b for b in s.blocks if b.exercise_id == "wall_balls")
+    sp = lambda s: next(b for b in s.blocks if b.exercise_id == "sled_push")
+    s1, s2 = first_sim(singles), first_sim(doubles)
+    if any(b.exercise_id == "wall_balls" for b in s1.blocks):
+        assert wb(s2).reps == wb(s1).reps  # 0.5 split x 2 partners = same reps as practice dose
+    if any(b.exercise_id == "sled_push" for b in s2.blocks):
+        assert sp(s2).load_kg == 202
+
+
+def test_finisher_without_time_goal_gets_suggested_time():
+    req = racer(tier="finisher", goal_type="finish", goal_seconds=None)
+    plan = generate_plan(req)
+    assert plan.goal_seconds is not None and plan.goal_seconds % 300 == 0
+    assert plan.targets is not None
+
+
+def test_no_benchmarks_and_no_goal_still_builds_a_plan():
+    req = racer(tier="finisher", goal_type="finish", goal_seconds=None, benchmarks=Benchmarks())
+    plan = generate_plan(req)
+    assert plan.targets is None and plan.prediction is None
+    assert plan.weeks and validate(req, plan.weeks) == []
+
+
+# --- AI step and fallback ----------------------------------------------------
+
+class BadAI:
+    name = "fake"
+    model_version = "fake-1"
+
+    def __init__(self, fix_on=None):
+        self.calls = 0
+        self.fix_on = fix_on
+
+    def personalize(self, req, targets, weeks, errors):
+        import copy
+        self.calls += 1
+        out = copy.deepcopy(weeks)
+        if self.fix_on is None or self.calls < self.fix_on:
+            out[1].sessions[0].target_minutes = 200  # breaks max length and load cap
+        return out
+
+
+def test_ai_output_is_validated_and_retried_then_falls_back():
+    ai = BadAI()
+    plan = generate_plan(racer(), personalizer=ai)
+    assert ai.calls == DEFAULT_CONFIG.max_ai_retries + 1
+    assert plan.generator == "template"
+    assert all(not a["ok"] for a in plan.attempts)
+
+
+def test_ai_output_accepted_when_valid():
+    ai = BadAI(fix_on=2)
+    plan = generate_plan(racer(), personalizer=ai)
+    assert plan.generator == "ai:fake" and plan.model_version == "fake-1"
+    assert [a["ok"] for a in plan.attempts] == [False, True]
+
+
+def test_ai_exceptions_fall_back():
+    class Broken:
+        name, model_version = "broken", "x"
+
+        def personalize(self, *a):
+            raise TimeoutError
+    plan = generate_plan(racer(), personalizer=Broken())
+    assert plan.generator == "template"
+
+
+# --- Serialisation, CLI and catalog -------------------------------------------
+
+def test_json_request_roundtrip_and_cli():
+    payload = {"start_date": "2026-11-30", "tier": "racer", "goal_type": "target", "goal_seconds": 5400,
+               "race_date": "2027-03-13", "days_per_week": 4, "benchmarks": {"one_km_s": 240, "stations_s": {"8": 300}},
+               "constraints": {"avoid_body_areas": ["wrists"]}}
+    req = parse_request(payload)
+    assert req.benchmarks.stations_s == {8: 300}
+    out = subprocess.run([sys.executable, "-m", "hyrox_engine", "generate"], input=json.dumps(payload),
+                         capture_output=True, text=True, check=True, cwd=Path(__file__).parents[1])
+    plan = json.loads(out.stdout)
+    assert plan["generator"] == "template" and len(plan["weeks"]) == 15
+    assert plan["targets"]["goal_seconds"] == 5400
+    s = plan["weeks"][0]["sessions"][0]
+    assert {"scheduled_on", "type", "kind", "load", "blocks"} <= set(s)
+
+
+def test_catalog_matches_sql_seed():
+    sql = (Path(__file__).parents[2] / "supabase/migrations/20261128000600_plans.sql").read_text()
+    seed = sql[sql.index("insert into plans.exercises"):sql.index("-- Race catalog")]
+    seeded = set(re.findall(r"\('([a-z_]+)',\s+'", seed))
+    assert seeded == set(CATALOG)
