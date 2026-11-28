@@ -33,55 +33,22 @@ struct LiveTodayView: View {
                 daysToGo: today?.plan?.daysToRace
             )
 
-            let sessions = today?.sessions ?? []
-            if sessions.isEmpty {
-                Card(background: Palette.tealTint) {
-                    HStack(spacing: 12) {
-                        IconTile(TrainingKind.rest.symbol, color: Palette.tealText, tint: Palette.card)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Rest day").font(Typo.headline)
-                            if let next = today?.nextSession {
-                                Text("Next: \(next.title), \(next.scheduledOn.weekdayShort())").font(Typo.caption)
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
-                        }
-                    }
-                }
-                .riseIn(delay: 0.42)
-            }
-            ForEach(Array(sessions.enumerated()), id: \.element.id) { i, session in
-                let log = today?.log(for: session)
-                VStack(spacing: 2) {
-                    SessionHeroCard(
-                        title: session.title,
-                        kind: session.kind,
-                        minutes: session.targetMinutes,
-                        chips: session.blocks.prefix(4).map(\.label),
-                        rationale: session.rationale,
-                        status: status(log: log, session: session)
-                    ) {
+            if let week {
+                WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
+                    if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         workout = WorkoutPlan(session: session)
                     }
-                    if log == nil && session.status != .skipped && !app.plans.isLogged(session.id) {
-                        Button("Already Done? Log It") { logging = LogTarget(session: session) }
-                            .font(.system(.subheadline, weight: .semibold))
-                            .foregroundStyle(Palette.accentText)
-                            .frame(minHeight: 44)
+                }, onLog: { id in
+                    if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
+                        logging = LogTarget(session: session)
                     }
-                }
-                .riseIn(i, delay: 0.42)
-            }
-
-            if let week {
-                WeekTiles(days: (0..<7).map { offset in
-                    let d = week.startDate.adding(days: offset)
-                    let s = week.sessions.first { $0.scheduledOn == d && $0.status != .removed }
-                    return DayTile(id: d.iso, label: String(d.weekdayShort().prefix(1)), name: d.weekdayShort(),
-                                   title: s?.title ?? "Rest", kind: s?.kind ?? .rest,
-                                   done: s.map { app.plans.isLogged($0.id) } ?? false,
-                                   isToday: d == day)
                 })
-                .riseIn(delay: 0.48)
+                .riseIn(delay: 0.42)
+            } else if let next = today?.nextSession {
+                Card(background: Palette.tealTint) {
+                    Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")
+                        .font(Typo.headline)
+                }
             }
             if let message = app.plans.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
@@ -95,6 +62,43 @@ struct LiveTodayView: View {
         .workoutCover(item: $workout) { running in
             WorkoutView(plan: running) { workout = nil }
         }
+    }
+
+    /// The week's seven days for the strip and the drop card.
+    private func dayPlans(week: PlanWeek, today: LocalDay) -> [DayPlan] {
+        let live = week.sessions.filter { $0.status != .removed }
+        let due = live.filter { $0.status == .planned }
+        let doneCount = due.filter { app.plans.isLogged($0.id) }.count
+        return (0..<7).map { offset in
+            let d = week.startDate.adding(days: offset)
+            let sessions = live.filter { $0.scheduledOn == d }
+            let isToday = d == today
+            let isPast = d < today
+            let items = sessions.map { session -> DaySession in
+                let state = isToday ? status(log: app.plans.today?.log(for: session), session: session) : status(of: session)
+                return DaySession(
+                    id: session.id.uuidString, title: session.title, kind: session.kind, minutes: session.targetMinutes,
+                    chips: session.blocks.prefix(4).map(\.label), rationale: session.rationale, status: state,
+                    canStart: isToday && state == nil, canLog: (isToday || isPast) && state == nil)
+            }
+            let first = sessions.first
+            let context = Motivation.Context(
+                kind: first?.kind ?? .rest, isKey: first?.isKey ?? false, isToday: isToday, isPast: isPast,
+                isDone: !items.isEmpty && items.allSatisfy { $0.status != nil && $0.status != "Skipped" },
+                doneThisWeek: doneCount, dueThisWeek: due.count, weekNumber: week.number, totalWeeks: plan.weeks.count,
+                isLighterWeek: week.isDeload, daysToRace: app.plans.today?.plan?.daysToRace, seed: week.number + offset)
+            let date = d.date()
+            return DayPlan(id: d.iso, letter: String(d.weekdayShort().prefix(1)), name: d.weekdayShort(),
+                           heading: date.formatted(.dateTime.weekday(.wide).day().month()),
+                           sessions: items, isToday: isToday, isPast: isPast, motivation: Motivation.line(context))
+        }
+    }
+
+    /// Done, waiting to sync or skipped, for a day other than today.
+    private func status(of session: PlannedSession) -> String? {
+        if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) { return "Done · syncs when you're online" }
+        if app.plans.isLogged(session.id) { return "Done" }
+        return session.status == .skipped ? "Skipped" : nil
     }
 
     private func eyebrow(day: LocalDay, week: PlanWeek?) -> String {
