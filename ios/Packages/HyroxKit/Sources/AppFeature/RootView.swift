@@ -2,7 +2,8 @@ import AuthKit
 import DesignSystem
 import SwiftUI
 
-/// Launch flow (screens V4): Splash, then a three-page Intro on first launch
+/// Launch flow (screens V4): Splash on every open (a cold start, and each
+/// return from the background), then a three-page Intro on first launch
 /// only, then Welcome with Sign Up, Sign In and Explore the App. Sign Up is
 /// Apple or Google first, then the plan questions. People who
 /// are signed in, or who already explored or built a plan, go straight to
@@ -12,6 +13,10 @@ public struct RootView: View {
     @AppStorage("hasSeenIntro") private var hasSeenIntro = false
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @State private var splashDone = false
+    /// Splash again when the app comes back from the background. It sits on
+    /// top of the current screen, so a workout or sheet in progress is kept.
+    @State private var returnSplash = false
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
 
@@ -47,10 +52,30 @@ public struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            if returnSplash && stage != .splash {
+                SplashView().transition(.opacity)
+            }
+        }
         .animation(.easeOut(duration: 0.35), value: stage)
+        .animation(.easeOut(duration: 0.35), value: returnSplash)
         .task {
             try? await Task.sleep(for: .milliseconds(1500))
             splashDone = true
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background:
+                // Also hides the screen in the app switcher.
+                returnSplash = true
+            case .active where returnSplash:
+                Task {
+                    try? await Task.sleep(for: .milliseconds(1300))
+                    returnSplash = false
+                }
+            default:
+                break
+            }
         }
         .sheet(item: $app.accountSheet, onDismiss: {
             if case .signedIn = app.auth.state { hasSeenWelcome = true }

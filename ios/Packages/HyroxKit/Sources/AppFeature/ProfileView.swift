@@ -7,6 +7,8 @@ import SwiftUI
 /// ways to sharpen the plan, and account rows.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
+    /// Off sends RootView back to Welcome (for guests and after Sign Out).
+    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
 
     var body: some View {
         Screen(title: "Profile") {
@@ -135,17 +137,27 @@ struct ProfileView: View {
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
             case .noAccount, .guest:
                 row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.rest)
+                Button("Sign Up") { app.startOwnPlan() }
+                    .buttonStyle(.primary)
                 Button { app.accountSheet = .signIn } label: {
-                    row("Sign In with Apple or Google", value: nil, symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
+                    row("I already have an account", value: "Sign In", symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
                 }
                 .buttonStyle(.plain)
+                Button { hasSeenWelcome = false } label: {
+                    Text("Back to Welcome").font(.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
+                }
             case .signedIn(let user):
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
                     row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
-                Button(role: .destructive) { Task { await app.auth.signOut() } } label: {
+                Button(role: .destructive) {
+                    Task {
+                        await app.auth.signOut()
+                        hasSeenWelcome = false
+                    }
+                } label: {
                     Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
