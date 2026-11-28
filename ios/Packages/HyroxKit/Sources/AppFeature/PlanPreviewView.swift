@@ -2,8 +2,8 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// The generated draft, before the person accepts it: the journey, what a
-/// week looks like, the segment targets and the predicted time.
+/// The generated draft, before the person accepts it (V4 "Plan ready"):
+/// the ring fills, then the journey, week 1 and the race targets.
 struct PlanPreviewView: View {
     @Environment(AppModel.self) private var app
     let plan: PlanTree
@@ -15,13 +15,32 @@ struct PlanPreviewView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Your plan is ready").font(Typo.title).padding(.top, 8)
-                    PlanHeroCard(plan: plan)
-                    JourneyCard(plan: plan, currentWeek: nil)
+                    VStack(spacing: 14) {
+                        StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
+                            VStack(spacing: 0) {
+                                Text("\(plan.weeks.count)").font(.system(size: 40, weight: .bold)).monospacedDigit()
+                                Text("weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                            }
+                        }
+                        .frame(width: 168, height: 168)
+                        VStack(spacing: 4) {
+                            Text("Your plan is ready").font(Typo.title)
+                            Text(subtitle).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                        }
+                        .multilineTextAlignment(.center)
+                        .riseIn(delay: 0.5)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+
+                    JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil)
+                        .riseIn(delay: 0.55)
                     if let week = plan.weeks.first {
-                        Text("Week 1 · \(plan.phase(ofWeek: 1)?.name ?? "")").font(Typo.headline).padding(.top, 4)
-                        ForEach(week.sessions) { session in
-                            PlannedSessionRow(session: session)
+                        SectionTitle(title: "Week 1", detail: plan.phase(ofWeek: 1)?.name)
+                        VStack(spacing: Metrics.rowSpacing) {
+                            ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
+                                PlannedSessionRow(session: session).riseIn(i, delay: 0.6)
+                            }
                         }
                     }
                     if let targets = plan.targets {
@@ -29,46 +48,55 @@ struct PlanPreviewView: View {
                     }
                     if let message = app.plans.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                            .font(Typo.caption).foregroundStyle(Palette.warning)
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
             }
-            VStack(spacing: 8) {
+            VStack(spacing: 4) {
                 Button {
                     accepting = true
                     onAccept()
                 } label: {
-                    if accepting && app.plans.errorMessage == nil { ProgressView() } else { Text("Start this plan") }
+                    if accepting && app.plans.errorMessage == nil { ProgressView().tint(Palette.onAccent) } else { Text("Start This Plan") }
                 }
                 .buttonStyle(.primary)
-                Button("Change my answers", action: onBack)
-                    .font(Typo.headline)
-                    .foregroundStyle(Palette.textSecondary)
+                Button("Change My Answers", action: onBack)
+                    .font(.headline)
+                    .foregroundStyle(Palette.accentText)
+                    .frame(minHeight: 44)
             }
             .padding(Metrics.gutter)
-            .background(Palette.groundLight)
+            .background(Palette.background)
         }
+        .foregroundStyle(Palette.textPrimary)
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if let race = plan.goal?.raceDate { parts.append(race.date().formatted(.dateTime.weekday(.abbreviated).month().day())) }
+        parts.append("starts \(plan.startDate.date().formatted(.dateTime.weekday(.abbreviated).month().day()))")
+        if let predicted = plan.prediction?.totalSeconds { parts.append("predicted \(RaceTime.format(predicted))") }
+        return parts.joined(separator: " · ")
     }
 }
 
-/// Dark summary card: name, weeks, race countdown, goal and prediction.
+/// Gradient summary card: name, countdown or length, goal and prediction.
 struct PlanHeroCard: View {
     let plan: PlanTree
     var daysToRace: Int? = nil
 
     var body: some View {
-        Card(background: Palette.ink) {
+        GradientCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text(plan.name.uppercased()).font(Typo.micro).foregroundStyle(Palette.textOnDarkSecondary)
+                Text(plan.name).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.onGradientSecondary)
                 if let daysToRace {
                     Text("\(max(0, daysToRace)) days to go").font(Typo.title)
                 } else {
                     Text("\(plan.weeks.count) weeks").font(Typo.title)
                 }
-                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textOnDarkSecondary)
+                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
             }
-            .foregroundStyle(.white)
         }
     }
 
@@ -78,35 +106,84 @@ struct PlanHeroCard: View {
             parts.append("Race \(race.date().formatted(date: .abbreviated, time: .omitted))")
         }
         if let goal = plan.goal?.targetSeconds { parts.append("Goal \(RaceTime.format(goal))") }
-        else { parts.append(plan.tier == "finisher" ? "Goal: finish strong" : "") }
+        else if plan.tier == "finisher" { parts.append("Goal: finish strong") }
         if let predicted = plan.prediction?.totalSeconds { parts.append("Predicted \(RaceTime.format(predicted))") }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 }
 
-/// Base, build, peak, taper as a bar sized by weeks.
+struct JourneyPhase: Identifiable {
+    var id: String { "\(type)-\(firstWeek)" }
+    var name: String
+    var type: String
+    var firstWeek: Int
+    var lastWeek: Int
+
+    init(name: String, type: String, firstWeek: Int, lastWeek: Int) {
+        self.name = name
+        self.type = type
+        self.firstWeek = firstWeek
+        self.lastWeek = lastWeek
+    }
+
+    init(_ phase: PlanPhase) {
+        self.init(name: phase.name, type: phase.type, firstWeek: phase.firstWeek, lastWeek: phase.lastWeek)
+    }
+}
+
+/// Base, build, peak, taper: one bar per week, colored by phase, with
+/// the current week outlined.
 struct JourneyCard: View {
-    let plan: PlanTree
+    let phases: [JourneyPhase]
+    let totalWeeks: Int
     let currentWeek: Int?
 
     var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("\(plan.weeks.count)-week journey").font(Typo.headline)
-                HStack(spacing: 4) {
-                    ForEach(plan.phases) { phase in
-                        let isNow = currentWeek.map { $0 >= phase.firstWeek && $0 <= phase.lastWeek } ?? false
-                        VStack(alignment: .leading, spacing: 4) {
-                            Capsule().fill(isNow ? Palette.orange : Palette.line).frame(height: 8)
-                            Text(phase.name).font(.system(size: 13, weight: isNow ? .heavy : .semibold))
-                            Text("Wk \(phase.firstWeek)-\(phase.lastWeek)").font(Typo.micro).foregroundStyle(Palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(Double(phase.lastWeek - phase.firstWeek + 1))
+        let current = currentWeek.flatMap { w in phases.first { w >= $0.firstWeek && w <= $0.lastWeek } }
+        Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(.system(.headline, weight: .bold))
+                    Spacer()
+                    if let currentWeek {
+                        Pill("Week \(currentWeek) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
+                HStack(spacing: 3) {
+                    ForEach(1...max(totalWeeks, 1), id: \.self) { week in
+                        let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
+                        let past = currentWeek.map { week <= $0 } ?? true
+                        Capsule()
+                            .fill(Palette.phase(phase?.type ?? "base"))
+                            .opacity(past ? 1 : 0.28)
+                            .frame(height: 10)
+                            .overlay {
+                                if week == currentWeek {
+                                    Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
+                                }
+                            }
+                            .popIn(delay: Double(week) * 0.025)
+                    }
+                }
+                .padding(.vertical, 3)
+                .accessibilityHidden(true)
+                // Each label starts under its phase's first week.
+                GeometryReader { geo in
+                    let unit = geo.size.width / Double(max(totalWeeks, 1))
+                    ForEach(phases) { phase in
+                        Text(phase.name)
+                            .font(.system(.caption, weight: .semibold))
+                            .foregroundStyle(Palette.phase(phase.type))
+                            .brightness(-0.12)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(width: max(unit * Double(phase.lastWeek - phase.firstWeek + 1), 36), alignment: .leading)
+                            .offset(x: min(unit * Double(phase.firstWeek - 1), geo.size.width - 36))
+                    }
+                }
+                .frame(height: 16)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -118,15 +195,15 @@ struct TargetsCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Race targets").font(Typo.headline)
-                row("Running, 8 x 1 km", seconds: targets.runSeconds.reduce(0, +),
+                Text("Race targets").font(.system(.headline, weight: .bold))
+                row("Running, 8 x 1 km", color: Palette.accent, seconds: targets.runSeconds.reduce(0, +),
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
                     if i < targets.stationSeconds.count {
-                        row(name, seconds: targets.stationSeconds[i], gap: prediction?.stationGapSeconds?[safe: i])
+                        row(name, color: Palette.stations[i], seconds: targets.stationSeconds[i], gap: prediction?.stationGapSeconds?[safe: i])
                     }
                 }
-                row("Roxzone", seconds: targets.roxzoneSeconds, gap: nil)
+                row("Roxzone", color: Palette.rest, seconds: targets.roxzoneSeconds, gap: nil)
                 if prediction == nil {
                     Text("Add a 5 km time in Profile to see where you'd gain the most time.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -135,44 +212,82 @@ struct TargetsCard: View {
         }
     }
 
-    private func row(_ name: String, seconds: Int, gap: Int?) -> some View {
-        HStack {
-            Text(name).font(Typo.body)
+    private func row(_ name: String, color: Color, seconds: Int, gap: Int?) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(name).font(Typo.subhead)
             Spacer()
             if let gap, gap > 0 {
-                Text("+\(Pace.format(gap))").font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                Text("+\(Pace.format(gap))").font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.warning)
                     .accessibilityLabel("\(gap) seconds to find")
             }
             Text(seconds >= 3600 ? RaceTime.format(seconds) : Pace.format(seconds))
-                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                .font(.system(.subheadline, weight: .bold)).monospacedDigit()
         }
     }
 }
 
-/// One planned session as a list row.
+/// One planned session as a list row card.
 struct PlannedSessionRow: View {
     let session: PlannedSession
     var isDone = false
+    var isToday = false
+
+    var body: some View {
+        SessionRowView(
+            kind: session.kind,
+            title: session.title,
+            subtitle: session.status == .skipped
+                ? "\(session.scheduledOn.weekdayShort()) · Skipped"
+                : "\(session.scheduledOn.weekdayShort()) · \(session.targetMinutes) min · \(session.summary)",
+            isDone: isDone,
+            isToday: isToday,
+            isKey: session.isKey,
+            isSkipped: session.status == .skipped
+        )
+    }
+}
+
+/// Row card shared by the sample and live plans.
+struct SessionRowView: View {
+    let kind: TrainingKind
+    let title: String
+    let subtitle: String
+    var isDone = false
+    var isToday = false
+    var isKey = false
+    var isSkipped = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(session.scheduledOn.weekdayShort()).font(.system(size: 13, weight: .heavy)).frame(width: 34, alignment: .leading)
-            KindBadge(session.kind, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(.system(size: 15, weight: .bold))
-                    .strikethrough(session.status == .skipped)
-                Text(session.status == .skipped ? "Skipped" : "\(session.targetMinutes) min · \(session.summary)")
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+            KindBadge(kind)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(.callout, weight: .semibold))
+                    .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
+                    .strikethrough(isSkipped)
+                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
             }
-            Spacer()
+            Spacer(minLength: 4)
             if isDone {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.teal).accessibilityLabel("Done")
-            } else if session.isKey {
-                Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Palette.orange).accessibilityLabel("Key session")
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 24))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Palette.green)
+                    .popIn(delay: 0.3)
+                    .accessibilityLabel("Done")
+            } else if isToday {
+                Pill("Today", foreground: Palette.onAccent, background: Palette.accent)
+            } else if isKey {
+                Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Palette.accent)
+                    .accessibilityLabel("Key session")
             }
         }
-        .padding(12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
+            .stroke(isToday ? Palette.accent : .clear, lineWidth: 2))
         .accessibilityElement(children: .combine)
     }
 }

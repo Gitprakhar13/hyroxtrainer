@@ -15,51 +15,69 @@ struct LivePlanView: View {
         let todayWeek = plan.week(for: .today)?.number ?? 1
         let number = weekNumber ?? todayWeek
         let week = plan.weeks.first { $0.number == number }
-        Screen(title: "Plan", showsSampleBanner: false) {
-            JourneyCard(plan: plan, currentWeek: todayWeek)
+        Screen(title: "Plan", eyebrow: plan.name) {
+            Button { showPlans = true } label: {
+                Image(systemName: "rectangle.stack.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(width: 36, height: 36)
+                    .foregroundStyle(Palette.accentText)
+                    .background(Palette.blueTint, in: Circle())
+            }
+            .accessibilityLabel("My plans")
+        } content: {
+            JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek)
+                .riseIn()
 
             HStack {
-                Button { weekNumber = max(1, number - 1) } label: { Image(systemName: "chevron.left") }
-                    .disabled(number <= 1)
-                    .accessibilityLabel("Previous week")
+                Button { withAnimation(Motion.slide) { weekNumber = max(1, number - 1) } } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }
+                .disabled(number <= 1)
+                .accessibilityLabel("Previous week")
                 Spacer()
                 VStack(spacing: 2) {
-                    Text("Week \(number) · \(plan.phase(ofWeek: number)?.name ?? "")").font(Typo.headline)
+                    Text("Week \(number) · \(plan.phase(ofWeek: number)?.name ?? "")").font(Typo.title3)
                     if let week {
-                        Text(week.isDeload ? "Lighter week" : "Starts \(week.startDate.date().formatted(date: .abbreviated, time: .omitted))")
-                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        Text(weekDetail(week, number: number, todayWeek: todayWeek))
+                            .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     }
                 }
+                .foregroundStyle(Palette.textPrimary)
                 Spacer()
-                Button { weekNumber = min(plan.weeks.count, number + 1) } label: { Image(systemName: "chevron.right") }
-                    .disabled(number >= plan.weeks.count)
-                    .accessibilityLabel("Next week")
+                Button { withAnimation(Motion.slide) { weekNumber = min(plan.weeks.count, number + 1) } } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                }
+                .disabled(number >= plan.weeks.count)
+                .accessibilityLabel("Next week")
             }
             .font(.system(size: 17, weight: .bold))
-            .padding(.vertical, 4)
+            .foregroundStyle(Palette.accentText)
 
             if let week {
-                ForEach(week.sessions) { session in
-                    let done = app.plans.weekLogs.contains { $0.sessionId == session.id }
-                    PlannedSessionRow(session: session, isDone: done)
-                        .contextMenu { menu(for: session, in: week, done: done) }
+                VStack(spacing: Metrics.rowSpacing) {
+                    ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
+                        let done = app.plans.isLogged(session.id)
+                        PlannedSessionRow(session: session, isDone: done, isToday: session.scheduledOn == .today)
+                            .contextMenu { menu(for: session, in: week, done: done) }
+                            .riseIn(i)
+                    }
                 }
+                .id(number)
                 if week.sessions.isEmpty {
                     Text("Rest week").font(Typo.body).foregroundStyle(Palette.textSecondary)
                 }
                 Text("Press and hold a session to move or skip it.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity)
             }
             if let message = app.plans.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.orangeDeep)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
             }
         }
-        .toolbar {
-            ToolbarItem {
-                Button { showPlans = true } label: { Label("My plans", systemImage: "rectangle.stack") }
-            }
+        .refreshable {
+            await app.plans.refresh()
+            await app.plans.refreshHistory()
         }
-        .refreshable { await app.plans.refresh() }
         .confirmationDialog("Move \(moving?.title ?? "session") to", isPresented: Binding(
             get: { moving != nil }, set: { if !$0 { moving = nil } }
         ), titleVisibility: .visible) {
@@ -72,6 +90,16 @@ struct LivePlanView: View {
             }
         }
         .sheet(isPresented: $showPlans) { PlansListSheet() }
+    }
+
+    private func weekDetail(_ week: PlanWeek, number: Int, todayWeek: Int) -> String {
+        if week.isDeload { return "Lighter week" }
+        if number == todayWeek {
+            let due = week.sessions.filter { $0.status == .planned }
+            let done = due.filter { app.plans.isLogged($0.id) }.count
+            return "\(done) of \(due.count) done"
+        }
+        return "Starts \(week.startDate.date().formatted(date: .abbreviated, time: .omitted))"
     }
 
     @ViewBuilder
@@ -114,7 +142,7 @@ struct PlansListSheet: View {
                         }
                         Spacer()
                         if plan.status == .active {
-                            Text("Active").font(Typo.micro).foregroundStyle(Palette.teal)
+                            Pill("Active", foreground: Palette.greenText, background: Palette.greenTint)
                         } else {
                             Button(plan.status == .draft ? "Start" : "Switch") {
                                 Task {
@@ -123,6 +151,7 @@ struct PlansListSheet: View {
                                 }
                             }
                             .buttonStyle(.bordered)
+                            .tint(Palette.accent)
                         }
                     }
                 }
@@ -130,10 +159,12 @@ struct PlansListSheet: View {
                     Button {
                         dismiss()
                         app.startOwnPlan()
-                    } label: { Label("Build a new plan", systemImage: "plus") }
+                    } label: { Label("Build a New Plan", systemImage: "plus.circle.fill") }
                 }
             }
-            .navigationTitle("My plans")
+            .scrollContentBackground(.hidden)
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("My Plans")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }

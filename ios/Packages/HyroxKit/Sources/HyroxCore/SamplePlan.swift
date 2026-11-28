@@ -41,6 +41,8 @@ public struct SamplePlan: Sendable {
     /// Predicted finish time per week so far, for the progress chart.
     public var predictedTrend: [Int]
     public var segments: [Segment]
+    /// Per station, in race order: is it on goal pace? Drives the race ring.
+    public var stationsOnPace: [Bool] = [true, false, true, true, true, true, true, false]
 
     public var today: Session { thisWeek[todayIndex] }
 
@@ -77,7 +79,7 @@ public struct SamplePlan: Sendable {
                 Phase(name: "Taper", weeks: 11...12),
             ],
             thisWeek: [
-                Session(id: "mon", day: "Mon", kind: .run, title: "Easy run", detail: "5 mi at conversational pace", minutes: 45,
+                Session(id: "mon", day: "Mon", kind: .run, title: "Easy run", detail: "8 km at conversational pace", minutes: 45,
                         why: "Builds the aerobic base that carries you through 8 km of running.", done: true),
                 Session(id: "tue", day: "Tue", kind: .strength, title: "Lower body strength", detail: "Squat, RDL, sled push", minutes: 55,
                         why: "Sled push and lunges need leg strength under fatigue.", done: true),

@@ -15,10 +15,11 @@ struct LogSessionSheet: View {
     @State private var pain = false
     @State private var notes = ""
     @State private var saving = false
+    @State private var saved = 0
 
-    init(session: PlannedSession) {
+    init(session: PlannedSession, minutes: Int? = nil) {
         self.session = session
-        _minutes = State(initialValue: max(session.targetMinutes, 5))
+        _minutes = State(initialValue: minutes ?? max(session.targetMinutes, 5))
         _rpe = State(initialValue: Double(session.targetRpe ?? 6))
     }
 
@@ -61,14 +62,18 @@ struct LogSessionSheet: View {
                     }
                 }
                 if let message = app.plans.errorMessage, saving == false {
-                    Section { Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.orangeDeep) }
+                    Section { Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning) }
                 }
             }
-            .navigationTitle("Log session")
+            .scrollContentBackground(.hidden)
+            .background(Palette.background.ignoresSafeArea())
+            .tint(Palette.accent)
+            .navigationTitle("Log Session")
+            .sensoryFeedback(.success, trigger: saved)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(saving)
+                    Button("Save") { save() }.fontWeight(.semibold).disabled(saving)
                 }
             }
         }
@@ -81,7 +86,10 @@ struct LogSessionSheet: View {
         Task {
             let ok = await app.plans.log(request)
             saving = false
-            if ok { dismiss() }
+            if ok {
+                saved += 1
+                dismiss()
+            }
         }
     }
 

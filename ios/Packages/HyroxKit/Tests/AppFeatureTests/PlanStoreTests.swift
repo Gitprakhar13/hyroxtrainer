@@ -12,6 +12,8 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     private(set) var logKeys: [String] = []
     private(set) var calls: [String] = []
     var failNextLog = false
+    /// Error thrown by the next log call when `failNextLog` is set.
+    var logFailure: CoreAPIError = .server(status: 503, code: "unavailable", message: "Try again")
 
     init() {
         let day = LocalDay(iso: "2026-11-30")!
@@ -71,7 +73,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog {
         try check()
         logKeys.append(idempotencyKey)
-        if failNextLog { failNextLog = false; throw CoreAPIError.offline }
+        if failNextLog { failNextLog = false; throw logFailure }
         return WorkoutLog(id: UUID(), planId: activePlanId, sessionId: request.sessionId, completedAt: request.completedAt,
                           status: request.status, kind: "run", durationMinutes: request.durationMinutes, rpe: request.rpe,
                           painFlag: request.painFlag, notes: request.notes, load: 0)
@@ -120,6 +122,29 @@ final class PlanStoreTests: XCTestCase {
         // A new log of the same session after success gets a fresh key.
         _ = await store.log(request)
         XCTAssertNotEqual(api.logKeys[2], api.logKeys[1])
+    }
+
+    func testAWorkoutLoggedOfflineIsKeptAndSentLater() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: PlanCache(directory: dir))
+        let session = api.draft.weeks[0].sessions[0]
+        api.failNextLog = true
+        api.logFailure = .offline
+        let saved = await store.log(CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: 50, rpe: 6))
+        XCTAssertTrue(saved, "an offline log is saved on the phone")
+        XCTAssertEqual(store.pendingLogs.count, 1)
+        XCTAssertTrue(store.isLogged(session.id))
+
+        // The app closes and reopens: the log is still waiting, then sent with the same key.
+        let reopened = PlanStore(api: api, cache: PlanCache(directory: dir))
+        XCTAssertEqual(reopened.pendingLogs.count, 1)
+        let sent = await reopened.flushPendingLogs()
+        XCTAssertTrue(sent)
+        XCTAssertTrue(reopened.pendingLogs.isEmpty)
+        XCTAssertEqual(api.logKeys.count, 2)
+        XCTAssertEqual(api.logKeys[0], api.logKeys[1], "resending is safe: same idempotency key")
+        XCTAssertTrue(PlanStore(api: api, cache: PlanCache(directory: dir)).pendingLogs.isEmpty)
     }
 
     func testOfflineKeepsTheCachedPlan() async throws {
