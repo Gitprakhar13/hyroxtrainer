@@ -1,0 +1,13 @@
+{
+ "people": [
+  {
+   "id": "856e0de0-1ba2-46f4-a805-3e3f2b5eb4cd",
+   "username": "sam_rivera",
+   "display_name": "Sam Rivera",
+   "is_private": true,
+   "photo_updated_at": null,
+   "following": "accepted",
+   "follows_me": "accepted"
+  }
+ ]
+}

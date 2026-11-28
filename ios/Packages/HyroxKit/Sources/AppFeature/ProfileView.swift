@@ -12,6 +12,7 @@ struct ProfileView: View {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @State private var editing = false
     @State private var confirmDelete = false
+    @State private var privacy = false
 
     var body: some View {
         Screen(title: "Profile") {
@@ -32,6 +33,7 @@ struct ProfileView: View {
                 .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
+        .sheet(isPresented: $privacy) { PrivacySheet() }
         .task(id: app.auth.state.user?.id) {
             if case .signedIn = app.auth.state, app.profile.me == nil { await app.profile.load() }
         }
@@ -209,6 +211,11 @@ struct ProfileView: View {
                             color: Palette.teal, chevron: true)
                     }
                     .buttonStyle(.plain)
+                    Button { privacy = true } label: {
+                        row("Privacy", value: app.profile.isPrivate ? "Private" : "Public", symbol: "lock.shield.fill",
+                            color: Palette.green, chevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
@@ -245,7 +252,7 @@ struct ProfileView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes your account, plans, workouts, health answers and photo from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
+            Text("This deletes your account, plans, workouts, health answers, photo, follows and kudos from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
         }
     }
 

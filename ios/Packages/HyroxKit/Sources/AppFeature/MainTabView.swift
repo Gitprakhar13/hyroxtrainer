@@ -43,6 +43,7 @@ struct MainTabView: View {
         }
         await app.health.refresh()
         await app.coach.refresh()
+        if case .signedIn = app.auth.state { await app.social.refresh() }
     }
 }
 

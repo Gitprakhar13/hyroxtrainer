@@ -106,6 +106,21 @@ public final class ProfileModel {
         }
     }
 
+    /// Private account (followers need approval), on unless turned off.
+    public var isPrivate: Bool { me?.isPrivate ?? true }
+
+    /// Whether followers see this (goal, predictedTime, adherence, workouts).
+    public func shares(_ field: KeyPath<PrivacySettings, String?>) -> Bool {
+        PrivacySettings.shows(me?.privacy?[keyPath: field])
+    }
+
+    /// Save social privacy. Only the fields given change.
+    public func savePrivacy(isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) async -> Bool {
+        await run { api in
+            self.me = try await api.updateProfile(ProfilePatch(isPrivate: isPrivate, privacy: privacy))
+        }
+    }
+
     /// Upload a photo the phone has already made small (see `squareJPEG`).
     public func setPhoto(_ jpeg: Data) async -> Bool {
         await run { api in

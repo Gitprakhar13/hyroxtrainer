@@ -70,6 +70,31 @@ public protocol CoreAPI: Sendable {
     func deletePhoto() async throws
     /// Deletes the account and all of its data on the server, now.
     func deleteAccount() async throws
+    // Social (HyroxCore/Social.swift).
+    func searchPeople(_ query: String) async throws -> [Person]
+    func person(_ id: UUID) async throws -> PersonProfile
+    /// Their photo, or nil when there is none.
+    func personPhoto(_ id: UUID) async throws -> Data?
+    func follow(_ id: UUID) async throws -> Person
+    /// Unfollow, or take back a request.
+    func unfollow(_ id: UUID) async throws
+    func followRequests() async throws -> [Person]
+    func answerFollowRequest(_ id: UUID, accept: Bool) async throws
+    func followers() async throws -> [Person]
+    func following() async throws -> [Person]
+    /// People you follow who follow you back.
+    func partners() async throws -> [Person]
+    func removeFollower(_ id: UUID) async throws
+    func block(_ id: UUID) async throws
+    func unblock(_ id: UUID) async throws
+    func blocked() async throws -> [Person]
+    func report(_ id: UUID, reason: ReportReason, details: String?) async throws
+    func feed(before: Date?) async throws -> FeedPage
+    /// Give (on) or take back kudos on a workout.
+    func kudos(_ logID: UUID, on: Bool) async throws -> KudosState
+    func trainInvites() async throws -> [TrainInvite]
+    func sendTrainInvite(_ invite: NewTrainInvite) async throws -> TrainInvite
+    func answer(invite id: UUID, _ answer: InviteAnswer) async throws -> TrainInvite
 }
 
 /// Defaults so test fakes only implement what they use.
@@ -244,6 +269,102 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
     public func deleteAccount() async throws {
         struct Deleted: Decodable {}
         let _: Deleted = try await send("DELETE", "/v1/me")
+    }
+
+    // MARK: - Social
+
+    private struct People: Decodable { var people: [Person] }
+    private struct Nothing: Decodable {}
+
+    public func searchPeople(_ query: String) async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/users/search", query: [URLQueryItem(name: "q", value: query)])
+        return list.people
+    }
+
+    public func person(_ id: UUID) async throws -> PersonProfile { try await send("GET", "/v1/users/\(id.apiString)") }
+
+    public func personPhoto(_ id: UUID) async throws -> Data? {
+        do {
+            return try await raw("GET", "/v1/users/\(id.apiString)/photo")
+        } catch CoreAPIError.server(status: 404, _, _) {
+            return nil
+        }
+    }
+
+    public func follow(_ id: UUID) async throws -> Person { try await send("POST", "/v1/users/\(id.apiString)/follow") }
+
+    public func unfollow(_ id: UUID) async throws {
+        let _: Nothing = try await send("DELETE", "/v1/users/\(id.apiString)/follow")
+    }
+
+    public func followRequests() async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/me/follow-requests")
+        return list.people
+    }
+
+    public func answerFollowRequest(_ id: UUID, accept: Bool) async throws {
+        _ = try await raw("POST", "/v1/me/follow-requests/\(id.apiString)/\(accept ? "accept" : "decline")")
+    }
+
+    public func followers() async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/me/followers")
+        return list.people
+    }
+
+    public func following() async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/me/following")
+        return list.people
+    }
+
+    public func partners() async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/me/partners")
+        return list.people
+    }
+
+    public func removeFollower(_ id: UUID) async throws {
+        let _: Nothing = try await send("DELETE", "/v1/me/followers/\(id.apiString)")
+    }
+
+    public func block(_ id: UUID) async throws {
+        _ = try await raw("POST", "/v1/users/\(id.apiString)/block")
+    }
+
+    public func unblock(_ id: UUID) async throws {
+        let _: Nothing = try await send("DELETE", "/v1/users/\(id.apiString)/block")
+    }
+
+    public func blocked() async throws -> [Person] {
+        let list: People = try await send("GET", "/v1/me/blocks")
+        return list.people
+    }
+
+    public func report(_ id: UUID, reason: ReportReason, details: String?) async throws {
+        struct Body: Encodable { var reason: ReportReason; var details: String? }
+        _ = try await raw("POST", "/v1/users/\(id.apiString)/report", body: Body(reason: reason, details: details))
+    }
+
+    public func feed(before: Date?) async throws -> FeedPage {
+        var query = [URLQueryItem(name: "limit", value: "20")]
+        if let before { query.append(URLQueryItem(name: "before", value: Self.isoFractional.string(from: before))) }
+        return try await send("GET", "/v1/feed", query: query)
+    }
+
+    public func kudos(_ logID: UUID, on: Bool) async throws -> KudosState {
+        try await send(on ? "POST" : "DELETE", "/v1/workouts/\(logID.apiString)/kudos")
+    }
+
+    public func trainInvites() async throws -> [TrainInvite] {
+        struct List: Decodable { var invites: [TrainInvite] }
+        let list: List = try await send("GET", "/v1/train-invites")
+        return list.invites
+    }
+
+    public func sendTrainInvite(_ invite: NewTrainInvite) async throws -> TrainInvite {
+        try await send("POST", "/v1/train-invites", body: invite)
+    }
+
+    public func answer(invite id: UUID, _ answer: InviteAnswer) async throws -> TrainInvite {
+        try await send("POST", "/v1/train-invites/\(id.apiString)/\(answer.rawValue)")
     }
 
     // MARK: - Transport

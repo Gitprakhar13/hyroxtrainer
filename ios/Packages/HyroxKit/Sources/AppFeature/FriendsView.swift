@@ -2,10 +2,22 @@ import AuthKit
 import DesignSystem
 import SwiftUI
 
-/// Friends (V4). Invites and the shared feed arrive with the friends
-/// backend; until then the tab shows what it will look like, clearly marked
-/// as a preview.
+/// Friends (V4): the live tab for signed-up people, else a preview with
+/// sample friends (guests, Explore the App, builds without the Core API).
 struct FriendsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if case .signedIn(let user) = app.auth.state, !user.isGuest, app.social.isAvailable {
+            LiveFriendsView()
+        } else {
+            FriendsPreview()
+        }
+    }
+}
+
+/// What the Friends tab looks like, with sample people, clearly marked.
+struct FriendsPreview: View {
     @Environment(AppModel.self) private var app
     @State private var kudos: Set<Int> = []
 
@@ -61,11 +73,11 @@ struct FriendsView: View {
                         .font(Typo.caption).foregroundStyle(.white.opacity(0.9))
                         GrowBar(fraction: 0.72)
                     }
-                    if case .signedIn = app.auth.state {
-                        Text("Invites arrive in a coming build. Then your team's weeks show up here.")
+                    if case .signedIn(let user) = app.auth.state, !user.isGuest {
+                        Text("Friends need the HyroxTrainer service, which this build isn't set up for.")
                             .font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
                     } else {
-                        Button("Sign In to Add Friends") { app.accountSheet = .signIn }
+                        Button("Sign Up to Add Friends") { app.startOwnPlan() }
                             .buttonStyle(.onGradient)
                     }
                 }
@@ -115,7 +127,7 @@ struct FriendsView: View {
                     .riseIn(i, delay: 0.42)
                 }
             }
-            Text("Preview with sample friends. Real invites are coming soon.")
+            Text("Preview with sample friends. Sign up to find and follow real people.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity)
         }
@@ -123,41 +135,13 @@ struct FriendsView: View {
 
     private func invite() {
         if case .signedIn = app.auth.state { return }
-        app.accountSheet = .signIn
+        app.startOwnPlan()
     }
 
     private func avatar(_ initials: String, fg: Color, bg: Color) -> some View {
         Text(initials).font(.system(size: 14, weight: .heavy)).foregroundStyle(fg)
             .frame(width: 40, height: 40).background(bg, in: Circle())
             .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
-    }
-}
-
-/// A heart that pops when tapped, with the kudos count.
-private struct KudosButton: View {
-    let count: Int
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: isOn ? "heart.fill" : "heart")
-                    .font(.system(size: 16, weight: .bold))
-                    .symbolEffect(.bounce, value: isOn)
-                Text("\(count + (isOn ? 1 : 0))").font(.system(.footnote, weight: .heavy)).monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            .padding(.horizontal, 10)
-            .frame(minWidth: 48, minHeight: 44)
-            .foregroundStyle(isOn ? Palette.onAccent : Palette.accentText)
-            .background(isOn ? Palette.accent : Palette.blueTint, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .animation(Motion.pop, value: isOn)
-        .sensoryFeedback(.impact(weight: .light), trigger: isOn)
-        .accessibilityLabel("Give kudos")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
