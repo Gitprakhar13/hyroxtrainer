@@ -35,7 +35,8 @@ struct LivePlanView: View {
             }
             .accessibilityLabel("My plans")
         } content: {
-            JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek)
+            JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
+                        viewingWeek: number, onSelect: { w in withAnimation(Motion.slide) { weekNumber = w } })
                 .riseIn()
 
             HStack {

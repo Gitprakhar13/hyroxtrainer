@@ -10,6 +10,19 @@ struct MoveCard: Identifiable, Equatable {
     var target: String?
     var exerciseID: String?
     var kind: TrainingKind
+    /// How to do it in this session: "Conversational pace", "2 min easy jog between".
+    var notes: String? = nil
+
+    /// A symbol for moves without a figure.
+    var symbol: String {
+        switch exerciseID {
+        case "bike": "figure.outdoor.cycle"
+        case "row": "figure.rower"
+        case "skierg": "figure.skiing.crosscountry"
+        case "mobility": "figure.flexibility"
+        default: kind.symbol
+        }
+    }
 }
 
 /// A day the session can move to, with a note for the tile.
@@ -180,7 +193,7 @@ struct SessionSheet: View {
         if let figure = MoveFigure.Move(exerciseID: move.exerciseID) {
             MoveFigure(figure, size: size)
         } else {
-            Image(systemName: move.kind.symbol)
+            Image(systemName: move.symbol)
                 .font(.system(size: size * 0.38, weight: .bold))
                 .foregroundStyle(move.kind.color)
                 .frame(width: size, height: size)
@@ -227,6 +240,12 @@ struct SessionSheet: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+            if let notes = move.notes {
+                Label(notes, systemImage: "info.circle.fill")
+                    .font(.system(.subheadline, weight: .semibold))
+                    .foregroundStyle(Palette.accentText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let entry {
                 Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -393,7 +412,8 @@ extension SessionSheetModel {
     init(session: PlannedSession, week: PlanWeek, plan: PlanTree, isDone: Bool) {
         let moves = session.blocks.sorted { $0.position < $1.position }.map { b in
             MoveCard(id: b.id.uuidString, name: b.label, amount: Self.amount(b), target: Self.target(b),
-                     exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session))
+                     exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session),
+                     notes: b.notes.flatMap { $0.isEmpty ? nil : $0 })
         }
         self.init(
             id: session.id.uuidString, title: session.title, kind: session.kind,
@@ -444,7 +464,9 @@ extension SessionSheetModel {
         switch exerciseID {
         case "run": .run
         case "skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls": .stations
-        case "bike", "mobility": .recovery
+        // A bike block standing in for a run keeps the run's colour.
+        case "bike": session.kind == .run ? .run : .recovery
+        case "mobility": .recovery
         case nil: session.kind
         default: .strength
         }

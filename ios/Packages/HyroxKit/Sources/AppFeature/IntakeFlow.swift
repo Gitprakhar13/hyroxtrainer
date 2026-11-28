@@ -49,6 +49,8 @@ struct IntakeFlow: View {
             }
             .animation(.easeOut(duration: 0.3), value: askToSave)
             .foregroundStyle(Palette.textPrimary)
+            // Fill the sheet so no white shows at the sides of short screens.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.background.ignoresSafeArea())
             .toolbar {
                 if !askToSave {
@@ -406,6 +408,7 @@ private struct BuildingView: View {
             Spacer()
         }
         .padding(Metrics.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { spin = true }
     }
 }
