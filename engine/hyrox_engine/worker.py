@@ -34,6 +34,7 @@ import traceback
 from datetime import datetime, timezone
 
 from .config import DEFAULT_CONFIG
+from .log import log
 from .generator import GeneratedPlan, generate_plan
 from .requests import parse_request
 from . import feedback_db
@@ -49,8 +50,12 @@ def default_planner():
     if _planner is None:
         from .ai_planner import GeminiPlanner
         from .gemini import GeminiClient
-        client = GeminiClient.from_env()
+        client, reason = GeminiClient.from_env_with_reason()
         _planner = GeminiPlanner(client) if client else False
+        if client:
+            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project)
+        else:
+            log("ERROR", f"Gemini planner OFF, plans come from the rule builder: {reason}")
     return _planner or None
 
 
@@ -187,6 +192,15 @@ def generate(conn, job: dict, personalizer=None) -> str:
     if usage is not None:
         after = usage.to_dict()
         plan.attempts.append({"usage": {k: after[k] - before[k] for k in after}})
+    ai = ai_outcome(plan, personalizer is not None)
+    if personalizer is not None and plan.generator == "template":
+        log("ERROR", f"AI plan fell back to the rule plan: {ai['reason']}", job_id=str(job["id"]),
+            attempts=[a for a in plan.attempts if "attempt" in a])
+    elif personalizer is None:
+        log("WARNING", "Plan built by the rule builder: Gemini is off", job_id=str(job["id"]))
+    else:
+        log("INFO", "AI plan stored", job_id=str(job["id"]), generator=plan.generator,
+            attempts=len([a for a in plan.attempts if "attempt" in a]))
     with conn.transaction(), conn.cursor() as cur:
         # The goal must still belong to the job's user (it may have been deleted).
         cur.execute("select 1 from plans.goals where id = %s and user_id = %s",
@@ -197,8 +211,24 @@ def generate(conn, job: dict, personalizer=None) -> str:
                              payload.get("name") or "My Hyrox plan", plan, payload["request"])
         cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
                     "locked_by = null where id = %s",
-                    (json.dumps({"plan_id": plan_id, "generator": plan.generator}), job["id"]))
+                    (json.dumps({"plan_id": plan_id, "generator": plan.generator, "ai": ai}), job["id"]))
     return plan_id
+
+
+def ai_outcome(plan: GeneratedPlan, ai_on: bool) -> dict:
+    """Whether the AI wrote the plan and, if not, why, for the job result."""
+    if plan.generator.startswith("ai:"):
+        return {"used": True}
+    if not ai_on:
+        return {"used": False, "reason": "Gemini is off"}
+    tries = [a for a in plan.attempts if "attempt" in a]
+    if not tries:
+        return {"used": False, "reason": "no AI attempt was made"}
+    last = tries[-1]
+    if last.get("error"):
+        return {"used": False, "reason": f"{last['error']}: {last.get('detail', '')}"[:300]}
+    codes = sorted({v["code"] for v in last.get("violations", [])})
+    return {"used": False, "reason": f"broke guardrails after {len(tries)} tries: {', '.join(codes)}"}
 
 
 def fail(conn, job: dict, exc: BaseException) -> None:
@@ -295,11 +325,21 @@ def serve(argv: list[str]) -> int:
             self._send(404, {"error": "not found"})
 
         def do_POST(self):  # noqa: N802
-            if self.path != "/drain":
+            if self.path not in ("/drain", "/check/gemini"):
                 return self._send(404, {"error": "not found"})
             given = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if not hmac.compare_digest(given.encode(), token.encode()):
                 return self._send(401, {"error": "unauthorized"})
+            if self.path == "/check/gemini":
+                planner = default_planner()
+                if planner is None:
+                    from .gemini import GeminiClient
+                    return self._send(503, {"ok": False, "error": GeminiClient.from_env_with_reason()[1]})
+                try:
+                    return self._send(200, planner.client.ping())
+                except Exception as exc:
+                    log("ERROR", f"Gemini check failed: {exc}")
+                    return self._send(503, {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:500]})
             try:
                 self._send(200, {"processed": drain(url, worker_id)})
             except Exception as exc:  # database unreachable
@@ -311,5 +351,6 @@ def serve(argv: list[str]) -> int:
 
     port = int(os.environ.get("PORT", "8080"))
     sys.stderr.write(f"engine worker listening on :{port}\n")
+    default_planner()  # logs whether Gemini is on, and why not
     ThreadingHTTPServer(("", port), Handler).serve_forever()
     return 0

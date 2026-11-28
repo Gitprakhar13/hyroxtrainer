@@ -174,3 +174,85 @@ def test_parse_response_skips_thoughts_and_counts_tokens():
            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5}}
     assert parse_response(raw, u) == {"weeks": []}
     assert (u.calls, u.input_tokens, u.output_tokens) == (1, 10, 5)
+
+
+def test_fallback_reason_and_loud_log(capsys):
+    from hyrox_engine.worker import ai_outcome
+    req = beginner()
+    plan = generate_plan(req, personalizer=GeminiPlanner(FakeGemini(reference(req), fail=True)))
+    out = ai_outcome(plan, True)
+    assert out["used"] is False and out["reason"].startswith("GeminiError: Gemini unavailable")
+    assert ai_outcome(plan, False) == {"used": False, "reason": "Gemini is off"}
+
+
+def test_steps_that_dont_add_up_are_a_warning_not_a_fallback():
+    req = beginner()
+
+    def off_by_a_lot(kind, data, n):
+        if kind == "detail" and n == 2:
+            for s in data["sessions"]:
+                for b in s["blocks"]:
+                    if b.get("exercise_id") == "run" and b.get("sets"):
+                        b["sets"] = 2  # 2 rounds instead of 8: too short for the session
+        return data
+
+    plan = generate_plan(req, personalizer=GeminiPlanner(FakeGemini(reference(req), off_by_a_lot)))
+    assert plan.generator == "ai:gemini"
+    assert any(w["code"] == "steps_dont_add_up" for w in plan.attempts[0]["warnings"])
+
+
+def test_gemini_off_reason(monkeypatch):
+    from hyrox_engine.gemini import GeminiClient
+    monkeypatch.setenv("GEMINI_DISABLED", "1")
+    assert GeminiClient.from_env_with_reason() == (None, "GEMINI_DISABLED=1 is set")
+    monkeypatch.delenv("GEMINI_DISABLED")
+    monkeypatch.setenv("GEMINI_PROJECT", "p")
+    client, reason = GeminiClient.from_env_with_reason()
+    assert reason is None and client.project == "p"
+    assert client.url == "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-2.5-flash:generateContent"
+
+
+def test_client_sends_a_vertex_generate_content_request():
+    """The HTTP request as Vertex AI expects it, against a local stand-in."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from hyrox_engine.gemini import GeminiClient
+    seen = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["path"] = self.path
+            seen["auth"] = self.headers["Authorization"]
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            out = json.dumps({"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}],
+                              "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 2}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    class Local(GeminiClient):
+        @property
+        def url(self):
+            return f"http://127.0.0.1:{srv.server_port}/v1/test:generateContent"
+
+        def _access_token(self):
+            return "tok"
+
+    c = Local(project="p")
+    assert c.ping()["ok"] is True
+    srv.shutdown()
+    body = seen["body"]
+    assert seen["auth"] == "Bearer tok"
+    assert body["systemInstruction"]["parts"][0]["text"]
+    assert body["contents"][0]["role"] == "user"
+    g = body["generationConfig"]
+    assert g["responseMimeType"] == "application/json" and g["responseSchema"]["type"] == "OBJECT"
+    assert g["thinkingConfig"] == {"thinkingBudget": 0}
+    assert c.usage.calls == 1

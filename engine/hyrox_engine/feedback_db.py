@@ -256,6 +256,9 @@ def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
     }
     plan = generate_plan(req, personalizer=planner.with_context(ctx), config=DEFAULT_CONFIG)
     if plan.generator == "template":
+        from .log import log
+        log("ERROR", "AI rebuild fell back to the rule rebuild", plan_id=str(plan_id),
+            attempts=[a for a in plan.attempts if "attempt" in a])
         return None
     return [w for w in plan.weeks if w.start_date >= from_date]
 
