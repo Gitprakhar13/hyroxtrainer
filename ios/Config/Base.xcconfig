@@ -8,6 +8,9 @@ APPLE_TEAM_ID =
 SUPABASE_URL = http:/$()/127.0.0.1:54321
 SUPABASE_ANON_KEY =
 
+// Core API (api/). `npm --prefix api run dev` on this Mac listens on 8080.
+CORE_API_URL = http:/$()/127.0.0.1:8080
+
 GOOGLE_IOS_CLIENT_ID =
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.unset
 

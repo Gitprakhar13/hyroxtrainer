@@ -31,6 +31,10 @@ public struct RootView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $app.showIntake) {
+            IntakeFlow()
+                .interactiveDismissDisabled()
+        }
         .tint(Palette.orange)
     }
 }

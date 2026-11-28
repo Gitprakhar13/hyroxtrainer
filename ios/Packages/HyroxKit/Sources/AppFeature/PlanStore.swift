@@ -1,0 +1,262 @@
+import Foundation
+import HyroxCore
+import Observation
+
+/// The person's own plan: active plan, Today, plan creation and logging.
+/// Shows the last copy it saw while offline (a JSON cache), and refreshes
+/// from the Core API whenever it can. The sample plan is used until there
+/// is an active plan.
+@MainActor
+@Observable
+public final class PlanStore {
+    public enum Generation: Equatable {
+        case idle
+        case building
+        /// A draft to preview and accept.
+        case ready(PlanTree)
+        case failed(String)
+    }
+
+    public private(set) var activePlan: PlanTree?
+    public private(set) var today: Today?
+    public private(set) var plans: [PlanSummary] = []
+    /// Logs for the week on screen, for the done marks.
+    public private(set) var weekLogs: [WorkoutLog] = []
+    public private(set) var generation: Generation = .idle
+    public private(set) var isLoading = false
+    public var errorMessage: String?
+
+    private let api: (any CoreAPI)?
+    private let cache: PlanCache
+    /// Idempotency keys for logs not yet confirmed, by session, so a retry
+    /// after a dropped connection never logs twice.
+    @ObservationIgnored private var pendingLogKeys: [UUID: String] = [:]
+    @ObservationIgnored private var lastPlanFetch: Date?
+
+    public init(api: (any CoreAPI)?, cache: PlanCache = PlanCache()) {
+        self.api = api
+        self.cache = cache
+        activePlan = cache.load(PlanTree.self, "active-plan")
+        today = cache.load(Today.self, "today")
+    }
+
+    public var isAvailable: Bool { api != nil }
+    public var hasOwnPlan: Bool { activePlan != nil }
+
+    /// Refresh Today and the active plan. Quietly keeps the cached copy when offline.
+    public func refresh(day: LocalDay = .today) async {
+        guard let api else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let fresh = try await api.today(day)
+            today = fresh
+            cache.save(fresh, "today")
+            if let planId = fresh.plan?.id {
+                if activePlan?.id != planId || activePlan == nil || isStale {
+                    let plan = try await api.plan(planId)
+                    setActive(plan)
+                }
+            } else {
+                setActive(nil)
+            }
+            if let week = activePlan?.week(for: day) {
+                weekLogs = try await api.logs(from: week.startDate, to: week.startDate.adding(days: 6))
+            } else {
+                weekLogs = []
+            }
+            plans = try await api.plans()
+            errorMessage = nil
+        } catch CoreAPIError.offline, CoreAPIError.signedOut {
+            // Cached copy stays on screen.
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    private var isStale: Bool { (lastPlanFetch.map { Date.now.timeIntervalSince($0) > 300 }) ?? true }
+
+    private func setActive(_ plan: PlanTree?) {
+        activePlan = plan
+        lastPlanFetch = plan == nil ? nil : .now
+        if let plan { cache.save(plan, "active-plan") } else { cache.remove("active-plan") }
+    }
+
+    // MARK: - Building a plan
+
+    /// Send the intake, then poll the job until the draft is ready
+    /// (usually a few seconds; the API's target is under 60 s).
+    public func build(_ answers: IntakeAnswers, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(90)) async {
+        guard let api else { generation = .failed(CoreAPIError.notConfigured.message); return }
+        generation = .building
+        do {
+            let created = try await api.createPlan(answers.request(), idempotencyKey: UUID().uuidString)
+            let clock = ContinuousClock()
+            let deadline = clock.now + timeout
+            while true {
+                let job = try await api.job(created.jobId)
+                if job.isFinished {
+                    guard job.succeeded, let planId = job.result?.planId else {
+                        generation = .failed("We couldn't build that plan. Check your answers and try again.")
+                        return
+                    }
+                    generation = .ready(try await api.plan(planId))
+                    return
+                }
+                if clock.now > deadline {
+                    generation = .failed("Building your plan is taking longer than usual. Try again in a minute.")
+                    return
+                }
+                try await Task.sleep(for: pollEvery)
+            }
+        } catch {
+            generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
+        }
+    }
+
+    /// Accept the previewed draft: it becomes the active plan.
+    public func acceptDraft() async -> Bool {
+        guard let api, case .ready(let draft) = generation else { return false }
+        do {
+            setActive(try await api.accept(plan: draft.id))
+            generation = .idle
+            await refresh()
+            return true
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
+        }
+    }
+
+    public func discardDraft() {
+        // The draft stays on the server, unaccepted, and can be archived later.
+        generation = .idle
+    }
+
+    // MARK: - Plans
+
+    public func switchTo(_ plan: PlanSummary) async {
+        guard let api else { return }
+        do {
+            setActive(plan.status == .draft ? try await api.accept(plan: plan.id) : try await api.activate(plan: plan.id))
+            await refresh()
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    // MARK: - Sessions and logs
+
+    public func skip(_ session: PlannedSession) async {
+        await patch(session, SessionPatch(status: session.status == .skipped ? .planned : .skipped))
+    }
+
+    public func move(_ session: PlannedSession, to day: LocalDay) async {
+        await patch(session, SessionPatch(scheduledOn: day))
+    }
+
+    private func patch(_ session: PlannedSession, _ patch: SessionPatch) async {
+        guard let api, let plan = activePlan else { return }
+        do {
+            _ = try await api.update(session: session.id, patch)
+            setActive(try await api.plan(plan.id))
+            await refresh()
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    /// Log a session. Returns true once the server has it.
+    public func log(_ request: CreateLogRequest) async -> Bool {
+        guard let api else { return false }
+        let slot = request.sessionId ?? UUID()
+        let key = pendingLogKeys[slot] ?? UUID().uuidString
+        pendingLogKeys[slot] = key
+        do {
+            _ = try await api.log(request, idempotencyKey: key)
+            pendingLogKeys[slot] = nil
+            await refresh()
+            return true
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
+        }
+    }
+
+    /// Signed out: forget the person's plan on this device.
+    public func reset() {
+        activePlan = nil
+        today = nil
+        plans = []
+        weekLogs = []
+        generation = .idle
+        pendingLogKeys = [:]
+        lastPlanFetch = nil
+        cache.clear()
+    }
+
+    /// Sessions of the active plan's week that holds the day.
+    public func week(for day: LocalDay = .today) -> PlanWeek? {
+        activePlan?.week(for: day)
+    }
+}
+
+/// Last-seen API responses as JSON files in Application Support, so the
+/// app opens offline straight into the person's plan.
+public struct PlanCache: Sendable {
+    private let directory: URL?
+
+    public init(directory: URL? = PlanCache.defaultDirectory) {
+        self.directory = directory
+        if let directory {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+    }
+
+    /// nil: keep nothing (previews, tests).
+    public static let none = PlanCache(directory: nil)
+
+    public static var defaultDirectory: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("PlanCache", isDirectory: true)
+    }
+
+    public func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+        guard let url = directory?.appendingPathComponent("\(name).json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? Self.decoder.decode(T.self, from: data)
+    }
+
+    public func save<T: Encodable>(_ value: T, _ name: String) {
+        guard let url = directory?.appendingPathComponent("\(name).json"),
+              let data = try? Self.encoder.encode(value) else { return }
+        #if os(iOS)
+        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try? data.write(to: url, options: .atomic)
+        #endif
+    }
+
+    public func remove(_ name: String) {
+        guard let url = directory?.appendingPathComponent("\(name).json") else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    public func clear() {
+        guard let directory else { return }
+        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}

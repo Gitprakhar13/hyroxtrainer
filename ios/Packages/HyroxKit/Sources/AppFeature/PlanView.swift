@@ -6,8 +6,16 @@ struct PlanView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        if let own = app.plans.activePlan {
+            LivePlanView(plan: own)
+        } else {
+            samplePlan
+        }
+    }
+
+    private var samplePlan: some View {
         let plan = app.sample
-        Screen(title: "Plan") {
+        return Screen(title: "Plan") {
             Card {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(plan.totalWeeks)-week journey").font(Typo.headline)

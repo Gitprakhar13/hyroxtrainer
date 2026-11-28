@@ -1,0 +1,193 @@
+import Foundation
+
+public enum CoreAPIError: Error, Equatable, Sendable {
+    /// No Core API URL in the build settings.
+    case notConfigured
+    /// No signed-in (or guest) session yet.
+    case signedOut
+    case offline
+    /// The API answered with an error body.
+    case server(status: Int, code: String, message: String)
+    case decoding(String)
+
+    public var message: String {
+        switch self {
+        case .notConfigured: "The plan service isn't set up in this build yet (CORE_API_URL)."
+        case .signedOut: "Sign in or continue as a guest first."
+        case .offline: "You're offline. Try again when you're connected."
+        case .server(_, _, let message): message
+        case .decoding: "The app and the server disagree. Update the app and try again."
+        }
+    }
+}
+
+/// The calls the app makes to the Core API (api/openapi.yaml). The live
+/// client in the app, a fake in tests and previews.
+public protocol CoreAPI: Sendable {
+    func me() async throws -> Me
+    func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse
+    func job(_ id: UUID) async throws -> JobStatus
+    func plans() async throws -> [PlanSummary]
+    func plan(_ id: UUID) async throws -> PlanTree
+    func accept(plan id: UUID) async throws -> PlanTree
+    func activate(plan id: UUID) async throws -> PlanTree
+    func archive(plan id: UUID) async throws -> PlanTree
+    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession
+    func today(_ day: LocalDay) async throws -> Today
+    func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog
+    func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog]
+}
+
+/// URLSession client. `token` returns the current Supabase access token.
+public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
+    public typealias TokenProvider = @Sendable () async -> String?
+
+    private let baseURL: URL
+    private let session: URLSession
+    private let token: TokenProvider
+
+    public init(baseURL: URL, session: URLSession = .shared, token: @escaping TokenProvider) {
+        self.baseURL = baseURL
+        self.session = session
+        self.token = token
+    }
+
+    public static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        d.dateDecodingStrategy = .custom { decoder in
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            if let date = CoreAPIClient.isoFractional.date(from: raw) ?? CoreAPIClient.iso.date(from: raw) { return date }
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Bad date \(raw)"))
+        }
+        return d
+    }()
+
+    public static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        e.dateEncodingStrategy = .custom { date, encoder in
+            var c = encoder.singleValueContainer()
+            try c.encode(CoreAPIClient.iso.string(from: date))
+        }
+        return e
+    }()
+
+    nonisolated(unsafe) private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    nonisolated(unsafe) private static let iso = ISO8601DateFormatter()
+
+    // MARK: - Endpoints
+
+    public func me() async throws -> Me { try await send("GET", "/v1/me") }
+
+    public func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse {
+        try await send("POST", "/v1/plans", body: request, idempotencyKey: idempotencyKey)
+    }
+
+    public func job(_ id: UUID) async throws -> JobStatus { try await send("GET", "/v1/jobs/\(id.apiString)") }
+
+    public func plans() async throws -> [PlanSummary] {
+        struct List: Decodable { var plans: [PlanSummary] }
+        let list: List = try await send("GET", "/v1/plans")
+        return list.plans
+    }
+
+    public func plan(_ id: UUID) async throws -> PlanTree { try await send("GET", "/v1/plans/\(id.apiString)") }
+
+    public func accept(plan id: UUID) async throws -> PlanTree {
+        try await send("POST", "/v1/plans/\(id.apiString)/accept")
+    }
+
+    public func activate(plan id: UUID) async throws -> PlanTree {
+        try await send("POST", "/v1/plans/\(id.apiString)/activate")
+    }
+
+    public func archive(plan id: UUID) async throws -> PlanTree {
+        try await send("POST", "/v1/plans/\(id.apiString)/archive")
+    }
+
+    public func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
+        try await send("PATCH", "/v1/sessions/\(id.apiString)", body: patch)
+    }
+
+    public func today(_ day: LocalDay) async throws -> Today {
+        try await send("GET", "/v1/today", query: [URLQueryItem(name: "date", value: day.iso)])
+    }
+
+    public func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog {
+        try await send("POST", "/v1/logs", body: request, idempotencyKey: idempotencyKey)
+    }
+
+    public func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog] {
+        struct List: Decodable { var logs: [WorkoutLog] }
+        let list: List = try await send("GET", "/v1/logs", query: [URLQueryItem(name: "from", value: from.iso),
+                                                                  URLQueryItem(name: "to", value: to.iso)])
+        return list.logs
+    }
+
+    // MARK: - Transport
+
+    private struct Empty: Encodable {}
+    private struct ErrorBody: Decodable {
+        struct Inner: Decodable { var code: String; var message: String }
+        var error: Inner
+    }
+
+    private func send<Response: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [],
+                                           idempotencyKey: String? = nil) async throws -> Response {
+        try await send(method, path, query: query, body: Optional<Empty>.none, idempotencyKey: idempotencyKey)
+    }
+
+    private func send<Body: Encodable, Response: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [],
+                                                            body: Body?, idempotencyKey: String? = nil) async throws -> Response {
+        guard let token = await token() else { throw CoreAPIError.signedOut }
+        var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        if !query.isEmpty { components?.queryItems = query }
+        guard let url = components?.url else { throw CoreAPIError.notConfigured }
+
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = method
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let idempotencyKey { request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try Self.encoder.encode(body)
+        }
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError {
+            switch error.code {
+            case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost:
+                throw CoreAPIError.offline
+            default:
+                throw CoreAPIError.server(status: 0, code: "network", message: error.localizedDescription)
+            }
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            if let body = try? Self.decoder.decode(ErrorBody.self, from: data) {
+                throw CoreAPIError.server(status: status, code: body.error.code, message: body.error.message)
+            }
+            throw CoreAPIError.server(status: status, code: "http_\(status)", message: "The server returned \(status).")
+        }
+        do {
+            return try Self.decoder.decode(Response.self, from: data)
+        } catch {
+            throw CoreAPIError.decoding(String(describing: error))
+        }
+    }
+}
+
+extension UUID {
+    /// Lowercase, as Postgres prints it.
+    var apiString: String { uuidString.lowercased() }
+}

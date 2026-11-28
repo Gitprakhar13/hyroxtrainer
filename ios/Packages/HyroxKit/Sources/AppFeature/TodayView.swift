@@ -6,8 +6,16 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        if let own = app.plans.activePlan {
+            LiveTodayView(plan: own)
+        } else {
+            sampleToday
+        }
+    }
+
+    private var sampleToday: some View {
         let plan = app.sample
-        Screen(title: "Today") {
+        return Screen(title: "Today") {
             Card(background: Palette.ink) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 6) {

@@ -41,6 +41,11 @@ public final class SupabaseAuthBackend: AuthBackend, @unchecked Sendable {
         try await client.auth.signOut(scope: .local)
     }
 
+    public func accessToken() async -> String? {
+        // `session` refreshes an expired access token with the refresh token.
+        try? await client.auth.session.accessToken
+    }
+
     // MARK: - Mapping
 
     static func oidc(_ credential: IDTokenCredential) -> OpenIDConnectCredentials {

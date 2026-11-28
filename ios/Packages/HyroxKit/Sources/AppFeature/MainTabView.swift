@@ -2,6 +2,9 @@ import DesignSystem
 import SwiftUI
 
 struct MainTabView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         TabView {
             NavigationStack { TodayView() }
@@ -15,25 +18,25 @@ struct MainTabView: View {
             NavigationStack { ProfileView() }
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
+        .task { await app.plans.refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await app.plans.refresh() } }
+        }
     }
 }
 
 /// Slim bar on every sample screen leading to "Make it mine".
 struct SampleBanner: View {
     @Environment(AppModel.self) private var app
-    @State private var showNextStep = false
 
     var body: some View {
-        let isSignedIn: Bool = {
-            if case .signedIn = app.auth.state { return true }
-            return false
-        }()
         HStack(spacing: 10) {
             Image(systemName: "sparkles").foregroundStyle(Palette.orange)
             Text("Sample plan").font(.system(size: 14, weight: .bold))
             Spacer()
-            Button(isSignedIn ? "Build my plan" : "Make it mine") {
-                if isSignedIn { showNextStep = true } else { app.showSignIn = true }
+            Button("Make it mine") {
+                // A guest account is enough to build a plan; sign-in stays optional.
+                if app.plans.isAvailable { app.startOwnPlan() } else { app.showSignIn = true }
             }
             .font(.system(size: 14, weight: .heavy))
             .padding(.horizontal, 14)
@@ -45,23 +48,19 @@ struct SampleBanner: View {
         .padding(.vertical, 8)
         .foregroundStyle(.white)
         .background(Palette.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .alert("Your own plan is next", isPresented: $showNextStep) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("The three quick steps that build your plan arrive in the next build.")
-        }
     }
 }
 
 /// Shared screen frame: light ground, sample bar on top, scrolling cards.
 struct Screen<Content: View>: View {
     let title: String
+    var showsSampleBanner = true
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                SampleBanner()
+                if showsSampleBanner { SampleBanner() }
                 content
             }
             .padding(.horizontal, Metrics.gutter)

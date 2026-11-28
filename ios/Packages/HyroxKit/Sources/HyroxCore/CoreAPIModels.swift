@@ -1,0 +1,382 @@
+import Foundation
+
+// Swift mirrors of api/openapi.yaml. Keys are snake_case on the wire and
+// camelCase here (the client converts). Keep in step with the spec.
+
+/// A calendar day with no time zone, as the API sends it: "2026-11-30".
+public struct LocalDay: Codable, Hashable, Comparable, Sendable, CustomStringConvertible {
+    public let iso: String
+
+    public init?(iso: String) {
+        guard LocalDay.parse(iso) != nil else { return nil }
+        self.iso = iso
+    }
+
+    public init(_ date: Date, calendar: Calendar = .current) {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        iso = String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
+    }
+
+    public static var today: LocalDay { LocalDay(.now) }
+
+    /// Midnight of this day in the given calendar's time zone.
+    public func date(calendar: Calendar = .current) -> Date {
+        let (y, m, d) = LocalDay.parse(iso) ?? (1970, 1, 1)
+        return calendar.date(from: DateComponents(year: y, month: m, day: d)) ?? .distantPast
+    }
+
+    public func adding(days: Int, calendar: Calendar = .current) -> LocalDay {
+        LocalDay(calendar.date(byAdding: .day, value: days, to: date(calendar: calendar)) ?? date(calendar: calendar), calendar: calendar)
+    }
+
+    public func days(until other: LocalDay, calendar: Calendar = .current) -> Int {
+        calendar.dateComponents([.day], from: date(calendar: calendar), to: other.date(calendar: calendar)).day ?? 0
+    }
+
+    /// "Mon", "Tue", ...
+    public func weekdayShort(calendar: Calendar = .current) -> String {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE"
+        return f.string(from: date(calendar: calendar))
+    }
+
+    public var description: String { iso }
+
+    public static func < (a: LocalDay, b: LocalDay) -> Bool { a.iso < b.iso }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        guard let day = LocalDay(iso: raw) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Not a YYYY-MM-DD date: \(raw)"))
+        }
+        self = day
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(iso)
+    }
+
+    private static func parse(_ s: String) -> (Int, Int, Int)? {
+        let parts = s.split(separator: "-")
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
+              (1...12).contains(m), (1...31).contains(d)
+        else { return nil }
+        return (y, m, d)
+    }
+}
+
+// MARK: - Account and jobs
+
+public struct Me: Decodable, Equatable, Sendable {
+    public var id: UUID
+    public var isGuest: Bool
+    public var email: String?
+    public var username: String?
+    public var displayName: String?
+    public var activePlanId: UUID?
+}
+
+public struct JobStatus: Decodable, Equatable, Sendable {
+    public struct Result: Decodable, Equatable, Sendable {
+        public var planId: UUID?
+        public var generator: String?
+    }
+
+    public var id: UUID
+    public var kind: String
+    public var status: String
+    public var result: Result?
+    public var error: String?
+
+    public var isFinished: Bool { ["succeeded", "failed", "dead"].contains(status) }
+    public var succeeded: Bool { status == "succeeded" }
+}
+
+public struct CreatePlanResponse: Decodable, Equatable, Sendable {
+    public var jobId: UUID
+    public var goalId: UUID
+}
+
+// MARK: - Plans
+
+public enum PlanStatus: String, Codable, Sendable {
+    case draft, active, paused, archived
+}
+
+public struct PlanSummary: Decodable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var tier: String
+    public var status: PlanStatus
+    public var startDate: LocalDay
+    public var endDate: LocalDay
+    public var raceDate: LocalDay?
+    public var goalType: String?
+    public var targetSeconds: Int?
+}
+
+public struct Goal: Codable, Equatable, Sendable {
+    public var raceDate: LocalDay?
+    public var format: String
+    public var division: String
+    public var weightClass: String
+    public var type: String
+    public var targetSeconds: Int?
+}
+
+public struct SegmentTargets: Codable, Equatable, Sendable {
+    public var runSeconds: [Int]
+    public var stationSeconds: [Int]
+    public var roxzoneSeconds: Int
+    public var splitSource: String
+}
+
+public struct Prediction: Codable, Equatable, Sendable {
+    public var totalSeconds: Int
+    public var runSeconds: [Int]
+    public var stationSeconds: [Int]
+    public var roxzoneSeconds: Int
+    /// Predicted minus goal. Positive means time to find.
+    public var gapSeconds: Int?
+    public var stationGapSeconds: [Int]?
+}
+
+public enum SessionStatus: String, Codable, Sendable {
+    case planned, skipped, removed
+}
+
+public struct PlanBlock: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var position: Int
+    public var exerciseId: String?
+    public var label: String
+    public var sets: Int?
+    public var reps: Int?
+    public var distanceM: Int?
+    public var durationS: Int?
+    public var loadKg: Double?
+    public var targetPaceSKm: Int?
+    public var targetRpe: Int?
+    public var notes: String?
+
+    /// "4 x 1000 m at 4:35/km", "3 x 10 at 40 kg", "20 min".
+    public var detail: String {
+        var parts: [String] = []
+        let dose: String? = {
+            if let distanceM { return distanceM >= 1000 && distanceM % 100 == 0
+                ? String(format: "%g km", Double(distanceM) / 1000) : "\(distanceM) m" }
+            if let reps { return "\(reps)" }
+            if let durationS { return durationS >= 60 ? "\(durationS / 60) min" : "\(durationS) s" }
+            return nil
+        }()
+        if let dose { parts.append(sets.map { $0 > 1 ? "\($0) x \(dose)" : dose } ?? dose) }
+        if let targetPaceSKm { parts.append("at \(Pace.format(targetPaceSKm))/km") }
+        if let loadKg, loadKg > 0 { parts.append(String(format: "%g kg", loadKg)) }
+        if let targetRpe, targetPaceSKm == nil { parts.append("RPE \(targetRpe)") }
+        return parts.joined(separator: " ")
+    }
+}
+
+public struct PlannedSession: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var scheduledOn: LocalDay
+    public var type: String
+    public var kind: TrainingKind
+    public var title: String
+    public var targetMinutes: Int
+    public var targetRpe: Int?
+    public var isKey: Bool
+    public var source: String
+    public var status: SessionStatus
+    public var rationale: String?
+    public var blocks: [PlanBlock]
+
+    /// One line for a list row: the first two blocks.
+    public var summary: String {
+        blocks.prefix(2).map { [$0.label, $0.detail].filter { !$0.isEmpty }.joined(separator: " ") }
+            .joined(separator: " · ")
+    }
+}
+
+public struct PlanWeek: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var number: Int
+    public var startDate: LocalDay
+    public var plannedLoad: Int
+    public var isDeload: Bool
+    public var sessions: [PlannedSession]
+}
+
+public struct PlanPhase: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var position: Int
+    public var type: String
+    public var firstWeek: Int
+    public var lastWeek: Int
+    public var focus: String?
+    public var weeks: [PlanWeek]
+
+    public var name: String { type.prefix(1).uppercased() + type.dropFirst() }
+}
+
+public struct PlanTree: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var tier: String
+    public var status: PlanStatus
+    public var startDate: LocalDay
+    public var endDate: LocalDay
+    public var currentVersion: Int
+    public var generator: String
+    public var goal: Goal?
+    public var targets: SegmentTargets?
+    public var prediction: Prediction?
+    public var phases: [PlanPhase]
+
+    public var weeks: [PlanWeek] { phases.flatMap(\.weeks) }
+
+    /// The week that holds the day, else the first week (before the start)
+    /// or the last (after the end).
+    public func week(for day: LocalDay) -> PlanWeek? {
+        let all = weeks
+        return all.last { $0.startDate <= day } ?? all.first
+    }
+
+    public func phase(ofWeek number: Int) -> PlanPhase? {
+        phases.first { (number >= $0.firstWeek) && (number <= $0.lastWeek) }
+    }
+}
+
+// MARK: - Today and logs
+
+public struct TodayPlan: Codable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var raceDate: LocalDay?
+    public var targetSeconds: Int?
+    public var daysToRace: Int?
+}
+
+public struct TodayWeek: Codable, Equatable, Sendable {
+    public var number: Int
+    public var phase: String
+    public var startDate: LocalDay
+    public var isDeload: Bool
+}
+
+public enum LogStatus: String, Codable, CaseIterable, Sendable {
+    case completed, partial, skipped
+
+    public var label: String {
+        switch self {
+        case .completed: "Done"
+        case .partial: "Part of it"
+        case .skipped: "Skipped"
+        }
+    }
+}
+
+public struct WorkoutLog: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var planId: UUID?
+    public var sessionId: UUID?
+    public var completedAt: Date
+    public var status: LogStatus
+    public var kind: String
+    public var durationMinutes: Int?
+    public var rpe: Int?
+    public var painFlag: Bool
+    public var notes: String?
+    public var load: Int
+}
+
+public struct Today: Codable, Equatable, Sendable {
+    public var date: LocalDay
+    public var plan: TodayPlan?
+    public var week: TodayWeek?
+    public var sessions: [PlannedSession]
+    public var nextSession: PlannedSession?
+    public var logs: [WorkoutLog]
+
+    public func log(for session: PlannedSession) -> WorkoutLog? {
+        logs.first { $0.sessionId == session.id }
+    }
+}
+
+// MARK: - Requests
+
+public struct CreatePlanRequest: Encodable, Equatable, Sendable {
+    public struct GoalInput: Encodable, Equatable, Sendable {
+        public var type: String
+        public var targetSeconds: Int?
+        public var raceDate: LocalDay?
+        public var format: String
+        public var division: String
+        public var weightClass: String
+    }
+
+    public struct Benchmarks: Encodable, Equatable, Sendable {
+        public var oneKmS: Int?
+        public var fiveKmS: Int?
+    }
+
+    public var name: String?
+    public var tier: String
+    public var startDate: LocalDay?
+    public var daysPerWeek: Int?
+    public var maxSessionMinutes: Int?
+    public var goal: GoalInput
+    public var benchmarks: Benchmarks?
+}
+
+public struct CreateLogRequest: Encodable, Equatable, Sendable {
+    public var sessionId: UUID?
+    public var completedAt: Date
+    public var kind: String?
+    public var status: LogStatus
+    public var durationMinutes: Int?
+    public var rpe: Int?
+    public var painFlag: Bool
+    public var notes: String?
+
+    public init(sessionId: UUID?, completedAt: Date = .now, kind: String? = nil, status: LogStatus,
+                durationMinutes: Int?, rpe: Int?, painFlag: Bool = false, notes: String? = nil) {
+        self.sessionId = sessionId
+        self.completedAt = completedAt
+        self.kind = kind
+        self.status = status
+        self.durationMinutes = status == .skipped ? nil : durationMinutes
+        self.rpe = status == .skipped ? nil : rpe
+        self.painFlag = painFlag
+        self.notes = notes.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
+}
+
+public struct SessionPatch: Encodable, Equatable, Sendable {
+    public var status: SessionStatus?
+    public var scheduledOn: LocalDay?
+
+    public init(status: SessionStatus? = nil, scheduledOn: LocalDay? = nil) {
+        self.status = status
+        self.scheduledOn = scheduledOn
+    }
+}
+
+// MARK: - Formatting
+
+public enum Pace {
+    /// 275 -> "4:35"
+    public static func format(_ secondsPerKm: Int) -> String {
+        String(format: "%d:%02d", secondsPerKm / 60, secondsPerKm % 60)
+    }
+}
+
+/// The eight Hyrox stations in race order.
+public enum Stations {
+    public static let names = ["SkiErg", "Sled push", "Sled pull", "Burpee broad jumps",
+                               "Rowing", "Farmers carry", "Sandbag lunges", "Wall balls"]
+}

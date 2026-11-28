@@ -42,6 +42,10 @@ targets:
         # Read by HyroxCore.AppConfig.
         SupabaseURL: "$(SUPABASE_URL)"
         SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
+        CoreAPIURL: "$(CORE_API_URL)"
+        # Lets the simulator reach a Core API running on this Mac over http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         # Read by the Google Sign-In SDK.
         GIDClientID: "$(GOOGLE_IOS_CLIENT_ID)"
         CFBundleURLTypes:

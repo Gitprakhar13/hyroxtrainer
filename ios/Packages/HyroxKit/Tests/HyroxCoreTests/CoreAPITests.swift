@@ -1,0 +1,194 @@
+import XCTest
+@testable import HyroxCore
+
+/// Decoding real Core API responses, request encoding, and the client's
+/// transport (headers, errors) over a stubbed URLSession.
+final class CoreAPIModelTests: XCTestCase {
+    func fixture(_ name: String) throws -> Data {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+        return try Data(contentsOf: url)
+    }
+
+    func testDecodesPlanTree() throws {
+        let plan = try CoreAPIClient.decoder.decode(PlanTree.self, from: fixture("plan"))
+        XCTAssertEqual(plan.status, .active)
+        XCTAssertEqual(plan.phases.map(\.name), ["Base", "Build", "Peak", "Taper"])
+        XCTAssertEqual(plan.weeks.count, 15)
+        XCTAssertEqual(plan.goal?.targetSeconds, 5400)
+        XCTAssertEqual(plan.goal?.raceDate?.iso, "2027-03-13")
+        XCTAssertEqual(plan.targets?.stationSeconds.count, 8)
+        XCTAssertNotNil(plan.prediction)
+        let first = try XCTUnwrap(plan.weeks.first?.sessions.first)
+        XCTAssertEqual(first.kind, .run)
+        XCTAssertFalse(first.blocks.isEmpty)
+        // Every session's blocks render a non-empty line.
+        for session in plan.weeks.flatMap(\.sessions) {
+            XCTAssertFalse(session.summary.isEmpty, session.title)
+        }
+        XCTAssertEqual(plan.week(for: LocalDay(iso: "2026-12-09")!)?.number, 2)
+        XCTAssertEqual(plan.week(for: LocalDay(iso: "2026-01-01")!)?.number, 1)
+        XCTAssertEqual(plan.phase(ofWeek: 15)?.type, "taper")
+    }
+
+    func testDecodesTodayJobPlansAndError() throws {
+        let today = try CoreAPIClient.decoder.decode(Today.self, from: fixture("today"))
+        XCTAssertEqual(today.plan?.daysToRace, 103)
+        XCTAssertEqual(today.week?.phase, "base")
+        let session = try XCTUnwrap(today.sessions.first)
+        let log = try XCTUnwrap(today.log(for: session))
+        XCTAssertEqual(log.status, .completed)
+        XCTAssertEqual(log.load, 270)
+
+        let job = try CoreAPIClient.decoder.decode(JobStatus.self, from: fixture("job"))
+        XCTAssertTrue(job.succeeded && job.isFinished)
+        XCTAssertNotNil(job.result?.planId)
+
+        struct List: Decodable { var plans: [PlanSummary] }
+        let list = try CoreAPIClient.decoder.decode(List.self, from: fixture("plans"))
+        XCTAssertEqual(list.plans.first?.status, .active)
+    }
+
+    func testEncodesRequestsInSnakeCase() throws {
+        var answers = IntakeAnswers()
+        answers.goal = .target(seconds: 5400)
+        answers.fiveK = .from20to25
+        answers.raceDate = LocalDay(iso: "2027-03-13")!.date()
+        answers.daysPerWeek = 5
+        let today = LocalDay(iso: "2026-11-28")!
+        let json = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(answers.request(today: today))) as! [String: Any]
+        XCTAssertEqual(json["tier"] as? String, "racer")
+        XCTAssertEqual(json["start_date"] as? String, "2026-11-28")
+        XCTAssertEqual(json["days_per_week"] as? Int, 5)
+        let goal = json["goal"] as! [String: Any]
+        XCTAssertEqual(goal["target_seconds"] as? Int, 5400)
+        XCTAssertEqual(goal["race_date"] as? String, "2027-03-13")
+        XCTAssertEqual(goal["weight_class"] as? String, "men")
+        XCTAssertEqual((json["benchmarks"] as? [String: Any])?["five_km_s"] as? Int, 1350)
+
+        let log = CreateLogRequest(sessionId: nil, completedAt: Date(timeIntervalSince1970: 0), status: .skipped,
+                                   durationMinutes: 40, rpe: 6, notes: "  ")
+        let body = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(log)) as! [String: Any]
+        XCTAssertEqual(body["completed_at"] as? String, "1970-01-01T00:00:00Z")
+        XCTAssertNil(body["duration_minutes"], "skipped logs carry no duration")
+        XCTAssertNil(body["notes"], "blank notes are dropped")
+        XCTAssertEqual(body["pain_flag"] as? Bool, false)
+    }
+
+    func testFinishGoalIsFinisherWithNoTime() {
+        let request = IntakeAnswers().request(today: LocalDay(iso: "2026-11-28")!)
+        XCTAssertEqual(request.tier, "finisher")
+        XCTAssertEqual(request.goal.type, "finish")
+        XCTAssertNil(request.goal.targetSeconds)
+        XCTAssertNil(request.goal.raceDate)
+        XCTAssertNil(request.benchmarks)
+        XCTAssertEqual(request.name, "Training block")
+    }
+
+    func testRaceDateMustBeTwoWeeksOut() {
+        let today = LocalDay(iso: "2026-11-28")!
+        var a = IntakeAnswers()
+        XCTAssertNil(a.raceDateProblem(today: today))
+        a.raceDate = today.adding(days: 3).date()
+        XCTAssertNotNil(a.raceDateProblem(today: today))
+        a.raceDate = today.adding(days: 30).date()
+        XCTAssertNil(a.raceDateProblem(today: today))
+    }
+
+    func testLocalDay() {
+        XCTAssertNil(LocalDay(iso: "2026-13-01"))
+        XCTAssertNil(LocalDay(iso: "26-1-1"))
+        let d = LocalDay(iso: "2026-11-30")!
+        XCTAssertEqual(d.adding(days: 2).iso, "2026-12-02")
+        XCTAssertEqual(d.days(until: LocalDay(iso: "2027-03-13")!), 103)
+        XCTAssertEqual(d.weekdayShort(), "Mon")
+        XCTAssertLessThan(d, d.adding(days: 1))
+    }
+
+    func testBlockDetail() {
+        func block(_ f: (inout PlanBlock) -> Void) -> String {
+            var b = PlanBlock(id: UUID(), position: 1, label: "x")
+            f(&b)
+            return b.detail
+        }
+        XCTAssertEqual(block { $0.sets = 6; $0.distanceM = 1000; $0.targetPaceSKm = 275 }, "6 x 1 km at 4:35/km")
+        XCTAssertEqual(block { $0.sets = 3; $0.distanceM = 50; $0.loadKg = 24 }, "3 x 50 m 24 kg")
+        XCTAssertEqual(block { $0.sets = 4; $0.reps = 5; $0.targetRpe = 7 }, "4 x 5 RPE 7")
+        XCTAssertEqual(block { $0.durationS = 1200 }, "20 min")
+    }
+}
+
+extension PlanBlock {
+    init(id: UUID, position: Int, label: String) {
+        self.init(id: id, position: position, exerciseId: nil, label: label, sets: nil, reps: nil, distanceM: nil,
+                  durationS: nil, loadKg: nil, targetPaceSKm: nil, targetRpe: nil, notes: nil)
+    }
+}
+
+// MARK: - Transport
+
+final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
+    nonisolated(unsafe) static var lastRequest: URLRequest?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lastRequest = request
+        let (status, data) = Self.handler?(request) ?? (500, Data())
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+final class CoreAPIClientTests: XCTestCase {
+    func client(token: String? = "tok") -> CoreAPIClient {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        return CoreAPIClient(baseURL: URL(string: "http://127.0.0.1:8080")!, session: URLSession(configuration: config),
+                             token: { token })
+    }
+
+    func testSendsBearerIdempotencyKeyAndBody() async throws {
+        StubProtocol.handler = { _ in (202, Data(#"{"job_id":"00000000-0000-0000-0000-000000000001","goal_id":"00000000-0000-0000-0000-000000000002"}"#.utf8)) }
+        let out = try await client().createPlan(IntakeAnswers().request(), idempotencyKey: "k1")
+        XCTAssertEqual(out.jobId.uuidString.lowercased(), "00000000-0000-0000-0000-000000000001")
+        let req = try XCTUnwrap(StubProtocol.lastRequest)
+        XCTAssertEqual(req.url?.absoluteString, "http://127.0.0.1:8080/v1/plans")
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer tok")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Idempotency-Key"), "k1")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Content-Type"), "application/json")
+    }
+
+    func testTodayPassesTheLocalDate() async throws {
+        let today = try CoreAPIModelTests().fixture("today")
+        StubProtocol.handler = { _ in (200, today) }
+        _ = try await client().today(LocalDay(iso: "2026-11-30")!)
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.absoluteString, "http://127.0.0.1:8080/v1/today?date=2026-11-30")
+    }
+
+    func testMapsErrorBodies() async throws {
+        let body = try CoreAPIModelTests().fixture("error")
+        StubProtocol.handler = { _ in (404, body) }
+        do {
+            _ = try await client().plan(UUID())
+            XCTFail("expected an error")
+        } catch let error as CoreAPIError {
+            XCTAssertEqual(error, .server(status: 404, code: "not_found", message: "Plan not found"))
+        }
+    }
+
+    func testNoTokenMeansSignedOut() async {
+        do {
+            _ = try await client(token: nil).me()
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? CoreAPIError, .signedOut)
+        }
+    }
+}
