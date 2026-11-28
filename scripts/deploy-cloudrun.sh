@@ -83,12 +83,22 @@ API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='v
 
 echo "==> Scheduling the retry sweep"
 TOKEN="$(gcloud secrets versions access latest --secret hyrox-worker-token)"
+# Runs a gcloud command quietly; on failure prints its error with the token
+# blanked out, so the token never reaches the terminal.
+redacted() {
+  local err
+  if ! err="$("$@" 2>&1 >/dev/null)"; then
+    printf '%s\n' "${err//$TOKEN/[token hidden]}" >&2
+    return 1
+  fi
+}
 SWEEP=(--location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
-       --headers "Authorization=Bearer $TOKEN" --attempt-deadline 120s --quiet)
+       --attempt-deadline 120s --quiet)
+# create takes --headers; update takes --update-headers.
 if gcloud scheduler jobs describe hyrox-engine-sweep --location "$SCHEDULER_REGION" >/dev/null 2>&1; then
-  gcloud scheduler jobs update http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null
+  redacted gcloud scheduler jobs update http hyrox-engine-sweep "${SWEEP[@]}" --update-headers "Authorization=Bearer $TOKEN"
 else
-  gcloud scheduler jobs create http hyrox-engine-sweep "${SWEEP[@]}" >/dev/null
+  redacted gcloud scheduler jobs create http hyrox-engine-sweep "${SWEEP[@]}" --headers "Authorization=Bearer $TOKEN"
 fi
 unset TOKEN
 
