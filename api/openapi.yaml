@@ -21,6 +21,43 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "401": { $ref: "#/components/responses/Error" }
 
+  /v1/me/consents:
+    get:
+      summary: Live consents
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consents]
+                properties:
+                  consents: { type: array, items: { $ref: "#/components/schemas/Consent" } }
+    post:
+      summary: Grant a consent (idempotent while it is live)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, policy_version]
+              properties:
+                scope: { type: string, enum: [health_data, ai_processing, friend_sharing] }
+                policy_version: { type: string, maxLength: 20 }
+      responses:
+        "201": { description: Granted, content: { application/json: { schema: { $ref: "#/components/schemas/Consent" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /v1/me/consents/{scope}:
+    delete:
+      summary: Revoke a consent
+      parameters:
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [health_data, ai_processing, friend_sharing] } }
+      responses:
+        "204": { description: Revoked }
+
   /v1/jobs/{id}:
     get:
       summary: Poll a queued job
@@ -200,6 +237,13 @@ components:
                   issues: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
 
   schemas:
+    Consent:
+      type: object
+      required: [scope, policy_version, granted_at]
+      properties:
+        scope: { type: string, enum: [health_data, ai_processing, friend_sharing] }
+        policy_version: { type: string }
+        granted_at: { type: string, format: date-time }
     Me:
       type: object
       properties:
