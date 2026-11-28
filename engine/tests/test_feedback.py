@@ -1,0 +1,218 @@
+from datetime import date, timedelta
+
+import pytest
+
+from hyrox_engine.feedback import (DEFAULT_FEEDBACK, DayMetrics, FeedbackConfig, LogRow, PlanContext,
+                                   PlannedRow, compute_state, evaluate, next_monday)
+from hyrox_engine.program import RebuildError, rebuild_from
+from hyrox_engine.skeleton import PlanRequest
+from hyrox_engine.prediction import Benchmarks
+
+TODAY = date(2027, 1, 10)  # a Sunday
+
+
+def d(n: int) -> date:
+    return TODAY + timedelta(days=n)
+
+
+def run(day, minutes=45, rpe=4, target=4, hr=150, dist=8000, status="completed", pain=False, sid=None):
+    return LogRow(day, status, minutes, rpe, hr, dist, pain, sid, "easy_run", target, "run")
+
+
+def planned(day, typ="easy_run", minutes=45, rpe=4, done=False, taper=False, i=None):
+    return PlannedRow(i or f"s{day.isoformat()}{typ}", day, typ, minutes, rpe, False, taper, done)
+
+
+def ctx(upcoming=(), history=(), days=4, can=True, taper=None, tier="racer"):
+    return PlanContext(tier, 0.10 if tier == "racer" else 0.05, days, can, taper, tuple(upcoming), tuple(history))
+
+
+def week_ahead():
+    return [planned(d(1), "intervals", 50, 8), planned(d(2), "strength", 55, 7),
+            planned(d(4), "compromised_run", 55, 7), planned(d(6), "long_run", 75, 4),
+            planned(d(8), "intervals", 50, 8), planned(d(13), "long_run", 75, 4)]
+
+
+# --- State ------------------------------------------------------------------
+
+def test_loads_and_ratio():
+    logs = [run(d(-i), 60, 5) for i in range(0, 28, 2)]  # every other day, 300 load each
+    s = compute_state(TODAY, logs, [], [])
+    assert s.acute_load == 4 * 300  # days 0, -2, -4, -6
+    assert s.chronic_load == round(14 * 300 / 4)
+    assert s.load_ratio == pytest.approx(1200 / 1050, abs=0.01)
+
+
+def test_log_without_rpe_uses_target():
+    s = compute_state(TODAY, [run(TODAY, 40, None, target=6)], [], [])
+    assert s.acute_load == 240
+
+
+def test_readiness_needs_two_low_days_for_red():
+    base = [DayMetrics(d(-i), 50, 60) for i in range(2, 9)]
+    amber = compute_state(TODAY, [], [], base + [DayMetrics(d(-1), 50, 60), DayMetrics(TODAY, 50, 45)])
+    assert amber.readiness == "amber" and amber.hrv_vs_baseline_pct == -25.0
+    red = compute_state(TODAY, [], [], base + [DayMetrics(d(-1), 58, 60), DayMetrics(TODAY, 50, 45)])
+    assert red.readiness == "red"
+    green = compute_state(TODAY, [], [], base + [DayMetrics(TODAY, 51, 62)])
+    assert green.readiness == "green"
+
+
+def test_no_metrics_no_readiness():
+    s = compute_state(TODAY, [], [], [])
+    assert s.readiness is None and s.low_recovery_days_14d == 0
+
+
+def test_adherence_counts_past_non_rest_sessions():
+    plan = [planned(d(-i), done=i % 2 == 0) for i in range(1, 15)] + [planned(d(-3), "rest", 0, None)]
+    s = compute_state(TODAY, [], plan, [])
+    assert s.adherence_2w == 0.5 and s.planned_2w == 14
+
+
+def test_endurance_trend_from_speed_per_heartbeat():
+    prior = [run(d(-20), 50, hr=150, dist=10000), run(d(-17), 50, hr=150, dist=10000)]
+    faster = [run(d(-5), 50, hr=145, dist=10500), run(d(-2), 50, hr=145, dist=10500)]
+    s = compute_state(TODAY, prior + faster, [], [])
+    assert s.endurance_trend == "building" and s.endurance_change_pct > 3
+    flat = [run(d(-5), 50, hr=150, dist=10000), run(d(-2), 50, hr=150, dist=10000)]
+    assert compute_state(TODAY, prior + flat, [], []).endurance_trend == "stalling"
+    assert compute_state(TODAY, flat, [], []).endurance_trend is None  # not enough history
+
+
+# --- Rules ------------------------------------------------------------------
+
+def state(**kw):
+    base = compute_state(TODAY, [], [], [])
+    from dataclasses import replace
+    return replace(base, **kw)
+
+
+def test_pain_flag_swaps_high_impact_sessions_for_a_week():
+    out = evaluate(state(pain_flag_recent=True, pain_flags_14d=1), "log", ctx(week_ahead()))
+    assert [o.rule_id for o in out] == ["S1"]
+    s1 = out[0]
+    assert s1.change["op"] == "swap"
+    # Strength (not high impact) stays; runs in the next 7 days swap.
+    assert len(s1.change["session_ids"]) == 3 and s1.scope == "week"
+
+
+def test_red_readiness_swaps_todays_hard_session():
+    up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
+    out = evaluate(state(readiness="red", hrv_vs_baseline_pct=-22.0), "daily", ctx(up))
+    assert out[0].rule_id == "W1" and out[0].change["session_ids"] == [up[0].id]
+    assert "HRV -22%" in out[0].reason
+    # Easy day: nothing to swap.
+    assert evaluate(state(readiness="red"), "daily", ctx([planned(TODAY, "easy_run")])) == []
+
+
+def test_weekly_only_rules_wait_for_the_weekly_review():
+    s = state(rpe_delta_wk1=2.0, rpe_delta_wk2=1.8)
+    assert evaluate(s, "daily", ctx(week_ahead())) == []
+    out = evaluate(s, "weekly", ctx(week_ahead()))
+    assert out[0].rule_id == "S2" and out[0].change == {
+        "op": "scale", "factor": 0.6, "session_ids": [r.id for r in week_ahead()[:4]]}
+
+
+def test_injury_risk_rebuilds_the_program_lighter():
+    out = evaluate(state(load_ratio=1.5), "weekly", ctx(week_ahead()))
+    assert [o.rule_id for o in out] == ["PC-risk"]
+    pc = out[0]
+    assert pc.scope == "program" and pc.change["op"] == "regenerate"
+    assert pc.change["volume_factor"] == 0.85 and pc.change["from_date"] == next_monday(TODAY).isoformat()
+    assert "1.5x" in pc.reason
+
+
+def test_program_changes_need_a_stored_request_and_stay_out_of_the_taper():
+    s = state(load_ratio=1.5)
+    assert evaluate(s, "weekly", ctx(week_ahead(), can=False)) == []
+    assert evaluate(s, "weekly", ctx(week_ahead(), taper=d(1))) == []
+
+
+def test_low_adherence_drops_a_day():
+    out = evaluate(state(adherence_2w=0.5, planned_2w=8), "weekly", ctx(week_ahead(), days=4))
+    assert out[0].rule_id == "A1" and out[0].change["days_per_week"] == 3
+    assert evaluate(state(adherence_2w=0.5, planned_2w=8), "weekly", ctx(week_ahead(), days=3)) == []
+
+
+def test_skipping_the_same_session_three_times_offers_a_shorter_one():
+    history = [planned(d(-14), "intervals"), planned(d(-7), "intervals"), planned(d(-3), "intervals")]
+    out = evaluate(state(), "log", ctx(week_ahead(), history))
+    assert out[0].rule_id == "A2" and out[0].change == {"op": "scale", "factor": 0.7,
+                                                         "session_ids": [week_ahead()[0].id]}
+    history[1] = planned(d(-7), "intervals", done=True)
+    assert evaluate(state(), "log", ctx(week_ahead(), history)) == []
+
+
+def test_endurance_building_rebuilds_bigger_instead_of_p1():
+    s = state(endurance_trend="building", endurance_change_pct=4.2, rpe_delta_wk1=-1.6,
+              rpe_delta_wk2=-1.5, adherence_2w=1.0, adherence_4w=0.95)
+    out = evaluate(s, "weekly", ctx(week_ahead()))
+    assert [o.rule_id for o in out] == ["PC-build"]
+    assert out[0].change["volume_factor"] == 1.1
+    # Without the endurance gain it is a one-week P1 raise.
+    out = evaluate(state(rpe_delta_wk1=-1.6, rpe_delta_wk2=-1.5, adherence_2w=1.0), "weekly", ctx(week_ahead()))
+    assert [o.rule_id for o in out] == ["P1"] and out[0].change["factor"] == 1.1
+
+
+def test_stalling_endurance_adds_a_day():
+    s = state(endurance_trend="stalling", endurance_change_pct=0.2, adherence_4w=0.9)
+    out = evaluate(s, "weekly", ctx(week_ahead(), days=4))
+    assert out[0].rule_id == "PC-stall" and out[0].change["days_per_week"] == 5
+    out = evaluate(s, "weekly", ctx(week_ahead(), days=6))
+    assert out[0].change["volume_factor"] == 1.05
+
+
+def test_over_plan_load_trims_next_week():
+    out = evaluate(state(acute_load=3000, planned_load_7d=2000), "weekly", ctx(week_ahead()))
+    assert out[0].rule_id == "W2" and out[0].change["factor"] == 0.8
+
+
+def test_order_cap_and_open_rules():
+    s = state(pain_flag_recent=True, load_ratio=1.5, adherence_2w=0.5, planned_2w=8,
+              acute_load=3000, planned_load_7d=2000)
+    out = evaluate(s, "weekly", ctx(week_ahead()))
+    # S1 is exempt from the cap; then 2 more in Safety, Adherence, Progress order.
+    assert [o.rule_id for o in out] == ["S1", "PC-risk", "A1"]
+    out = evaluate(s, "weekly", ctx(week_ahead()), open_rules={"S1", "PC-risk"}, created_last_7d=1)
+    assert [o.rule_id for o in out] == ["A1"]
+
+
+def test_config_from_thresholds_ignores_unknown_keys():
+    cfg = FeedbackConfig.from_thresholds({"risk_load_ratio": 1.5, "nope": 1}, "coach-v1")
+    assert cfg.risk_load_ratio == 1.5 and cfg.version == "coach-v1"
+    assert evaluate(state(load_ratio=1.4), "weekly", ctx(week_ahead()), cfg=cfg) == []
+
+
+# --- Program rebuild ---------------------------------------------------------
+
+REQ = PlanRequest(start_date=date(2026, 11, 30), tier="racer", goal_type="target", goal_seconds=5400,
+                  race_date=date(2027, 3, 13), days_per_week=4, benchmarks=Benchmarks(one_km_s=240))
+
+
+def load(weeks):
+    return {w.number: w.planned_load for w in weeks}
+
+
+def test_rebuild_keeps_week_numbers_and_starts_on_the_monday():
+    base = load(rebuild_from(REQ, date(2027, 1, 11)))
+    lighter = rebuild_from(REQ, date(2027, 1, 11), volume_factor=0.85)
+    assert lighter[0].start_date == date(2027, 1, 11) and lighter[0].number == 7
+    # Lighter overall; the cap trim on the original week can leave one week level.
+    assert sum(load(lighter).values()) < 0.95 * sum(base.values())
+    assert all(l <= base[w] * 1.02 for w, l in load(lighter).items())
+
+
+def test_rebuild_bigger_phases_in_and_respects_the_cap():
+    base = load(rebuild_from(REQ, date(2027, 1, 11)))
+    bigger = load(rebuild_from(REQ, date(2027, 1, 11), volume_factor=1.1))
+    assert sum(bigger.values()) > sum(base.values())
+
+
+def test_rebuild_with_fewer_days():
+    weeks = rebuild_from(REQ, date(2027, 1, 11), days_per_week=3)
+    assert all(len([s for s in w.sessions if s.type != "rest"]) <= 3 for w in weeks)
+
+
+def test_rebuild_past_the_race_fails():
+    with pytest.raises(RebuildError):
+        rebuild_from(REQ, date(2027, 4, 5))

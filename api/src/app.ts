@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { requireUser, type Verifier } from "./auth.js";
 import type { Db } from "./db.js";
 import { ApiError, toResponse } from "./errors.js";
+import { feedbackRoutes } from "./routes/feedback.js";
 import { logsRoutes } from "./routes/logs.js";
 import { meRoutes } from "./routes/me.js";
 import { plansRoutes } from "./routes/plans.js";
@@ -36,8 +37,11 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
     await next();
   });
   v1.route("/", meRoutes(deps.db));
-  v1.route("/", plansRoutes(deps.db, deps.wakeWorker ?? (async () => {})));
-  for (const routes of [sessionsRoutes, todayRoutes, logsRoutes]) {
+  const wake = deps.wakeWorker ?? (async () => {});
+  v1.route("/", plansRoutes(deps.db, wake));
+  v1.route("/", logsRoutes(deps.db, wake));
+  v1.route("/", feedbackRoutes(deps.db, wake));
+  for (const routes of [sessionsRoutes, todayRoutes]) {
     v1.route("/", routes(deps.db));
   }
   app.route("/v1", v1);

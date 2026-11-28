@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { tx, type Db, type Tx } from "../db.js";
 import { ApiError, notFound } from "../errors.js";
+import type { WakeWorker } from "../worker.js";
+import { queueEvaluate } from "./feedback.js";
 import { uuidParam } from "./plans.js";
 
 const BlockResult = z.object({
@@ -78,7 +80,7 @@ export async function loadLogs(q: Db | Tx, userId: string, where: string, params
   }));
 }
 
-export function logsRoutes(db: Db) {
+export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
   const app = new Hono();
 
   /**
@@ -152,8 +154,11 @@ export function logsRoutes(db: Db) {
            r.duration_s ?? null, r.load_kg ?? null, r.pace_s_km ?? null],
         );
       }
+      // New evidence for the adjustment rules (pain flags, skipped sessions).
+      await queueEvaluate(q, userId, "log", body.completed_at.slice(0, 10));
       return { id: logId, created: true };
     });
+    if (created && body.pain_flag) await wakeWorker();
 
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
     return c.json(log, created ? 201 : 200);
@@ -187,6 +192,10 @@ export function logsRoutes(db: Db) {
     }
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
     if (!log) throw notFound("Log");
+    if (fields.length && (body.pain_flag !== undefined || body.rpe !== undefined || body.status !== undefined)) {
+      await queueEvaluate(db, userId, "log", new Date(log.completed_at).toISOString().slice(0, 10));
+      if (body.pain_flag) await wakeWorker();
+    }
     return c.json(log);
   });
 

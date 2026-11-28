@@ -44,7 +44,7 @@ paths:
               type: object
               required: [scope, policy_version]
               properties:
-                scope: { type: string, enum: [health_data, ai_processing, friend_sharing] }
+                scope: { type: string, enum: [health_data, ai_processing, friend_sharing, health_sync] }
                 policy_version: { type: string, maxLength: 20 }
       responses:
         "201": { description: Granted, content: { application/json: { schema: { $ref: "#/components/schemas/Consent" } } } }
@@ -54,7 +54,7 @@ paths:
     delete:
       summary: Revoke a consent
       parameters:
-        - { name: scope, in: path, required: true, schema: { type: string, enum: [health_data, ai_processing, friend_sharing] } }
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [health_data, ai_processing, friend_sharing, health_sync] } }
       responses:
         "204": { description: Revoked }
 
@@ -210,6 +210,108 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/me/daily-metrics:
+    put:
+      summary: Upload daily health signals (needs the health_sync consent)
+      description: Upsert per date (the phone's local date). Queues a recompute of the athlete state and the daily rules.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [days]
+              properties:
+                days:
+                  type: array
+                  minItems: 1
+                  maxItems: 60
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [date]
+                    properties:
+                      date: { type: string, format: date }
+                      resting_hr: { type: integer, minimum: 30, maximum: 120 }
+                      hrv_ms: { type: number, minimum: 5, maximum: 300, description: SDNN }
+                      sleep_minutes: { type: integer, minimum: 0, maximum: 1080 }
+                      vo2max: { type: number, minimum: 10, maximum: 90 }
+                      active_energy_kcal: { type: integer, minimum: 0, maximum: 10000 }
+                      sources: { type: array, maxItems: 10, items: { type: string, maxLength: 40 } }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stored: { type: integer }
+                  job_id: { type: string, format: uuid }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /v1/me/athlete-state:
+    get:
+      summary: The latest athlete state (fitness, fatigue, readiness, adherence)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AthleteState" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/suggestions:
+    get:
+      summary: Suggestions, newest first (pending by default, up to 20)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, applying, accepted, declined, expired, all] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+
+  /v1/suggestions/{id}/accept:
+    post:
+      summary: Accept a suggestion; the engine applies it as a new plan version
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/IdempotencyKeyOptional" }]
+      responses:
+        "202":
+          description: Applying; poll the job, then refresh the plan or Today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string, format: uuid }
+                  suggestion: { $ref: "#/components/schemas/Suggestion" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/suggestions/{id}/decline:
+    post:
+      summary: Decline a suggestion, optionally saying why
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: Declined
+          content:
+            application/json:
+              schema: { type: object, properties: { suggestion: { $ref: "#/components/schemas/Suggestion" } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -232,7 +334,7 @@ components:
                 type: object
                 required: [code, message]
                 properties:
-                  code: { type: string, examples: [unauthorized, not_found, invalid_request, conflict, consent_required, day_taken, outside_week, after_race] }
+                  code: { type: string, examples: [unauthorized, not_found, invalid_request, conflict, consent_required, not_pending, day_taken, outside_week, after_race] }
                   message: { type: string }
                   issues: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
 
@@ -241,7 +343,7 @@ components:
       type: object
       required: [scope, policy_version, granted_at]
       properties:
-        scope: { type: string, enum: [health_data, ai_processing, friend_sharing] }
+        scope: { type: string, enum: [health_data, ai_processing, friend_sharing, health_sync] }
         policy_version: { type: string }
         granted_at: { type: string, format: date-time }
     Me:
@@ -428,8 +530,69 @@ components:
         sessions: { type: array, items: { $ref: "#/components/schemas/Session" } }
         next_session: { oneOf: [{ $ref: "#/components/schemas/Session" }, { type: "null" }] }
         logs: { type: array, items: { $ref: "#/components/schemas/Log" } }
-        readiness: { type: "null", description: Arrives in step 3 }
-        suggestion: { type: "null", description: Arrives in step 3 }
+        readiness: { oneOf: [{ $ref: "#/components/schemas/Readiness" }, { type: "null" }] }
+        suggestion: { oneOf: [{ $ref: "#/components/schemas/Suggestion" }, { type: "null" }] }
+
+    Readiness:
+      type: object
+      description: From today's HRV and resting heart rate against the 7 days before. Red = low two days running.
+      properties:
+        date: { type: string, format: date }
+        status: { type: string, enum: [green, amber, red] }
+        hrv_vs_baseline_pct: { type: [number, "null"] }
+        resting_hr_vs_baseline_bpm: { type: [number, "null"] }
+
+    Suggestion:
+      type: object
+      description: A plan change the athlete accepts or declines. Nothing is applied without an accept.
+      properties:
+        id: { type: string, format: uuid }
+        plan_id: { type: string, format: uuid }
+        rule_id: { type: string, examples: [S1, S2, W1, A1, A2, P1, W2, PC-risk, PC-build, PC-stall] }
+        group: { type: string, enum: [safety, goal, adherence, progress] }
+        scope: { type: string, enum: [today, week, program] }
+        title: { type: string }
+        reason: { type: string, description: One line, shown on the card }
+        evidence: { type: object, description: The numbers behind it }
+        change:
+          type: object
+          description: |
+            swap {session_ids, to: recovery}; scale {session_ids, factor};
+            regenerate {from_date, volume_factor?, days_per_week?} rebuilds the weeks ahead.
+          properties:
+            op: { type: string, enum: [swap, scale, regenerate] }
+        affects:
+          type: object
+          properties:
+            from: { type: string, format: date }
+            to: { type: [string, "null"], format: date }
+            sessions: { type: integer, description: Sessions changed; 0 for a program rebuild }
+        status: { type: string, enum: [pending, applying, accepted, declined, expired] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+
+    AthleteState:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        plan_id: { type: [string, "null"], format: uuid }
+        acute_load: { type: integer, description: Minutes x RPE, last 7 days }
+        chronic_load: { type: integer, description: Weekly average over 28 days }
+        load_ratio: { type: [number, "null"] }
+        planned_load_7d: { type: [integer, "null"] }
+        readiness: { type: [string, "null"], enum: [green, amber, red, null] }
+        hrv_vs_baseline_pct: { type: [number, "null"] }
+        rhr_vs_baseline_bpm: { type: [number, "null"] }
+        low_recovery_days_14d: { type: integer }
+        adherence_2w: { type: [number, "null"] }
+        adherence_4w: { type: [number, "null"] }
+        rpe_delta_wk1: { type: [number, "null"] }
+        rpe_delta_wk2: { type: [number, "null"] }
+        endurance_trend: { type: [string, "null"], enum: [building, steady, stalling, null] }
+        endurance_change_pct: { type: [number, "null"] }
+        pain_flags_14d: { type: integer }
+        computed_at: { type: string, format: date-time }
 
     CreateLog:
       type: object

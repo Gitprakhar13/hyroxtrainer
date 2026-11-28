@@ -19,9 +19,10 @@ export function meRoutes(db: Db) {
     return c.json(rows[0]);
   });
 
-  // Consents (health data, AI processing, friend sharing). One live grant
+  // Consents (health data, AI processing, friend sharing, and health_sync
+  // for the daily health summary upload). One live grant
   // per scope; revoking keeps the row for the record.
-  const Scope = z.enum(["health_data", "ai_processing", "friend_sharing"]);
+  const Scope = z.enum(["health_data", "ai_processing", "friend_sharing", "health_sync"]);
   const Grant = z.object({ scope: Scope, policy_version: z.string().trim().min(1).max(20) });
 
   app.get("/me/consents", async (c) => {
