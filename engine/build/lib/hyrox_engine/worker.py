@@ -1,0 +1,356 @@
+"""Job worker: claims jobs from ops.jobs (architecture doc, "How they talk").
+
+    plan.generate       build a plan and store it as a draft
+    feedback.evaluate   recompute the athlete state and run the adjustment rules
+    suggestion.apply    apply an accepted suggestion as a new plan version
+
+The feedback jobs live in feedback_db.py. Each drain also queues the weekly
+reviews that are due.
+
+    DATABASE_URL=postgres://... python -m hyrox_engine worker          # loop
+    DATABASE_URL=postgres://... python -m hyrox_engine worker --once   # drain and exit
+    DATABASE_URL=postgres://... python -m hyrox_engine serve           # HTTP, for Cloud Run
+
+`serve` is for hosts that scale to zero: it drains the queue when the Core
+API (or a scheduler, as a safety net for retries) calls POST /drain, so no
+instance has to run between jobs.
+
+Needs psycopg 3 (pip install "hyrox-engine[worker]"). The engine itself
+stays dependency free; only this module talks to the database.
+
+A job's payload is {"goal_id", "name", "request"}, where request is the JSON
+that requests.parse_request reads. The job's result is {"plan_id"}.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import sys
+import time
+import traceback
+
+from datetime import datetime, timezone
+
+from .config import DEFAULT_CONFIG
+from .log import log
+from .generator import GeneratedPlan, generate_plan
+from .requests import parse_request
+from . import feedback_db
+
+KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply"]
+
+_planner = None
+
+
+def default_planner():
+    """Gemini planner from the environment, or None (rule plans only)."""
+    global _planner
+    if _planner is None:
+        from .ai_planner import GeminiPlanner
+        from .gemini import GeminiClient
+        client, reason = GeminiClient.from_env_with_reason()
+        _planner = GeminiPlanner(client) if client else False
+        if client:
+            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project)
+        else:
+            log("ERROR", f"Gemini planner OFF, plans come from the rule builder: {reason}")
+    return _planner or None
+
+
+def _connect(url: str):
+    import psycopg  # imported here so the engine has no hard dependency
+
+    # prepare_threshold=None: no server-side prepared statements, so the
+    # connection also works through Supabase's connection pooler.
+    return psycopg.connect(url, prepare_threshold=None)
+
+
+def requeue_stale(conn, minutes: int = 10) -> int:
+    """Jobs left running by an instance that stopped (Cloud Run timeout or
+    scale-down mid-job) go back in the queue, or die after their attempts."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("""update ops.jobs
+                          set status = case when attempts >= max_attempts then 'dead' else 'queued' end,
+                              locked_by = null, last_error = coalesce(last_error, 'worker stopped mid-job')
+                        where status = 'running' and locked_at < now() - make_interval(mins => %s)""",
+                    (minutes,))
+        return cur.rowcount
+
+
+def claim(conn, worker_id: str):
+    """Claim one ready job in its own transaction, so the claim (and the
+    attempt count) survives a failure while processing it."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("select id, kind, user_id, payload, attempts, max_attempts "
+                    "from ops.claim_job(%s, %s)", (worker_id, KINDS))
+        row = cur.fetchone()
+    if not row:
+        return None
+    keys = ("id", "kind", "user_id", "payload", "attempts", "max_attempts")
+    return dict(zip(keys, row))
+
+
+def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan, request: dict | None = None) -> str:
+    """Write the generated plan tree as a draft, with version 1."""
+    d = plan.to_dict()
+    if plan.targets is not None:
+        t = plan.targets
+        cur.execute(
+            """insert into plans.segment_targets
+                 (goal_id, run_seconds, station_seconds, roxzone_seconds, split_source, model_version)
+               values (%s, %s, %s, %s, %s, %s)
+               on conflict (goal_id) do update set
+                 run_seconds = excluded.run_seconds, station_seconds = excluded.station_seconds,
+                 roxzone_seconds = excluded.roxzone_seconds, split_source = excluded.split_source,
+                 model_version = excluded.model_version, computed_at = now()""",
+            (goal_id, list(t.run_seconds), list(t.station_seconds), t.roxzone_seconds,
+             t.split_source, d["engine_version"]))
+
+    cur.execute(
+        """insert into plans.plans (user_id, goal_id, name, tier, status, start_date, end_date,
+                                    generator, rules_version, model_version, request)
+           values (%s, %s, %s, %s, 'draft', %s, %s, %s, %s, %s, %s::jsonb) returning id""",
+        (user_id, goal_id, name, plan.request.tier, d["start_date"], d["end_date"],
+         plan.generator, plan.rules_version, plan.model_version,
+         json.dumps(request) if request is not None else None))
+    plan_id = cur.fetchone()[0]
+
+    phase_ids = {}
+    for pos, ph in enumerate(plan.phases, start=1):
+        cur.execute(
+            """insert into plans.phases (plan_id, position, type, first_week, last_week, focus)
+               values (%s, %s, %s, %s, %s, %s) returning id""",
+            (plan_id, pos, ph.type, ph.first_week, ph.last_week, ph.focus))
+        phase_ids[ph.type, ph.first_week] = cur.fetchone()[0]
+
+    for week in plan.weeks:
+        ph = plan.skeleton.phase_of(week.number)
+        cur.execute(
+            """insert into plans.weeks (plan_id, phase_id, number, start_date, planned_load, is_deload)
+               values (%s, %s, %s, %s, %s, %s) returning id""",
+            (plan_id, phase_ids[ph.type, ph.first_week], week.number, week.start_date,
+             week.planned_load, week.is_deload))
+        week_id = cur.fetchone()[0]
+        for s in week.sessions:
+            cur.execute(
+                """insert into plans.sessions (plan_id, week_id, scheduled_on, type, kind, title,
+                                               target_minutes, target_rpe, is_key, rationale)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                (plan_id, week_id, s.scheduled_on, s.type, s.kind, s.title, s.target_minutes,
+                 s.target_rpe, s.is_key, s.rationale))
+            session_id = cur.fetchone()[0]
+            for pos, b in enumerate(s.blocks, start=1):
+                cur.execute(
+                    """insert into plans.blocks (session_id, position, exercise_id, label, sets, reps,
+                                                 distance_m, duration_s, load_kg, target_pace_s_km,
+                                                 target_rpe, notes)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (session_id, pos, b.exercise_id, b.label, b.sets, b.reps, b.distance_m,
+                     b.duration_s, b.load_kg, b.target_pace_s_km, b.target_rpe, b.notes))
+
+    cur.execute(
+        """insert into plans.plan_versions (plan_id, version, created_by, snapshot)
+           values (%s, 1, 'generator', %s::jsonb)""",
+        (plan_id, json.dumps(d)))
+    cur.execute(
+        """insert into ops.outbox (aggregate, aggregate_id, event_type, payload)
+           values ('plan', %s, 'plan.generated', %s::jsonb)""",
+        (plan_id, json.dumps({"user_id": str(user_id), "goal_id": str(goal_id),
+                              "generator": plan.generator})))
+    return str(plan_id)
+
+
+def process(conn, job: dict, personalizer=None):
+    if job["kind"] == "feedback.evaluate":
+        return _finish(conn, job, feedback_db.evaluate_job(conn, job))
+    if job["kind"] == "suggestion.apply":
+        return _finish(conn, job, feedback_db.apply_job(conn, job))
+    return generate(conn, job, personalizer)
+
+
+def _finish(conn, job: dict, result: dict) -> dict:
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
+                    "locked_by = null where id = %s", (json.dumps(result), job["id"]))
+    return result
+
+
+def generate(conn, job: dict, personalizer=None) -> str:
+    payload = job["payload"]
+    req = parse_request(payload["request"])
+    personalizer = personalizer if personalizer is not None else default_planner()
+    if personalizer is not None and hasattr(personalizer, "with_context"):
+        from .context import load_context
+        with conn.transaction(), conn.cursor() as cur:
+            ctx = load_context(cur, job["user_id"], datetime.now(timezone.utc).date())
+        personalizer = personalizer.with_context(ctx)
+    usage = getattr(getattr(personalizer, "client", None), "usage", None)
+    before = usage.to_dict() if usage is not None else None
+    plan = generate_plan(req, personalizer=personalizer, config=DEFAULT_CONFIG)
+    if usage is not None:
+        after = usage.to_dict()
+        plan.attempts.append({"usage": {k: after[k] - before[k] for k in after}})
+    ai = ai_outcome(plan, personalizer is not None)
+    if personalizer is not None and plan.generator == "template":
+        log("ERROR", f"AI plan fell back to the rule plan: {ai['reason']}", job_id=str(job["id"]),
+            attempts=[a for a in plan.attempts if "attempt" in a])
+    elif personalizer is None:
+        log("WARNING", "Plan built by the rule builder: Gemini is off", job_id=str(job["id"]))
+    else:
+        log("INFO", "AI plan stored", job_id=str(job["id"]), generator=plan.generator,
+            attempts=len([a for a in plan.attempts if "attempt" in a]))
+    with conn.transaction(), conn.cursor() as cur:
+        # The goal must still belong to the job's user (it may have been deleted).
+        cur.execute("select 1 from plans.goals where id = %s and user_id = %s",
+                    (payload["goal_id"], job["user_id"]))
+        if cur.fetchone() is None:
+            raise LookupError("goal not found for this user")
+        plan_id = store_plan(cur, job["user_id"], payload["goal_id"],
+                             payload.get("name") or "My Hyrox plan", plan, payload["request"])
+        cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
+                    "locked_by = null where id = %s",
+                    (json.dumps({"plan_id": plan_id, "generator": plan.generator, "ai": ai}), job["id"]))
+    return plan_id
+
+
+def ai_outcome(plan: GeneratedPlan, ai_on: bool) -> dict:
+    """Whether the AI wrote the plan and, if not, why, for the job result."""
+    if plan.generator.startswith("ai:"):
+        return {"used": True}
+    if not ai_on:
+        return {"used": False, "reason": "Gemini is off"}
+    tries = [a for a in plan.attempts if "attempt" in a]
+    if not tries:
+        return {"used": False, "reason": "no AI attempt was made"}
+    last = tries[-1]
+    if last.get("error"):
+        return {"used": False, "reason": f"{last['error']}: {last.get('detail', '')}"[:300]}
+    codes = sorted({v["code"] for v in last.get("violations", [])})
+    return {"used": False, "reason": f"broke guardrails after {len(tries)} tries: {', '.join(codes)}"}
+
+
+def fail(conn, job: dict, exc: BaseException) -> None:
+    """Retry with backoff (30 s, 2 min, 8 min, ...) until max_attempts, then dead.
+    Bad requests (ValueError, KeyError) are not retried."""
+    permanent = isinstance(exc, (ValueError, KeyError, LookupError))
+    dead = permanent or job["attempts"] >= job["max_attempts"]
+    delay = 30 * 4 ** (job["attempts"] - 1)
+    msg = f"{type(exc).__name__}: {exc}"[:1000]
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """update ops.jobs set status = %s, last_error = %s, locked_by = null,
+                      run_after = now() + make_interval(secs => %s)
+                where id = %s""",
+            ("dead" if dead else "queued", msg, 0 if dead else delay, job["id"]))
+        if dead and job["kind"] == "suggestion.apply":
+            # Hand the suggestion back so the athlete can try again.
+            cur.execute("""update engine.suggestions set status = 'pending'
+                            where id::text = %s and status = 'applying'""",
+                        ((job["payload"] or {}).get("suggestion_id"),))
+
+
+def run_once(conn, worker_id: str, personalizer=None) -> bool:
+    """Process at most one job. Returns False when the queue was empty."""
+    job = claim(conn, worker_id)
+    if job is None:
+        return False
+    try:
+        process(conn, job, personalizer)
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        fail(conn, job, exc)
+    return True
+
+
+def main(argv: list[str]) -> int:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        sys.stderr.write("DATABASE_URL is not set\n")
+        return 2
+    worker_id = f"engine@{socket.gethostname()}:{os.getpid()}"
+    poll = float(os.environ.get("WORKER_POLL_SECONDS", "2"))
+    with _connect(url) as conn:
+        conn.autocommit = True
+        if "--once" in argv:
+            feedback_db.schedule_weekly(conn)
+            while run_once(conn, worker_id):
+                pass
+            return 0
+        while True:
+            if not run_once(conn, worker_id):
+                feedback_db.schedule_weekly(conn)
+                time.sleep(poll)
+
+
+def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
+    """Process ready jobs until the queue is empty or the time budget runs out."""
+    done = 0
+    deadline = time.monotonic() + budget_seconds
+    with _connect(url) as conn:
+        conn.autocommit = True
+        requeue_stale(conn)
+        feedback_db.schedule_weekly(conn)
+        while time.monotonic() < deadline and run_once(conn, worker_id):
+            done += 1
+    return done
+
+
+def serve(argv: list[str]) -> int:
+    """HTTP mode: GET /health, POST /drain (Authorization: Bearer $WORKER_TOKEN)."""
+    import hmac
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    url = os.environ.get("DATABASE_URL")
+    token = os.environ.get("WORKER_TOKEN", "")
+    if not url or not token:
+        sys.stderr.write("DATABASE_URL and WORKER_TOKEN must be set\n")
+        return 2
+    worker_id = f"engine@{socket.gethostname()}:{os.getpid()}"
+
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, status: int, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):  # noqa: N802
+            # Cloud Run reserves /healthz; /health is the public check.
+            if self.path in ("/health", "/healthz"):
+                return self._send(200, {"ok": True})
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):  # noqa: N802
+            if self.path not in ("/drain", "/check/gemini"):
+                return self._send(404, {"error": "not found"})
+            given = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not hmac.compare_digest(given.encode(), token.encode()):
+                return self._send(401, {"error": "unauthorized"})
+            if self.path == "/check/gemini":
+                planner = default_planner()
+                if planner is None:
+                    from .gemini import GeminiClient
+                    return self._send(503, {"ok": False, "error": GeminiClient.from_env_with_reason()[1]})
+                try:
+                    return self._send(200, planner.client.ping())
+                except Exception as exc:
+                    log("ERROR", f"Gemini check failed: {exc}")
+                    return self._send(503, {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:500]})
+            try:
+                self._send(200, {"processed": drain(url, worker_id)})
+            except Exception as exc:  # database unreachable
+                traceback.print_exc(file=sys.stderr)
+                self._send(503, {"error": type(exc).__name__})
+
+        def log_message(self, fmt, *args):  # one line per request on stderr
+            sys.stderr.write(f"{self.command} {self.path} {args[1] if len(args) > 1 else ''}\n")
+
+    port = int(os.environ.get("PORT", "8080"))
+    sys.stderr.write(f"engine worker listening on :{port}\n")
+    default_planner()  # logs whether Gemini is on, and why not
+    ThreadingHTTPServer(("", port), Handler).serve_forever()
+    return 0

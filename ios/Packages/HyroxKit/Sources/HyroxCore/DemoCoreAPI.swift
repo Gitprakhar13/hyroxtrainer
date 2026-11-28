@@ -112,6 +112,16 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
         }
     }
 
+    public func delete(plan id: UUID) async throws {
+        try locked {
+            guard let tree = trees[id] else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Plan not found") }
+            guard tree.status != .active else {
+                throw CoreAPIError.server(status: 409, code: "conflict", message: "Switch to another plan before deleting the active one")
+            }
+            trees[id] = nil
+        }
+    }
+
     private func makeActive(_ id: UUID) throws -> PlanTree {
         guard trees[id] != nil else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Plan not found") }
         for key in trees.keys where trees[key]?.status == .active { trees[key]?.status = .paused }

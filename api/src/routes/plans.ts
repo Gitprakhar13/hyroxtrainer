@@ -208,6 +208,36 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
     return c.json(await loadPlanTree(db, userId, id));
   });
 
+  // Delete a plan that is not the active one. Its weeks, sessions and
+  // suggestions go with it; logged workouts stay, unlinked (ON DELETE SET NULL).
+  app.delete("/plans/:id", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    await tx(db, async (q) => {
+      const plan = await ownPlan(q, userId, id, true);
+      if (plan.status === "active") {
+        throw new ApiError(409, "conflict", "Switch to another plan before deleting the active one");
+      }
+      // Unlink logged workouts first. Letting ON DELETE SET NULL do it trips
+      // the log ownership trigger, which still sees a session_id whose
+      // session is already gone.
+      await q.query(
+        `update training.workout_logs set plan_id = null, session_id = null
+          where user_id = $2 and (plan_id = $1
+             or session_id in (select s.id from plans.sessions s where s.plan_id = $1))`,
+        [id, userId],
+      );
+      await q.query("delete from plans.plans where id = $1", [id]);
+      // Each plan has its own goal; drop it unless something else still uses it.
+      await q.query(
+        `delete from plans.goals g where g.id = $1 and g.user_id = $2
+            and not exists (select 1 from plans.plans p where p.goal_id = g.id)`,
+        [plan.goal_id, userId],
+      );
+    });
+    return c.body(null, 204);
+  });
+
   return app;
 }
 

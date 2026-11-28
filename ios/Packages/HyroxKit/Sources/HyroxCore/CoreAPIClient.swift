@@ -49,6 +49,8 @@ public protocol CoreAPI: Sendable {
     func accept(plan id: UUID) async throws -> PlanTree
     func activate(plan id: UUID) async throws -> PlanTree
     func archive(plan id: UUID) async throws -> PlanTree
+    /// Deletes a plan that is not the active one. Logged workouts are kept.
+    func delete(plan id: UUID) async throws
     func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession
     func today(_ day: LocalDay) async throws -> Today
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog
@@ -70,6 +72,7 @@ public extension CoreAPI {
     func uploadPhoto(_ jpeg: Data) async throws { throw CoreAPIError.notConfigured }
     func deletePhoto() async throws { throw CoreAPIError.notConfigured }
     func deleteAccount() async throws { throw CoreAPIError.notConfigured }
+    func delete(plan id: UUID) async throws { throw CoreAPIError.notConfigured }
 }
 
 /// URLSession client. `token` returns the current Supabase access token.
@@ -173,6 +176,11 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
 
     public func archive(plan id: UUID) async throws -> PlanTree {
         try await send("POST", "/v1/plans/\(id.apiString)/archive")
+    }
+
+    public func delete(plan id: UUID) async throws {
+        struct Deleted: Decodable {}
+        let _: Deleted = try await send("DELETE", "/v1/plans/\(id.apiString)")
     }
 
     public func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
