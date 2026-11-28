@@ -66,7 +66,35 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         return pendingSuggestions[i]
     }
 
-    func me() async throws -> Me { fatalError() }
+    // Account
+    var profile = Me(id: UUID(), isGuest: false, email: "a@example.com")
+    var storedPhoto: Data?
+    var deleted = false
+    var takenUsernames: Set<String> = ["taken"]
+
+    func me() async throws -> Me {
+        try check()
+        if deleted { throw CoreAPIError.server(status: 401, code: "unauthorized", message: "Sign in again") }
+        return profile
+    }
+
+    func updateProfile(_ patch: ProfilePatch) async throws -> Me {
+        try check(); calls.append("updateProfile")
+        if let tag = patch.username, takenUsernames.contains(tag.lowercased()) {
+            throw CoreAPIError.server(status: 409, code: "username_taken", message: "That username is taken")
+        }
+        if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
+        if let name = patch.displayName { profile.displayName = name }
+        if let source = patch.nameSource { profile.nameSource = source }
+        return profile
+    }
+
+    func photo() async throws -> Data? { try check(); return storedPhoto }
+    func uploadPhoto(_ jpeg: Data) async throws {
+        try check(); storedPhoto = jpeg; profile.photoUpdatedAt = Date()
+    }
+    func deletePhoto() async throws { try check(); storedPhoto = nil; profile.photoUpdatedAt = nil }
+    func deleteAccount() async throws { try check(); calls.append("deleteAccount"); deleted = true }
 
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse {
         try check(); calls.append("create")

@@ -287,6 +287,7 @@ public final class PlanStore {
         pendingLogs = []
         generation = .idle
         pendingLogKeys = [:]
+        skipReasons = [:]
         lastPlanFetch = nil
         cache.clear()
     }

@@ -236,6 +236,30 @@ final class CoreAPIClientTests: XCTestCase {
         }
     }
 
+    func testAccountCalls() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await client().deleteAccount()
+        XCTAssertEqual(StubProtocol.lastRequest?.httpMethod, "DELETE")
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.absoluteString, "http://127.0.0.1:8080/v1/me")
+
+        StubProtocol.handler = { _ in (404, Data(#"{"error":{"code":"not_found","message":"Photo not found"}}"#.utf8)) }
+        let none = try await client().photo()
+        XCTAssertNil(none, "no photo is not an error")
+
+        StubProtocol.handler = { _ in (200, Data([0xFF, 0xD8])) }
+        let photo = try await client().photo()
+        XCTAssertEqual(photo, Data([0xFF, 0xD8]))
+
+        StubProtocol.handler = { _ in
+            (200, Data(#"{"id":"00000000-0000-0000-0000-000000000001","is_guest":false,"email":"a@example.com","username":"alex_runs","display_name":"Alex","name_source":"custom","photo_updated_at":"2026-11-28T08:00:00.123Z","active_plan_id":null}"#.utf8))
+        }
+        let me = try await client().updateProfile(ProfilePatch(username: "alex_runs", displayName: "Alex", nameSource: "custom"))
+        XCTAssertEqual(me.username, "alex_runs")
+        XCTAssertEqual(me.nameSource, "custom")
+        XCTAssertNotNil(me.photoUpdatedAt)
+        XCTAssertEqual(StubProtocol.lastRequest?.httpMethod, "PATCH")
+    }
+
     func testNoTokenMeansSignedOut() async {
         do {
             _ = try await client(token: nil).me()

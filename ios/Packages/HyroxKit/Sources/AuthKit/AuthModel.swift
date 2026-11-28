@@ -110,6 +110,17 @@ public final class AuthModel {
         }
     }
 
+    /// The account was deleted on the server: forget the session on this
+    /// phone. Signing out on the server can fail now that the user is gone,
+    /// which is fine.
+    public func accountDeleted() async {
+        try? await backend.signOut()
+        pendingSwitch = nil
+        errorMessage = nil
+        state = .noAccount
+        onChange(nil)
+    }
+
     public func report(_ failure: AuthFailure) {
         guard failure != .cancelled else { return }
         errorMessage = failure.message

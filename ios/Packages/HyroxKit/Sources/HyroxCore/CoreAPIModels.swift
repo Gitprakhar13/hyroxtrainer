@@ -77,7 +77,48 @@ public struct Me: Decodable, Equatable, Sendable {
     public var email: String?
     public var username: String?
     public var displayName: String?
+    /// Where displayName came from: provider, username, device or custom.
+    public var nameSource: String?
+    /// Set when the person picked an account photo (GET /v1/me/photo).
+    public var photoUpdatedAt: Date?
     public var activePlanId: UUID?
+
+    public init(id: UUID, isGuest: Bool, email: String? = nil, username: String? = nil, displayName: String? = nil,
+                nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil) {
+        self.id = id
+        self.isGuest = isGuest
+        self.email = email
+        self.username = username
+        self.displayName = displayName
+        self.nameSource = nameSource
+        self.photoUpdatedAt = photoUpdatedAt
+        self.activePlanId = activePlanId
+    }
+}
+
+/// PATCH /v1/me. Email is not here on purpose: it can never change.
+/// A nil field is left as it is; `clearUsername` removes the tag.
+public struct ProfilePatch: Encodable, Equatable, Sendable {
+    public var username: String?
+    public var clearUsername = false
+    public var displayName: String?
+    public var nameSource: String?
+
+    public init(username: String? = nil, clearUsername: Bool = false, displayName: String? = nil, nameSource: String? = nil) {
+        self.username = username
+        self.clearUsername = clearUsername
+        self.displayName = displayName
+        self.nameSource = nameSource
+    }
+
+    enum CodingKeys: String, CodingKey { case username, displayName, nameSource }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if clearUsername { try c.encodeNil(forKey: .username) } else { try c.encodeIfPresent(username, forKey: .username) }
+        try c.encodeIfPresent(displayName, forKey: .displayName)
+        try c.encodeIfPresent(nameSource, forKey: .nameSource)
+    }
 }
 
 public struct JobStatus: Decodable, Equatable, Sendable {

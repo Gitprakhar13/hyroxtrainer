@@ -10,6 +10,8 @@ struct ProfileView: View {
     /// Off sends RootView back to Welcome (for guests and after Sign Out).
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @State private var editing = false
+    @State private var confirmDelete = false
 
     var body: some View {
         Screen(title: "Profile") {
@@ -29,6 +31,10 @@ struct ProfileView: View {
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $editing) { EditProfileSheet() }
+        .task(id: app.auth.state.user?.id) {
+            if case .signedIn = app.auth.state, app.profile.me == nil { await app.profile.load() }
+        }
     }
 
     // MARK: Hero
@@ -45,7 +51,7 @@ struct ProfileView: View {
         return GradientCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    UserAvatar(user: user, size: 62, onGradient: true)
+                    UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName(user)).font(.system(.title3, weight: .heavy))
@@ -197,6 +203,13 @@ struct ProfileView: View {
                     Text("Back to Welcome").font(.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
                 }
             case .signedIn(let user):
+                if app.profile.isAvailable {
+                    Button { editing = true } label: {
+                        row("Edit Profile", value: app.profile.me?.username.map { "@\($0)" }, symbol: "person.crop.circle",
+                            color: Palette.teal, chevron: true)
+                    }
+                    .buttonStyle(.plain)
+                }
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
                     row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
@@ -210,7 +223,29 @@ struct ProfileView: View {
                 } label: {
                     Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
                 }
+                if app.profile.isAvailable {
+                    Button(role: .destructive) { confirmDelete = true } label: {
+                        Text("Delete Account").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.warning)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(app.profile.isWorking)
+                    .overlay { if app.profile.isWorking && !editing { ProgressView() } }
+                    if let message = app.profile.errorMessage, !editing {
+                        Label(message, systemImage: "exclamationmark.circle.fill")
+                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                    }
+                }
             }
+        }
+        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Account", role: .destructive) {
+                Task {
+                    if await app.deleteAccount() { hasSeenWelcome = false }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes your account, plans, workouts, health answers and photo from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
         }
     }
 
@@ -237,6 +272,7 @@ struct ProfileView: View {
 
     private func displayName(_ user: AuthUser?) -> String {
         guard let user, !user.isGuest else { return "Guest athlete" }
+        if let name = app.profile.displayName { return name }
         if let name = user.name { return name }
         return user.email.map { String($0.split(separator: "@").first ?? "") } ?? "Athlete"
     }
