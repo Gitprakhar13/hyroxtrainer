@@ -48,13 +48,21 @@ public struct HealthWorkout: Equatable, Sendable, Codable {
     public var kind: Kind
     public var distanceMeters: Double?
     public var averageHeartRate: Double?
+    /// Health's id for the workout, so logging it twice is a no-op.
+    public var id: String?
+    /// Apple's effort score, 1 to 10 (the athlete's rating on the Watch, or
+    /// Apple's estimate), used as the log's RPE.
+    public var effort: Int?
 
-    public init(start: Date, end: Date, kind: Kind, distanceMeters: Double? = nil, averageHeartRate: Double? = nil) {
+    public init(start: Date, end: Date, kind: Kind, distanceMeters: Double? = nil, averageHeartRate: Double? = nil,
+                id: String? = nil, effort: Int? = nil) {
         self.start = start
         self.end = end
         self.kind = kind
         self.distanceMeters = distanceMeters
         self.averageHeartRate = averageHeartRate
+        self.id = id
+        self.effort = effort.flatMap { (1...10).contains($0) ? $0 : nil }
     }
 
     public var minutes: Double { end.timeIntervalSince(start) / 60 }
@@ -149,6 +157,20 @@ public enum FitnessMath {
             .filter { LocalDay($0.start, calendar: calendar) == day && $0.trainingKind == kind
                 && $0.minutes >= Double(targetMinutes) * 0.5 }
             .max { $0.minutes < $1.minutes }
+    }
+
+    /// Health workouts the plan doesn't know about yet, to log as extra
+    /// training so the coach sees the real load: not matched to a planned
+    /// session, not already logged (a log finishing during it or within 30
+    /// minutes of its end), at least 10 minutes, and a kind the coach counts.
+    public static func unplanned(_ workouts: [HealthWorkout], matched: [HealthWorkout],
+                                 loggedAt: [Date]) -> [HealthWorkout] {
+        workouts.filter { w in
+            w.trainingKind != nil && w.minutes >= 10
+                && !matched.contains(w)
+                && !loggedAt.contains { $0 >= w.start && $0 <= w.end.addingTimeInterval(30 * 60) }
+                && !loggedAt.contains { abs($0.timeIntervalSince(w.end)) <= 30 * 60 }
+        }
     }
 
     static func weekStart(_ date: Date, calendar: Calendar) -> Date {

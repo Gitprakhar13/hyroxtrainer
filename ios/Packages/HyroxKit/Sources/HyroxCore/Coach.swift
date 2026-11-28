@@ -27,7 +27,7 @@ public struct Readiness: Codable, Equatable, Sendable {
     public var line: String {
         switch status {
         case .green: "Recovered. Train as planned."
-        case .amber: "A little under-recovered. Keep today's effort honest."
+        case .amber: "A little under-recovered. Ease off a notch today."
         case .red: "Your body is under strain. Go easy or rest today."
         }
     }
@@ -46,9 +46,26 @@ public struct Readiness: Codable, Equatable, Sendable {
 
 /// A change the coach suggests. Nothing changes until the athlete accepts.
 public struct Suggestion: Codable, Equatable, Identifiable, Sendable {
-    public enum Group: String, Codable, Sendable { case safety, adherence, progress }
-    public enum Scope: String, Codable, Sendable { case today, week, program }
-    public enum Status: String, Codable, Sendable { case pending, applying, accepted, declined, expired }
+    // The server can add values (the AI coach writes "goal" suggestions), so
+    // an unknown one decodes to a safe default instead of failing Today.
+    public enum Group: String, Codable, Sendable {
+        case safety, goal, adherence, progress
+        public init(from decoder: Decoder) throws {
+            self = Group(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .progress
+        }
+    }
+    public enum Scope: String, Codable, Sendable {
+        case today, week, program
+        public init(from decoder: Decoder) throws {
+            self = Scope(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .week
+        }
+    }
+    public enum Status: String, Codable, Sendable {
+        case pending, applying, accepted, declined, expired
+        public init(from decoder: Decoder) throws {
+            self = Status(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .expired
+        }
+    }
 
     public struct Affects: Codable, Equatable, Sendable {
         public var from: LocalDay
@@ -235,9 +252,14 @@ public extension FitnessMath {
         }
     }
 
+    /// A night under this much sleep is a low-recovery day (the server's
+    /// short_sleep_minutes).
+    static let shortSleepMinutes = 360
+
     /// On-phone readiness when the server has none yet, using the server's
     /// rule: a day is low when HRV is down 15% or more, or resting HR is up
-    /// 7 bpm or more, against the mean of the 7 days before it (at least 3).
+    /// 7 bpm or more, against the mean of the 7 days before it (at least 3),
+    /// or when last night's sleep was under 6 hours.
     /// Amber when today is low, red when today and yesterday are both low.
     /// The coach review of these thresholds is still open.
     static func readiness(_ days: [DailyMetrics], today: LocalDay, calendar: Calendar = .current) -> Readiness? {
@@ -266,7 +288,8 @@ public extension FitnessMath {
         let rhrDelta: Double? = current.restingHr.flatMap { rhr in
             rhrBase.count >= 3 ? Double(rhr) - rhrBase.reduce(0, +) / Double(rhrBase.count) : nil
         }
-        guard hrvPct != nil || rhrDelta != nil else { return nil }
-        return (hrvPct, rhrDelta, (hrvPct ?? 0) <= -15 || (rhrDelta ?? 0) >= 7)
+        let shortSleep = current.sleepMinutes.map { $0 < shortSleepMinutes } ?? false
+        guard hrvPct != nil || rhrDelta != nil || current.sleepMinutes != nil else { return nil }
+        return (hrvPct, rhrDelta, (hrvPct ?? 0) <= -15 || (rhrDelta ?? 0) >= 7 || shortSleep)
     }
 }

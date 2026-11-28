@@ -30,6 +30,9 @@ targets:
           - Default
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        # Coach notifications. Xcode switches this to production when it
+        # exports for TestFlight and the App Store.
+        aps-environment: development
     info:
       path: HyroxTrainer/Info.plist
       properties:

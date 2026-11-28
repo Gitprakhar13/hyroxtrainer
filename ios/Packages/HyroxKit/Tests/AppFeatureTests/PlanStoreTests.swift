@@ -10,6 +10,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     var activePlanId: UUID?
     let draft: PlanTree
     private(set) var logKeys: [String] = []
+    private(set) var loggedRequests: [CreateLogRequest] = []
     private(set) var calls: [String] = []
     var failNextLog = false
     /// Error thrown by the next log call when `failNextLog` is set.
@@ -39,6 +40,12 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     }
 
     func revokeConsent(_ scope: String) async throws { try check(); consents.append("revoke:\(scope)") }
+
+    private(set) var pushTokens: [String] = []
+    func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {
+        try check(); pushTokens.append("put:\(token):\(environment):\(timeZone)")
+    }
+    func unregisterPushToken(_ token: String) async throws { try check(); pushTokens.append("delete:\(token)") }
 
     func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored {
         try check()
@@ -167,6 +174,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog {
         try check()
         logKeys.append(idempotencyKey)
+        loggedRequests.append(request)
         if failNextLog { failNextLog = false; throw logFailure }
         return WorkoutLog(id: UUID(), planId: activePlanId, sessionId: request.sessionId, completedAt: request.completedAt,
                           status: request.status, kind: "run", durationMinutes: request.durationMinutes, rpe: request.rpe,

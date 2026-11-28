@@ -118,6 +118,7 @@ struct SuggestionCard: View {
     private var symbol: String {
         switch suggestion.group {
         case .safety: "cross.case.fill"
+        case .goal: "flag.checkered"
         case .adherence: "calendar.badge.clock"
         case .progress: "chart.line.uptrend.xyaxis"
         }
@@ -126,7 +127,7 @@ struct SuggestionCard: View {
     private var tint: Color {
         switch suggestion.group {
         case .safety: Palette.warning
-        case .adherence: Palette.accentText
+        case .goal, .adherence: Palette.accentText
         case .progress: Palette.greenText
         }
     }

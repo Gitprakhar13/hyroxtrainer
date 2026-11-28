@@ -4,6 +4,8 @@ import SwiftUI
 
 @main
 struct HyroxTrainerApp: App {
+    // Push token and notification taps (coach notifications).
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var delegate
     @State private var app: AppModel = {
         #if DEBUG
         // UI tests launch with -uiTest <scenario>: in-memory, no network.
@@ -18,7 +20,10 @@ struct HyroxTrainerApp: App {
                 .environment(app)
                 .environment(app.auth)
                 .onOpenURL { app.auth.handle(url: $0) }
-                .task { await app.start() }
+                .task {
+                    delegate.app = app
+                    await app.start()
+                }
         }
         .modelContainer(app.store.container)
     }

@@ -53,6 +53,20 @@ Then point the app at it in `ios/Config/Secrets.xcconfig`:
 CORE_API_URL = https:/$()/hyrox-api-xxxxx.a.run.app
 ```
 
+## Coach push notifications (one time)
+
+The engine sends the coach's notifications through Apple Push (APNs) with a
+token key. Until the key is stored, notifications are simply off.
+
+1. developer.apple.com > Account > Certificates, Identifiers & Profiles > Keys > the + button.
+2. Name it "HyroxTrainer push", tick **Apple Push Notifications service (APNs)**, then Continue and Register.
+3. Download the key (a file named `AuthKey_<KEY ID>.p8`; Apple lets you download it only once).
+4. On the Mac, from the repo root: `scripts/setup-apns.sh ~/Downloads/AuthKey_<KEY ID>.p8`
+5. Redeploy: `REGION=us-east5 SUPABASE_URL=... scripts/deploy-cloudrun.sh`. The last check prints `{"ok": true}` for push.
+
+The key covers both the sandbox (Xcode debug builds) and production
+(TestFlight and the App Store).
+
 ## Notes
 
 - Tokens: the API checks Supabase access tokens against the project's
