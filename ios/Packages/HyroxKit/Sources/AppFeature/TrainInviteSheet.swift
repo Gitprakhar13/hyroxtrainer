@@ -160,7 +160,7 @@ struct TrainInviteSheet: View {
 
     /// 6 PM on the session's day (or tomorrow), never in the past.
     static func defaultStart(for day: LocalDay?, now: Date = Date(), calendar: Calendar = .current) -> Date {
-        let base = day?.date() ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        let base = day?.date(calendar: calendar) ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now
         let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: base) ?? base
         return evening > now ? evening : calendar.date(byAdding: .hour, value: 1, to: now) ?? now
     }
