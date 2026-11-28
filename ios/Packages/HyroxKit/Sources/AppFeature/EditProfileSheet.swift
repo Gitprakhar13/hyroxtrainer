@@ -1,7 +1,12 @@
 import AuthKit
 import DesignSystem
 import HyroxCore
+#if os(iOS)
 import PhotosUI
+#if canImport(_PhotosUI_SwiftUI)
+import _PhotosUI_SwiftUI
+#endif
+#endif
 import SwiftUI
 
 /// Edit Profile: account photo, the name friends see (a name, the username
@@ -13,7 +18,6 @@ struct EditProfileSheet: View {
     @State private var name = ""
     @State private var username = ""
     @State private var choice: NameChoice = .custom
-    @State private var pickedPhoto: PhotosPickerItem?
     @State private var photoProblem: String?
 
     var body: some View {
@@ -26,8 +30,8 @@ struct EditProfileSheet: View {
                         Spacer()
                         VStack(spacing: 10) {
                             UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo)
-                            PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                                Text(hasPhoto ? "Change Photo" : "Add Photo").font(.headline)
+                            PhotoPickerButton(title: hasPhoto ? "Change Photo" : "Add Photo") { data in
+                                await upload(data)
                             }
                             if profile.photo != nil {
                                 Button("Remove Photo", role: .destructive) {
@@ -113,10 +117,6 @@ struct EditProfileSheet: View {
             .overlay { if profile.isWorking { ProgressView() } }
         }
         .onAppear(perform: fill)
-        .onChange(of: pickedPhoto) { _, item in
-            guard let item else { return }
-            Task { await upload(item) }
-        }
     }
 
     private func fill() {
@@ -129,16 +129,41 @@ struct EditProfileSheet: View {
             : (app.auth.state.user?.name ?? "")
     }
 
-    private func upload(_ item: PhotosPickerItem) async {
+    private func upload(_ data: Data?) async {
         photoProblem = nil
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let jpeg = ProfileModel.squareJPEG(from: data) else {
+        guard let data, let jpeg = ProfileModel.squareJPEG(from: data) else {
             photoProblem = "That photo couldn't be used. Try another one."
             return
         }
         _ = await app.profile.setPhoto(jpeg)
-        pickedPhoto = nil
     }
+}
+
+/// "Add Photo": the system photo picker on iOS. The package's unit tests
+/// build for macOS, where there is no picker, so nothing shows there.
+private struct PhotoPickerButton: View {
+    let title: String
+    let onPicked: @MainActor (Data?) async -> Void
+
+    #if os(iOS)
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        PhotosPicker(selection: $item, matching: .images) {
+            Text(title).font(.headline)
+        }
+        .onChange(of: item) { _, picked in
+            guard let picked else { return }
+            Task {
+                let data = try? await picked.loadTransferable(type: Data.self)
+                await onPicked(data)
+                item = nil
+            }
+        }
+    }
+    #else
+    var body: some View { EmptyView() }
+    #endif
 }
 
 private extension View {
