@@ -277,7 +277,67 @@ def test_json_request_roundtrip_and_cli():
 
 
 def test_catalog_matches_sql_seed():
-    sql = (Path(__file__).parents[2] / "supabase/migrations/20261128000600_plans.sql").read_text()
-    seed = sql[sql.index("insert into plans.exercises"):sql.index("-- Race catalog")]
-    seeded = set(re.findall(r"\('([a-z_]+)',\s+'", seed))
+    seeded: set[str] = set()
+    for path in sorted((Path(__file__).parents[2] / "supabase/migrations").glob("*.sql")):
+        sql = path.read_text()
+        for part in sql.split("insert into plans.exercises")[1:]:
+            seed = part[:part.index(";")]
+            seeded |= set(re.findall(r"\('([a-z_]+)',\s+'", seed))
     assert seeded == set(CATALOG)
+
+
+# --- Coaching: weak stations drive the exercise mix ------------------------
+
+def _slow_row_request(**kw):
+    from hyrox_engine.targets import PastSplits
+    # Row (station 5) far slower than the rest.
+    splits = PastSplits(tuple([330] * 8), (250, 170, 220, 260, 480, 110, 260, 330), 360)
+    return PlanRequest(start_date=date(2026, 12, 1), tier="racer", goal_type="target", goal_seconds=5400,
+                       race_date=date(2027, 3, 20), days_per_week=5, past_splits=splits, **kw)
+
+
+def test_weakest_station_comes_first_and_gets_station_and_accessory_work():
+    from hyrox_engine.coaching import rank_stations
+    req = _slow_row_request()
+    plan = generate_plan(req)
+    assert rank_stations(plan.targets, req.past_splits.stations, None).order[0] == 5
+    strength = [s for w in plan.weeks[:3] for s in w.sessions if s.type == "strength"]
+    notes = " ".join(b.notes or "" for s in strength for b in s.blocks)
+    assert "For your row" in notes
+    assert any("row" in s.rationale for s in strength)
+    race_specific = [s for w in plan.weeks for s in w.sessions if s.type == "compromised_run"]
+    assert race_specific and all(any(b.exercise_id in ("row", "skierg", "bike") for b in s.blocks) for s in race_specific)
+
+
+def test_strength_days_rotate_lifts_and_always_finish_with_core_and_grip():
+    plan = generate_plan(_slow_row_request())
+    week1 = [s for s in plan.weeks[0].sessions if s.type == "strength"]
+    assert len(week1) == 2
+    assert week1[0].blocks[0].exercise_id != week1[1].blocks[0].exercise_id  # squat day and hinge day
+    week4 = [s for s in plan.weeks[3].sessions if s.type == "strength"]
+    if week4:
+        assert week4[0].blocks[0].exercise_id != week1[0].blocks[0].exercise_id  # new 3-week block
+    core = {"dead_bug", "pallof_press", "copenhagen_plank", "hanging_knee_raise", "plank"}
+    grip = {"farmer_hold", "plate_pinch", "suitcase_hold"}
+    for w in plan.weeks:
+        for s in w.sessions:
+            if s.type == "strength":
+                ids = {b.exercise_id for b in s.blocks}
+                assert ids & core and ids & grip
+
+
+def test_without_splits_first_timer_defaults_are_used():
+    req = PlanRequest(start_date=date(2026, 12, 1), tier="finisher", days_per_week=4)
+    plan = generate_plan(req)
+    strength = [s for w in plan.weeks for s in w.sessions if s.type == "strength"]
+    assert strength and "first-timers" in strength[0].rationale
+
+
+def test_coached_plans_still_respect_injuries():
+    from hyrox_engine.skeleton import Constraints
+    plan = generate_plan(_slow_row_request(constraints=Constraints(avoid_body_areas=frozenset({"knees"}))))
+    from hyrox_engine.exercises import CATALOG
+    for w in plan.weeks:
+        for s in w.sessions:
+            for b in s.blocks:
+                assert not (b.exercise_id and "knees" in CATALOG[b.exercise_id].body_areas)
