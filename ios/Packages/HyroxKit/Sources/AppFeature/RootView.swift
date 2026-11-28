@@ -13,6 +13,7 @@ public struct RootView: View {
     @AppStorage("hasSeenIntro") private var hasSeenIntro = false
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @State private var splashDone = false
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     /// Splash again when the app comes back from the background. It sits on
     /// top of the current screen, so a workout or sheet in progress is kept.
     @State private var returnSplash = false
@@ -93,6 +94,7 @@ public struct RootView: View {
                 .interactiveDismissDisabled()
         }
         .tint(Palette.accent)
+        .onChange(of: appearance, initial: true) { _, choice in choice.apply() }
     }
 }
 

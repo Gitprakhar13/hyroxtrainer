@@ -9,6 +9,7 @@ struct ProfileView: View {
     @Environment(AppModel.self) private var app
     /// Off sends RootView back to Welcome (for guests and after Sign Out).
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     var body: some View {
         Screen(title: "Profile") {
@@ -16,6 +17,7 @@ struct ProfileView: View {
         } content: {
             hero.riseIn()
             sharpen.riseIn(delay: 0.16)
+            appearanceRow
             account
             if let problem = app.configProblem {
                 Card(background: Palette.warningBorder.opacity(0.4)) {
@@ -124,6 +126,25 @@ struct ProfileView: View {
             row("Apple Health", value: "Connected", symbol: "heart.fill", color: Color(hex: 0xE5484D))
                 .accessibilityHint("Change what HyroxTrainer reads in the Health app, under Sharing")
         }
+    }
+
+    // MARK: Appearance
+
+    private var appearanceRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Text("Appearance").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+            Spacer(minLength: 8)
+            Picker("Appearance", selection: $appearance) {
+                ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 52)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 
     // MARK: Account
