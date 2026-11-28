@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import date
 
 from .config import DEFAULT_CONFIG, RuleConfig
-from .generator import enforce_load_cap, resolve_goal
+from .generator import repair, resolve_goal
 from .model import Week
 from .skeleton import PlanRequest, build_skeleton
 from .targets import segment_targets
@@ -52,7 +52,7 @@ def rebuild_from(req: PlanRequest, from_date: date, volume_factor: float = 1.0,
         mult = {w: (round(m * scale(w, factor), 3) if w >= first and w not in sk.taper_weeks else m)
                 for w, m in sk.multipliers.items()}
         weeks = build_weeks(req, replace(sk, multipliers=mult), targets, config)
-        enforce_load_cap(req, weeks, config)
+        repair(req, weeks, config)
         errors = validate(req, weeks, config)
         if not errors:
             return [w for w in weeks if w.number >= first]

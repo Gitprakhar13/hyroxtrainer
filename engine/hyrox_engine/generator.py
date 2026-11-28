@@ -75,15 +75,91 @@ def enforce_load_cap(req: PlanRequest, weeks: list[Week], config: RuleConfig = D
         prev = comparable_previous(weeks, i, taper)
         if not prev:
             continue
-        limit = prev.planned_load * (1 + cap)
+        limit = max(prev.planned_load * (1 + cap), prev.planned_load + config.load_rise_floor)
         guard = 0
         while week.planned_load > limit and guard < 50:
             guard += 1
-            trimmable = sorted((s for s in week.sessions if s.target_minutes > 25),
-                               key=lambda s: (s.is_key, -s.target_minutes))
+            trimmable = sorted((s for s in week.sessions if s.target_minutes > 20
+                                and s.title != "Jog/walk intervals"),
+                               key=lambda s: (s.is_key, s.target_minutes <= 25, -s.target_minutes))
             if not trimmable:
                 break
             trimmable[0].target_minutes -= 5
+
+
+def cap_run_rise(weeks: list[Week]) -> None:
+    """Running time may rise only gradually week to week (validator
+    run_time_rise); trim the longest run sessions by 5 minutes until it fits."""
+    from .validator import RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, run_minutes
+    taper = {w.number for w in weeks if w.phase == "taper"}
+    for i, week in enumerate(weeks):
+        if week.is_deload or week.number in taper:
+            continue
+        prev = comparable_previous(weeks, i, taper)
+        if not prev:
+            continue
+        before = run_minutes(prev)
+        limit = before + max(before * RUN_RISE_SHARE, RUN_RISE_MIN_MINUTES)
+        guard = 0
+        while run_minutes(week) > limit and guard < 100:
+            guard += 1
+            runs = sorted((s for s in week.sessions if s.kind == "run" and s.target_minutes > 15
+                           and s.title != "Jog/walk intervals"), key=lambda s: -s.target_minutes)
+            if not runs:
+                break
+            _shorten(runs[0], 5)
+
+
+def _shorten(s, minutes: int) -> None:
+    """Shorten a session and its single continuous run step to match."""
+    s.target_minutes -= minutes
+    timed = [b for b in s.blocks if b.exercise_id == "run" and b.duration_s and not b.sets]
+    if len(s.blocks) == 1 and timed:
+        timed[0].duration_s = s.target_minutes * 60
+    elif len(s.blocks) == 1 and s.blocks[0].distance_m and s.blocks[0].target_pace_s_km:
+        b = s.blocks[0]
+        b.distance_m = max(1000, round(s.target_minutes * 60 / b.target_pace_s_km * 10) * 100)
+
+
+def lighten_recovery_weeks(weeks: list[Week]) -> None:
+    """Deload and taper weeks must be lighter than the week they follow.
+    Fixed parts of the progression (jog/walk minutes) can leave one that is
+    not; trim its longest sessions by 5 minutes until it is."""
+    taper = {w.number for w in weeks if w.phase == "taper"}
+    for i, week in enumerate(weeks):
+        if week.number in taper:
+            ref = weeks[i - 1] if i > 0 else None
+        elif week.is_deload:
+            ref = comparable_previous(weeks, i, taper)
+        else:
+            continue
+        if ref is None:
+            continue
+        guard = 0
+        while week.planned_load >= ref.planned_load and guard < 100:
+            guard += 1
+            # Jog/walk sessions last: their minutes match their steps.
+            trimmable = sorted((s for s in week.sessions if s.target_minutes > 20),
+                               key=lambda s: (s.title == "Jog/walk intervals", -s.load))
+            if not trimmable:
+                break
+            trimmable[0].target_minutes -= 5
+
+
+def repair(req: PlanRequest, weeks: list[Week], config: RuleConfig = DEFAULT_CONFIG) -> None:
+    """Deterministic trims for the week-to-week rules. Each trim can shift
+    the reference for later weeks, so run them until nothing changes."""
+    for _ in range(5):
+        before = [(s.target_minutes) for w in weeks for s in w.sessions]
+        enforce_load_cap(req, weeks, config)
+        cap_run_rise(weeks)
+        lighten_recovery_weeks(weeks)
+        if before == [(s.target_minutes) for w in weeks for s in w.sessions]:
+            break
+    from .templates import fit_steps
+    for w in weeks:
+        for s in w.sessions:
+            fit_steps(s)
 
 
 def resolve_goal(req: PlanRequest, config: RuleConfig = DEFAULT_CONFIG) -> int | None:
@@ -102,7 +178,7 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
     sk = build_skeleton(req, config)
 
     template = build_weeks(req, sk, targets, config)
-    enforce_load_cap(req, template, config)
+    repair(req, template, config)
     template_errors = validate(req, template, config)
     if template_errors:
         # The template must always be valid; this is a bug, not user error.
@@ -115,11 +191,12 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
             try:
                 candidate = personalizer.personalize(req, targets, template, errors)
             except Exception as exc:  # provider outage, bad JSON, timeout
-                attempts.append({"attempt": attempt, "ok": False, "error": type(exc).__name__})
+                attempts.append({"attempt": attempt, "ok": False, "error": type(exc).__name__,
+                                 "detail": str(exc)[:300]})
                 continue
-            errors = validate(req, candidate, config)
+            errors = validate(req, candidate, config, strict=True)
             attempts.append({"attempt": attempt, "ok": not errors,
-                             "violations": [e.to_dict() for e in errors]})
+                             "violations": [e.to_dict() for e in errors][:40]})
             if not errors:
                 return GeneratedPlan(req, targets, prediction, goal, sk, candidate,
                                      f"ai:{personalizer.name}", personalizer.model_version,

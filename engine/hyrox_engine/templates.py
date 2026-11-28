@@ -13,8 +13,10 @@ from .coaching import (CORE_FINISHER, GRIP_FINISHER, MAIN_LOWER_HINGE, MAIN_LOWE
 from .config import DEFAULT_CONFIG, RuleConfig
 from .exercises import CATALOG, STATION_EXERCISES
 from .model import Block, Session, Week
+from .progression import (EASY_START_MAX_RPE, EASY_START_WEEKS, HARD_RUNNING_FROM, HEAVY_LIFTS_FROM,
+                          continuous_cap_minutes, run_walk, station_load_share)
 from .race import STATIONS, station_weights
-from .skeleton import Constraints, PlanRequest, Skeleton
+from .skeleton import Constraints, PlanRequest, Skeleton, has_pace_basis, running_level
 from .targets import SegmentTargets
 
 # Weekday for each training day, by days per week (0 = Monday). Sunday rest.
@@ -107,6 +109,12 @@ class Allowed:
     def ok(self, exercise_id: str) -> bool:
         if exercise_id in self.c.avoid_exercises:
             return False
+        if exercise_id == "run":
+            # Sore knees, ankles or hips mean "train around it": running
+            # stays (the race is 8 km of it) with a gentler progression. Only
+            # an explicit "no running" removes it; pain flags in the feedback
+            # loop swap single runs out.
+            return True
         e = CATALOG.get(exercise_id)
         return e is None or not (e.body_areas & self.c.avoid_body_areas)
 
@@ -149,9 +157,12 @@ def _block(allowed: Allowed, exercise_id: str, label: str, **kw) -> Block | None
 
 
 def _station_block(allowed: Allowed, station: int, req: PlanRequest, fraction: float,
-                   rpe: int) -> Block | None:
+                   rpe: int, load_share: float = 1.0) -> Block | None:
     st = STATIONS[station - 1]
     weights = station_weights(req.division, req.weight_class)
+    if load_share < 1.0:
+        for k in ("sled_push", "sled_pull", "farmers_carry", "sandbag_lunges"):
+            weights[k] = int(weights[k] * load_share / 2.5) * 2.5
     work_scale = req.work_split * 2 if req.format == "doubles" else 1.0
     f = fraction * work_scale
     kw: dict = {"target_rpe": rpe}
@@ -160,7 +171,8 @@ def _station_block(allowed: Allowed, station: int, req: PlanRequest, fraction: f
         kw.update(reps=max(10, round(100 * f)), load_kg=ball, notes=f"{ball} kg ball to {height} m")
     elif st.exercise_id in ("sled_push", "sled_pull"):
         kw.update(distance_m=max(12, round(50 * f)), load_kg=weights[st.exercise_id],
-                  notes="Race weight including the sled")
+                  notes="Race weight including the sled" if load_share >= 1.0
+                  else f"About {round(load_share * 100)}% of race weight, including the sled")
     elif st.exercise_id == "farmers_carry":
         kw.update(distance_m=max(50, round(200 * f)), load_kg=weights["farmers_carry"], notes="Per hand")
     elif st.exercise_id == "sandbag_lunges":
@@ -189,27 +201,101 @@ def _station_names(stations: list[int]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+@dataclass(frozen=True)
+class Level:
+    """The athlete's running level and what it allows this week."""
+    name: str = "runner"
+    total_weeks: int = 12
+    pace_basis: bool = True
+
+    def easy_start(self, week: int) -> bool:
+        return week <= EASY_START_WEEKS[self.name]
+
+    def hard_running_ok(self, week: int) -> bool:
+        return week >= HARD_RUNNING_FROM[self.name]
+
+    def heavy_lifts_ok(self, week: int) -> bool:
+        return week >= HEAVY_LIFTS_FROM[self.name]
+
+
+# Lighter, technique-first versions of the heavy lifts.
+TECHNIQUE_LIFTS = {
+    "back_squat": Rx("goblet_squat", "Goblet squat", sets=3, reps=10, notes="Learn the pattern: slow down, drive up"),
+    "deadlift": Rx("romanian_deadlift", "Romanian deadlift", sets=3, reps=10, notes="Dumbbells, flat back, hinge at the hips"),
+    "push_press": Rx("db_press", "Dumbbell press", reps=10),
+}
+
+TALK_TEST = "Talk-test pace: you can speak in full sentences"
+
+
+def _run_walk_session(kind: str, day, week_no: int, rw, allowed: Allowed) -> Session:
+    rounds = rw.rounds + (1 if kind == "long_run" and week_no >= 3 else 0)
+    walk = rw.walk_s
+    walk_words = f"{walk // 60} min" if walk % 60 == 0 else f"{walk} s"
+    jog_words = f"{rw.jog_s // 60} min" if rw.jog_s % 60 == 0 else f"{rw.jog_s} s"
+    minutes = 10 + round(rounds * (rw.jog_s + walk) / 60)
+    blocks = [
+        Block("Brisk walk to warm up", None, duration_s=300, target_rpe=2),
+        Block("Jog", "run", sets=rounds, duration_s=rw.jog_s, target_rpe=4,
+              notes=f"Walk {walk_words} after each jog. {TALK_TEST}."),
+        Block("Walk to cool down", None, duration_s=300, target_rpe=1),
+    ]
+    rationale = (f"{rounds} rounds of {jog_words} easy jogging and {walk_words} walking. "
+                 "Short jogs with walk breaks let your heart, legs and joints adapt without "
+                 "getting hurt; each week the jogs get a little longer until you run non-stop. "
+                 "If you can't talk while jogging, slow down.")
+    return Session(day, "long_run" if kind == "long_run" else "easy_run", "Jog/walk intervals",
+                   minutes, 4, rationale, blocks, kind == "long_run")
+
+
 def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
                   paces: Paces, targets: SegmentTargets | None, allowed: Allowed,
-                  weakness: Weakness | None = None, index: int = 0) -> Session:
+                  weakness: Weakness | None = None, index: int = 0,
+                  level: Level | None = None) -> Session:
     """`index` counts sessions of this kind in the week (0 for the first
     strength day, 1 for the second)."""
+    level = level or Level()
     weakness = weakness or rank_stations(targets, None, None)
+    run_kinds = ("easy_run", "long_run", "intervals", "tempo")
+    if kind in run_kinds:
+        rw = run_walk(level.name, week_no)
+        if rw is not None:
+            return _run_walk_session(kind, day, week_no, rw, allowed)
+        if kind in ("intervals", "tempo") and not level.hard_running_ok(week_no):
+            kind = "easy_run"
     rationale = RATIONALE[kind]
     minutes, rpe, key = BASE_DOSE[kind]
     if req.tier == "finisher":
         minutes = round(minutes * 0.85)
     minutes = clamp(round(minutes * mult / 5) * 5, 20, req.max_session_minutes)
+    cap = continuous_cap_minutes(level.name, week_no)
+    if cap is not None and kind in ("easy_run", "long_run"):
+        limit = cap if kind == "easy_run" else cap + 5
+        minutes = clamp(min(minutes, round(limit * mult / 5) * 5), 15, req.max_session_minutes)
     rpe = allowed.rpe(rpe)
+    easy_start = level.easy_start(week_no)
+    if easy_start:
+        rpe = min(rpe, EASY_START_MAX_RPE)
+    load_share = station_load_share(level.name, week_no, level.total_weeks)
     blocks: list[Block | None] = []
 
     def run_block(label: str, meters: int, pace: int, brpe: int, **kw):
+        if not level.pace_basis:
+            # No time goal or benchmark: effort only, no invented paces.
+            kw["notes"] = kw.get("notes") or TALK_TEST if brpe <= 4 else kw.get("notes")
+            return _block(allowed, "run", label, distance_m=meters, target_rpe=brpe, **kw)
         return _block(allowed, "run", label, distance_m=meters, target_pace_s_km=pace, target_rpe=brpe, **kw)
 
     if kind in ("easy_run", "long_run"):
-        km = minutes * 60 / paces.easy_s_km
-        blocks.append(run_block("Easy running", round(km * 1000 / 100) * 100, paces.easy_s_km, rpe,
-                                notes="Conversational pace"))
+        if level.pace_basis:
+            km = minutes * 60 / paces.easy_s_km
+            blocks.append(run_block("Easy running", round(km * 1000 / 100) * 100, paces.easy_s_km, rpe,
+                                    notes="Conversational pace"))
+        else:
+            blocks.append(_block(allowed, "run", "Easy running, non-stop", duration_s=minutes * 60,
+                                 target_rpe=min(rpe, 4), notes=f"{TALK_TEST}. Walk for a minute if you need to."))
+            rationale = (f"{minutes} minutes of easy running without stopping. "
+                         f"{RATIONALE[kind]} Slow is fine: if you can't talk, slow down.")
     elif kind == "intervals":
         reps = clamp(round(4 * mult), 3, 8)
         blocks += [
@@ -225,7 +311,7 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
         rationale = f"{rationale} Stations: your weakest, {_station_names(stations)}."
         blocks.append(run_block("Warm-up", 1500, paces.easy_s_km, 3))
         for st in stations:
-            blocks.append(_station_block(allowed, st, req, 0.5, rpe))
+            blocks.append(_station_block(allowed, st, req, 0.5, rpe, load_share))
         blocks.append(run_block("1 km at race pace after each station", 1000, paces.race_s_km, rpe,
                                 sets=rounds, notes=f"{rounds} rounds, alternating the stations above"))
     elif kind == "hyrox_sim":
@@ -235,12 +321,12 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
             stations = list(req.relay_rounds)
         for st in stations:
             blocks.append(run_block(f"Run {st}", 1000, paces.race_s_km, rpe))
-            blocks.append(_station_block(allowed, st, req, 1.0, rpe))
+            blocks.append(_station_block(allowed, st, req, 1.0, rpe, load_share))
         minutes = clamp(max(minutes, len(stations) * 9), 20, req.max_session_minutes)
     elif kind == "station_skill":
         stations = focus_stations(weakness, week_no, 2)
         for st in stations:
-            b = _station_block(allowed, st, req, 0.5, rpe)
+            b = _station_block(allowed, st, req, 0.5, rpe, load_share)
             if b:
                 b.sets = 4 if st in weakness.top(2) else 2
             blocks.append(b)
@@ -252,15 +338,24 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
         lower = (MAIN_LOWER_SQUAT if index % 2 == 0 else MAIN_LOWER_HINGE)[block_no % 2]
         pull = UPPER_PULL[(block_no + index) % 2]
         press = PRESS[(block_no + index) % 2]
+        heavy_ok = level.heavy_lifts_ok(week_no)
+        if not heavy_ok:
+            lower = TECHNIQUE_LIFTS.get(lower.exercise_id, lower)
+            press = TECHNIQUE_LIFTS.get(press.exercise_id, press)
+            sets = 3 if mult >= 1 else 2
+            if pull.exercise_id == "pull_up":
+                pull = Rx("lat_pulldown", "Lat pulldown", reps=10)
+        lift_rpe = min(rpe, 6) if not heavy_ok else rpe
+        rpe = lift_rpe
         used = {lower.exercise_id, pull.exercise_id, press.exercise_id}
         extras = accessories_for(weakness, block_no + index, used, n=2)
         blocks += [
-            _rx_block(allowed, lower, rpe, sets),
-            _rx_block(allowed, pull, rpe),
-            _rx_block(allowed, press, rpe),
+            _rx_block(allowed, lower, lift_rpe, sets),
+            _rx_block(allowed, pull, lift_rpe),
+            _rx_block(allowed, press, lift_rpe),
         ]
         for rx, st, quality in extras:
-            b = _rx_block(allowed, rx, max(5, rpe - 1))
+            b = _rx_block(allowed, rx, max(5, lift_rpe - 1))
             if b:
                 b.notes = f"For your {STATIONS[st - 1].name.lower()} ({QUALITY_LABELS[quality]})"
             blocks.append(b)
@@ -273,23 +368,51 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
                    else "" if weakness.known else ", where most first-timers lose time")
             rationale = (f"Heavy strength for sleds, lunges and wall balls, plus extra work for your "
                          f"{_station_names(targets_named)}{why}. Core and grip finish every session.")
+        if not heavy_ok:
+            rationale = ("Full-body strength with moderate weights while you learn the movements; "
+                         "stop each set with 2 to 3 reps left in the tank. "
+                         + rationale.removeprefix("Heavy strength for sleds, lunges and wall balls, plus extra")
+                         .replace("work for your", "Extra work for your", 1).lstrip())
     elif kind == "recovery":
         blocks += [
             _block(allowed, "bike", "Easy bike", duration_s=(minutes - 10) * 60, target_rpe=2),
             _block(allowed, "mobility", "Hips, ankles and upper back", duration_s=600),
         ]
 
+    clean = _dedupe([b for b in blocks if b is not None])
+    if easy_start:
+        for b in clean:
+            if b.target_rpe is not None:
+                b.target_rpe = min(b.target_rpe, EASY_START_MAX_RPE)
     title = TITLES[kind]
-    clean = [b for b in blocks if b is not None]
     if kind in ("easy_run", "long_run", "intervals", "tempo") and clean and all(b.exercise_id != "run" for b in clean):
         title = f"{title} (low impact)"
     return Session(day, kind, title, minutes, rpe, rationale, clean, key)
+
+
+# Cardio pieces may repeat in a session (warm-up, repeats, cool-down).
+REPEATABLE = frozenset({"run", "bike", "row", "skierg", "mobility"})
+
+
+def _dedupe(blocks: list[Block]) -> list[Block]:
+    """A swap can land on an exercise the session already has (leg press
+    instead of squats, then leg press again for the sled). Keep the first."""
+    seen: set[str] = set()
+    out = []
+    for b in blocks:
+        if b.exercise_id and b.exercise_id not in REPEATABLE:
+            if b.exercise_id in seen:
+                continue
+            seen.add(b.exercise_id)
+        out.append(b)
+    return out
 
 
 def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
                 config: RuleConfig = DEFAULT_CONFIG) -> list[Week]:
     paces = Paces.from_targets(targets, req.tier, config)
     allowed = Allowed(req.constraints)
+    level = Level(running_level(req), sk.weeks, has_pace_basis(req))
     weakness = rank_stations(targets, req.past_splits.stations if req.past_splits else None,
                              req.benchmarks.stations_s or None)
     days = req.days_per_week or config.tier(req.tier).default_days_per_week
@@ -298,12 +421,18 @@ def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
     race_specific_count = 0
     for w in range(1, sk.weeks + 1):
         phase = sk.phase_of(w).type
-        shape_key = "base" if phase == "base" else "race_specific"
+        # A beginner keeps the base shape while still on jog/walk.
+        learning = run_walk(level.name, w) is not None and phase != "taper"
+        shape_key = "base" if phase == "base" or learning else "race_specific"
         kinds = list(WEEK_SHAPES[shape_key][days])
-        if phase in ("build", "peak") and w not in sk.deload_weeks:
+        if phase in ("build", "peak") and w not in sk.deload_weeks and not learning:
             race_specific_count += 1
             if race_specific_count % sim_every == 0 and "compromised_run" in kinds:
                 kinds[kinds.index("compromised_run")] = "hyrox_sim"
+        if not level.hard_running_ok(w):
+            # Before hard running is allowed: station technique instead of
+            # running hard between stations.
+            kinds = ["station_skill" if k in ("compromised_run", "hyrox_sim") else k for k in kinds]
         week_start = sk.start_date + timedelta(weeks=w - 1)
         mult = sk.multipliers[w]
         sessions = []
@@ -317,6 +446,46 @@ def build_weeks(req: PlanRequest, sk: Skeleton, targets: SegmentTargets | None,
                 kind = "easy_run" if kind != "strength" else "recovery"
             index = seen.get(kind, 0)
             seen[kind] = index + 1
-            sessions.append(build_session(kind, day, w, mult, req, paces, targets, allowed, weakness, index))
+            sessions.append(build_session(kind, day, w, mult, req, paces, targets, allowed, weakness, index, level))
         weeks.append(Week(w, week_start, phase, w in sk.deload_weeks, sessions))
     return weeks
+
+
+def fit_steps(s: Session) -> None:
+    """Make a run session's steps add up to its minutes after trims: a
+    single run gets the session's length, repeats are recounted, and a
+    short main set gets an easy warm-up and cool-down around it."""
+    from .validator import piece_seconds, rest_seconds, step_minutes
+    if s.kind != "run" or s.title == "Jog/walk intervals" or not s.blocks:
+        return
+    total = step_minutes(s)
+    if total is None or abs(total - s.target_minutes) <= max(3, 0.15 * s.target_minutes):
+        return
+    target = s.target_minutes * 60
+    if len(s.blocks) == 1 and not s.blocks[0].sets:
+        b = s.blocks[0]
+        if b.duration_s or not b.distance_m:
+            b.duration_s = target
+            return
+        if b.label == "Tempo":
+            # Steady work in the middle, easy running either side.
+            work = piece_seconds(b)
+            if work and work < target:
+                easy = (target - work) // 2
+                s.blocks = [Block("Easy warm-up jog", "run", duration_s=easy, target_rpe=3)] + s.blocks + \
+                    [Block("Easy cool-down jog", "run", duration_s=target - work - easy, target_rpe=2)]
+                return
+        pace = b.target_pace_s_km or 420
+        b.distance_m = max(500, round(target / pace * 10) * 100)
+        return
+    main = next((b for b in s.blocks if (b.sets or 1) > 1), None)
+    if main is None:
+        return
+    for b in s.blocks:
+        if b is not main and b.exercise_id == "run":
+            # Shorter, timed warm-up and cool-down leave room for the main set.
+            b.distance_m, b.target_pace_s_km = None, None
+            b.duration_s = 600 if b.label.lower().startswith("warm") else 300
+    fixed = sum((piece_seconds(b) or 0) * (b.sets or 1) for b in s.blocks if b is not main)
+    each = (piece_seconds(main) or 1) + rest_seconds(main.notes)
+    main.sets = max(2, min(10, int((target - fixed) // each)))

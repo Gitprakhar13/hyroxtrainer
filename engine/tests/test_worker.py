@@ -127,3 +127,49 @@ def test_http_drain_needs_the_token(conn, monkeypatch):
     status, body = post("secret-token")
     assert status == 200 and body["processed"] >= 1
     assert job(conn, jid)[0] == "succeeded"
+
+
+def test_gemini_plan_gets_training_and_health_context(conn):
+    """With the health sync consent the coach sees the daily summaries; the
+    plan is stored as Gemini's, with its model and token use recorded."""
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from datetime import date, timedelta
+    from test_ai_planner import FakeGemini, reference
+    from hyrox_engine.ai_planner import GeminiPlanner
+    from hyrox_engine.requests import parse_request
+
+    uid, gid = make_user_and_goal(conn)
+    request = {**REQUEST, "tier": "finisher", "goal_type": "finish", "goal_seconds": None, "benchmarks": {},
+               "athlete": {"experience": "first_race", "age": 36, "weight_kg": 86, "sex": "men"}}
+    today = date.today()
+    with conn.cursor() as cur:
+        cur.execute("insert into health.consents (user_id, scope, policy_version) values (%s, 'health_sync', 'v1')", (uid,))
+        cur.execute("""insert into metrics.daily_metrics (user_id, day, resting_hr, hrv_ms, sleep_minutes, vo2max)
+                       values (%s, %s, 57, 64.5, 430, 39.5)""", (uid, today - timedelta(days=1)))
+    fake = FakeGemini(reference(parse_request(request)))
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "name": "First Hyrox", "request": request})
+    assert run_once(conn, "test", GeminiPlanner(fake))
+    status, result, err, _ = job(conn, jid)
+    assert status == "succeeded", err
+    assert result["generator"] == "ai:gemini"
+    assert '"vo2max_latest": 39.5' in fake.calls[0] and '"age": 36' in fake.calls[0]
+    with conn.cursor() as cur:
+        cur.execute("select model_version from plans.plans where id = %s", (result["plan_id"],))
+        assert cur.fetchone()[0].startswith("fake-flash+planner-")
+        cur.execute("""select snapshot->'attempts' from plans.plan_versions where plan_id = %s""", (result["plan_id"],))
+        attempts = cur.fetchone()[0]
+        assert attempts[-1]["usage"]["calls"] == len(fake.calls)
+        cur.execute("""select count(*) from ops.audit_log where subject_user_id = %s and actor_type = 'ai'""", (uid,))
+        assert cur.fetchone()[0] == 1
+
+
+def test_stale_running_jobs_go_back_in_the_queue(conn):
+    from hyrox_engine.worker import requeue_stale
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": REQUEST})
+    with conn.cursor() as cur:
+        cur.execute("""update ops.jobs set status = 'running', attempts = 1, locked_by = 'gone',
+                              locked_at = now() - interval '20 minutes' where id = %s""", (jid,))
+    assert requeue_stale(conn) >= 1
+    assert job(conn, jid)[0] == "queued"
