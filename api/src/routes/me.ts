@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type { Db } from "../db.js";
+import { tx, type Db } from "../db.js";
 import { notFound } from "../errors.js";
 import { uuidParam } from "./plans.js";
 
@@ -56,10 +56,22 @@ export function meRoutes(db: Db) {
   app.delete("/me/consents/:scope", async (c) => {
     const { userId } = c.get("caller");
     const scope = Scope.parse(c.req.param("scope"));
-    await db.query(
-      "update health.consents set revoked_at = now() where user_id = $1 and scope = $2 and revoked_at is null",
-      [userId, scope],
-    );
+    await tx(db, async (q) => {
+      await q.query(
+        "update health.consents set revoked_at = now() where user_id = $1 and scope = $2 and revoked_at is null",
+        [userId, scope],
+      );
+      if (scope === "health_sync") {
+        // The terms promise that turning sharing off deletes the uploaded
+        // daily summaries and the readiness derived from them.
+        await q.query("delete from metrics.daily_metrics where user_id = $1", [userId]);
+        await q.query(
+          `update metrics.athlete_state set readiness = null, hrv_vs_baseline_pct = null,
+                  rhr_vs_baseline_bpm = null, low_recovery_days_14d = 0 where user_id = $1`,
+          [userId],
+        );
+      }
+    });
     return c.body(null, 204);
   });
 

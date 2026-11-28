@@ -388,6 +388,19 @@ describe("feedback loop", () => {
     expect(state.body).toMatchObject({ date: today, readiness: "red", low_recovery_days_14d: 2, plan_id: planId });
     const audit = await db.query("select count(*)::int as n from ops.audit_log where subject_user_id = $1 and actor_type = 'engine'", [u.id]);
     expect(audit.rows[0].n).toBeGreaterThan(0);
+
+    // Turning sharing off deletes the uploads and the readiness built on them.
+    expect((await call(u, "DELETE", "/v1/me/consents/health_sync")).status).toBe(204);
+    const left = await db.query("select count(*)::int as n from metrics.daily_metrics where user_id = $1", [u.id]);
+    expect(left.rows[0].n).toBe(0);
+    expect((await call(u, "GET", `/v1/today?date=${today}`)).body.readiness).toBeNull();
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).body.error.code).toBe("consent_required");
+
+    // Apple Health workouts keep their source.
+    const hk = await call(u, "POST", "/v1/logs",
+      { completed_at: `${today}T07:00:00Z`, status: "completed", kind: "run", duration_minutes: 40, rpe: 4, avg_hr: 148, distance_m: 7000, source: "healthkit" },
+      { "idempotency-key": "hk-1" });
+    expect(hk.body).toMatchObject({ source: "healthkit", avg_hr: 148 });
   });
 
   it("turns a pain flag into a suggestion the athlete accepts as a new plan version", async () => {

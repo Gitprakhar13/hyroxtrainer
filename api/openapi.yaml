@@ -52,7 +52,7 @@ paths:
 
   /v1/me/consents/{scope}:
     delete:
-      summary: Revoke a consent
+      summary: Revoke a consent (health_sync also deletes uploaded daily metrics)
       parameters:
         - { name: scope, in: path, required: true, schema: { type: string, enum: [health_data, ai_processing, friend_sharing, health_sync] } }
       responses:
@@ -608,6 +608,7 @@ components:
         distance_m: { type: integer, minimum: 0 }
         pain_flag: { type: boolean, default: false }
         notes: { type: string, maxLength: 2000 }
+        source: { type: string, enum: [manual, healthkit, whoop, oura], default: manual }
         block_results: { type: array, items: { $ref: "#/components/schemas/BlockResult" } }
 
     BlockResult:
