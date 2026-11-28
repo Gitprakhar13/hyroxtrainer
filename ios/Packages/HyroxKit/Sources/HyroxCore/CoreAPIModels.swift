@@ -333,7 +333,7 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public var benchmarks: Benchmarks?
 }
 
-public struct CreateLogRequest: Encodable, Equatable, Sendable {
+public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var sessionId: UUID?
     public var completedAt: Date
     public var kind: String?

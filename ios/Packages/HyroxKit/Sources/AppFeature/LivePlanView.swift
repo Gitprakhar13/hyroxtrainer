@@ -56,7 +56,7 @@ struct LivePlanView: View {
             if let week {
                 VStack(spacing: Metrics.rowSpacing) {
                     ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
-                        let done = app.plans.weekLogs.contains { $0.sessionId == session.id }
+                        let done = app.plans.isLogged(session.id)
                         PlannedSessionRow(session: session, isDone: done, isToday: session.scheduledOn == .today)
                             .contextMenu { menu(for: session, in: week, done: done) }
                             .riseIn(i)
@@ -96,7 +96,7 @@ struct LivePlanView: View {
         if week.isDeload { return "Lighter week" }
         if number == todayWeek {
             let due = week.sessions.filter { $0.status == .planned }
-            let done = due.filter { s in app.plans.weekLogs.contains { $0.sessionId == s.id } }.count
+            let done = due.filter { app.plans.isLogged($0.id) }.count
             return "\(done) of \(due.count) done"
         }
         return "Starts \(week.startDate.date().formatted(date: .abbreviated, time: .omitted))"

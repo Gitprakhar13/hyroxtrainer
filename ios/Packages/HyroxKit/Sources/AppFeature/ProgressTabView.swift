@@ -71,7 +71,7 @@ struct ProgressTabView: View {
                           systemImage: "stopwatch").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             }
-            HistoryList(plan: plan, logs: app.plans.history)
+            HistoryList(plan: plan, logs: app.plans.history, pending: app.plans.pendingLogs.count)
         }
         .refreshable {
             await app.plans.refresh()
@@ -208,9 +208,13 @@ struct StationsGrid: View {
 struct HistoryList: View {
     let plan: PlanTree?
     let logs: [WorkoutLog]
+    var pending = 0
 
     var body: some View {
         SectionTitle(title: "History", detail: logs.isEmpty ? nil : "\(logs.filter { $0.status != .skipped }.count) workouts")
+        if pending > 0 {
+            Pill("\(pending) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
+        }
         if logs.isEmpty {
             Card {
                 HStack(spacing: 12) {

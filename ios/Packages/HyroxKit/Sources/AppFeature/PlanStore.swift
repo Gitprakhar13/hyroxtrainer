@@ -22,6 +22,8 @@ public final class PlanStore {
     public private(set) var plans: [PlanSummary] = []
     /// Logs for the week on screen, for the done marks.
     public private(set) var weekLogs: [WorkoutLog] = []
+    /// Logs waiting to reach the server (saved on the phone, sent when back online).
+    public private(set) var pendingLogs: [PendingLog] = []
     /// Logged workouts, newest first (the last 26 weeks), for History.
     public private(set) var history: [WorkoutLog] = []
     public private(set) var generation: Generation = .idle
@@ -41,6 +43,45 @@ public final class PlanStore {
         activePlan = cache.load(PlanTree.self, "active-plan")
         today = cache.load(Today.self, "today")
         history = cache.load([WorkoutLog].self, "history") ?? []
+        weekLogs = cache.load([WorkoutLog].self, "week-logs") ?? []
+        pendingLogs = cache.load([PendingLog].self, "pending-logs") ?? []
+    }
+
+    /// A workout log saved on the phone until the server confirms it. The
+    /// idempotency key makes resending safe.
+    public struct PendingLog: Codable, Equatable, Sendable {
+        public var key: String
+        public var request: CreateLogRequest
+    }
+
+    /// Logged, on the server or still waiting to send.
+    public func isLogged(_ sessionId: UUID) -> Bool {
+        weekLogs.contains { $0.sessionId == sessionId }
+            || (today?.logs.contains { $0.sessionId == sessionId } ?? false)
+            || pendingLogs.contains { $0.request.sessionId == sessionId }
+    }
+
+    /// Send any logs saved while offline. Returns true if something was sent.
+    @discardableResult
+    public func flushPendingLogs() async -> Bool {
+        guard let api, !pendingLogs.isEmpty else { return false }
+        var sent = false
+        for pending in pendingLogs {
+            do {
+                _ = try await api.log(pending.request, idempotencyKey: pending.key)
+                pendingLogs.removeAll { $0.key == pending.key }
+                sent = true
+            } catch CoreAPIError.offline, CoreAPIError.signedOut {
+                break
+            } catch CoreAPIError.server(let status, _, _) where status < 500 {
+                // The server refused it (session gone, bad data): drop it rather than retry forever.
+                pendingLogs.removeAll { $0.key == pending.key }
+            } catch {
+                break
+            }
+        }
+        cache.save(pendingLogs, "pending-logs")
+        return sent
     }
 
     /// Reload workout history from the server; keeps the cached copy offline.
@@ -65,6 +106,7 @@ public final class PlanStore {
         guard let api else { return }
         isLoading = true
         defer { isLoading = false }
+        await flushPendingLogs()
         do {
             let fresh = try await api.today(day)
             today = fresh
@@ -82,6 +124,7 @@ public final class PlanStore {
             } else {
                 weekLogs = []
             }
+            cache.save(weekLogs, "week-logs")
             plans = try await api.plans()
             errorMessage = nil
         } catch CoreAPIError.offline, CoreAPIError.signedOut {
@@ -183,7 +226,8 @@ public final class PlanStore {
         }
     }
 
-    /// Log a session. Returns true once the server has it.
+    /// Log a session. Returns true once the server has it, or once it is
+    /// saved on the phone to send later (no connection, like a basement gym).
     public func log(_ request: CreateLogRequest) async -> Bool {
         guard let api else { return false }
         let slot = request.sessionId ?? UUID()
@@ -194,6 +238,14 @@ public final class PlanStore {
             pendingLogKeys[slot] = nil
             await refresh()
             await refreshHistory()
+            return true
+        } catch CoreAPIError.offline {
+            pendingLogKeys[slot] = nil
+            if !pendingLogs.contains(where: { $0.key == key }) {
+                pendingLogs.append(PendingLog(key: key, request: request))
+                cache.save(pendingLogs, "pending-logs")
+            }
+            errorMessage = nil
             return true
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
@@ -208,6 +260,7 @@ public final class PlanStore {
         plans = []
         weekLogs = []
         history = []
+        pendingLogs = []
         generation = .idle
         pendingLogKeys = [:]
         lastPlanFetch = nil

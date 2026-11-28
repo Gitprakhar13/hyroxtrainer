@@ -62,7 +62,7 @@ struct LiveTodayView: View {
                     ) {
                         workout = WorkoutPlan(session: session)
                     }
-                    if log == nil && session.status != .skipped {
+                    if log == nil && session.status != .skipped && !app.plans.isLogged(session.id) {
                         Button("Already Done? Log It") { logging = LogTarget(session: session) }
                             .font(.system(.subheadline, weight: .semibold))
                             .foregroundStyle(Palette.accentText)
@@ -73,13 +73,12 @@ struct LiveTodayView: View {
             }
 
             if let week {
-                let logs = app.plans.weekLogs + (today?.logs ?? [])
                 WeekTiles(days: (0..<7).map { offset in
                     let d = week.startDate.adding(days: offset)
                     let s = week.sessions.first { $0.scheduledOn == d && $0.status != .removed }
                     return DayTile(id: d.iso, label: String(d.weekdayShort().prefix(1)), name: d.weekdayShort(),
                                    title: s?.title ?? "Rest", kind: s?.kind ?? .rest,
-                                   done: s.map { s in logs.contains { $0.sessionId == s.id } } ?? false,
+                                   done: s.map { app.plans.isLogged($0.id) } ?? false,
                                    isToday: d == day)
                 })
                 .riseIn(delay: 0.48)
@@ -113,6 +112,9 @@ struct LiveTodayView: View {
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
         if let log {
             return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · RPE \($0)" } ?? "")"
+        }
+        if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) {
+            return "Done · syncs when you're online"
         }
         return session.status == .skipped ? "Skipped" : nil
     }
