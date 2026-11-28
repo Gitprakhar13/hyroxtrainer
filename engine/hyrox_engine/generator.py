@@ -17,6 +17,11 @@ from .templates import build_weeks
 from .validator import Violation, comparable_previous, validate
 
 
+class PlanValidationError(ValueError):
+    """The rule-built plan broke its own guardrails. Retrying gives the same
+    plan, so the worker treats this as permanent (it is a ValueError)."""
+
+
 class Personalizer(Protocol):
     """The AI step. Gets the template plan and any validator errors from the
     previous attempt, returns a revised list of weeks (same dates and session
@@ -182,7 +187,7 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
     template_errors = validate(req, template, config)
     if template_errors:
         # The template must always be valid; this is a bug, not user error.
-        raise AssertionError(f"template plan failed validation: {template_errors}")
+        raise PlanValidationError(f"template plan failed validation: {template_errors}")
 
     attempts: list[dict] = []
     if personalizer is not None:

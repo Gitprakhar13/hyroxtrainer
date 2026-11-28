@@ -351,3 +351,21 @@ def test_coached_plans_still_respect_injuries():
         for s in w.sessions:
             for b in s.blocks:
                 assert b.exercise_id == "run" or not (b.exercise_id and "knees" in CATALOG[b.exercise_id].body_areas)
+
+
+# --- Race-date sweep (bug: taper_not_lighter on ~1 in 5 race dates) ---------
+
+@pytest.mark.parametrize("tier", ["finisher", "racer"])
+def test_every_race_date_builds_a_valid_plan(tier):
+    for days_out in range(14, 7 * 30):
+        req = racer(tier=tier, race_date=START + timedelta(days=days_out))
+        plan = generate_plan(req)
+        assert validate(req, plan.weeks) == [], days_out
+        sk = build_skeleton(req)
+        if sk.taper_weeks:
+            assert sk.taper_weeks[0] - 1 not in sk.deload_weeks, days_out
+
+
+def test_template_validation_failure_is_permanent_for_the_worker():
+    from hyrox_engine.generator import PlanValidationError
+    assert issubclass(PlanValidationError, ValueError)

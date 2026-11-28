@@ -1,22 +1,117 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { tx, type Db } from "../db.js";
-import { notFound } from "../errors.js";
+import { ApiError, notFound } from "../errors.js";
 import { uuidParam } from "./plans.js";
 
 export function meRoutes(db: Db) {
   const app = new Hono();
 
+  const profileQuery = `select u.id, u.is_guest, u.email, u.created_at, p.username, p.display_name, p.name_source,
+            p.units, p.tier, p.division, p.active_plan_id, a.updated_at as photo_updated_at
+       from identity.users u
+       left join profile.profiles p on p.user_id = u.id
+       left join profile.avatars a on a.user_id = u.id
+      where u.id = $1`;
+
   app.get("/me", async (c) => {
     const { userId } = c.get("caller");
-    const { rows } = await db.query(
-      `select u.id, u.is_guest, u.email, u.created_at, p.username, p.display_name, p.units, p.tier,
-              p.division, p.active_plan_id
-         from identity.users u left join profile.profiles p on p.user_id = u.id
-        where u.id = $1`,
-      [userId],
-    );
+    const { rows } = await db.query(profileQuery, [userId]);
     return c.json(rows[0]);
+  });
+
+  // Edit the profile. Email is never editable (it comes from Apple or
+  // Google), so a body that sends one is refused.
+  const ProfilePatch = z
+    .object({
+      username: z.string().trim().regex(/^[A-Za-z0-9_]{3,20}$/, "3 to 20 letters, numbers or _").nullable(),
+      display_name: z.string().trim().min(1).max(50).nullable(),
+      name_source: z.enum(["provider", "username", "device", "custom"]),
+      units: z.enum(["imperial", "metric"]),
+    })
+    .partial()
+    .strict();
+  const editable = ["username", "display_name", "name_source", "units"] as const;
+
+  app.patch("/me", async (c) => {
+    const { userId } = c.get("caller");
+    const raw = await c.req.json();
+    if (raw && typeof raw === "object" && "email" in raw) {
+      throw new ApiError(422, "email_immutable", "Email can't be changed");
+    }
+    const body = ProfilePatch.parse(raw);
+    const fields = editable.filter((k) => body[k] !== undefined);
+    if (fields.length) {
+      const sets = fields.map((k, i) => `${k} = $${i + 2}`).join(", ");
+      try {
+        await db.query("insert into profile.profiles (user_id) values ($1) on conflict (user_id) do nothing", [userId]);
+        await db.query(`update profile.profiles set ${sets} where user_id = $1`, [userId, ...fields.map((k) => body[k])]);
+      } catch (err) {
+        if ((err as { code?: string }).code === "23505") {
+          throw new ApiError(409, "username_taken", "That username is taken");
+        }
+        throw err;
+      }
+    }
+    const { rows } = await db.query(profileQuery, [userId]);
+    return c.json(rows[0]);
+  });
+
+  // Account photo: a small square image the phone has already resized.
+  const MAX_PHOTO_BYTES = 256 * 1024;
+  const PhotoUpload = z.object({
+    content_type: z.enum(["image/jpeg", "image/png"]),
+    data: z.string().min(1).max(Math.ceil(MAX_PHOTO_BYTES / 3) * 4 + 4),
+  });
+
+  app.put("/me/photo", async (c) => {
+    const { userId } = c.get("caller");
+    const body = PhotoUpload.parse(await c.req.json());
+    const image = Buffer.from(body.data, "base64");
+    if (!image.length || image.length > MAX_PHOTO_BYTES) {
+      throw new ApiError(422, "photo_too_large", "The photo must be under 256 KB");
+    }
+    const { rows } = await db.query(
+      `insert into profile.avatars (user_id, image, content_type) values ($1, $2, $3)
+       on conflict (user_id) do update
+         set image = excluded.image, content_type = excluded.content_type, updated_at = now()
+       returning updated_at`,
+      [userId, image, body.content_type],
+    );
+    const updatedAt = rows[0].updated_at as Date;
+    await db.query("update profile.profiles set photo_key = $2 where user_id = $1", [
+      userId,
+      `avatar:${updatedAt.getTime()}`,
+    ]);
+    return c.json({ photo_updated_at: updatedAt });
+  });
+
+  app.get("/me/photo", async (c) => {
+    const { userId } = c.get("caller");
+    const { rows } = await db.query("select image, content_type from profile.avatars where user_id = $1", [userId]);
+    if (!rows[0]) throw notFound("Photo");
+    return c.body(new Uint8Array(rows[0].image as Buffer), 200, {
+      "content-type": rows[0].content_type as string,
+      "cache-control": "private, no-cache",
+    });
+  });
+
+  app.delete("/me/photo", async (c) => {
+    const { userId } = c.get("caller");
+    await tx(db, async (q) => {
+      await q.query("delete from profile.avatars where user_id = $1", [userId]);
+      await q.query("update profile.profiles set photo_key = null where user_id = $1", [userId]);
+    });
+    return c.body(null, 204);
+  });
+
+  // Delete the account and all of its data now (App Store guideline
+  // 5.1.1(v)). The old tokens stop working because the user is gone.
+  app.delete("/me", async (c) => {
+    const { userId } = c.get("caller");
+    const { rows } = await db.query("select identity.delete_account($1) as deleted", [userId]);
+    if (!rows[0]?.deleted) throw notFound("Account");
+    return c.body(null, 204);
   });
 
   // Consents (health data, AI processing, friend sharing, and health_sync

@@ -131,6 +131,8 @@ struct UserAvatar: View {
     let user: AuthUser?
     var size: CGFloat = 36
     var onGradient = false
+    /// The account photo the person picked; wins over the Google photo.
+    var photo: Data? = nil
 
     var body: some View {
         ZStack {
@@ -138,7 +140,9 @@ struct UserAvatar: View {
             Text(user?.initials ?? "G")
                 .font(.system(size: size * 0.36, weight: .heavy))
                 .foregroundStyle(Palette.accentText)
-            if let url = user?.avatarURL {
+            if let photo, let image = Image(photoData: photo) {
+                image.resizable().scaledToFill().transition(.opacity)
+            } else if let url = user?.avatarURL {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
                         image.resizable().scaledToFill().transition(.opacity)
@@ -158,7 +162,7 @@ struct ProfileAvatarButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36) }
+        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36, photo: app.profile.photo) }
             .buttonStyle(.plain)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel("Profile")

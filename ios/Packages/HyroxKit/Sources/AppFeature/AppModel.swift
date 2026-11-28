@@ -15,6 +15,7 @@ public final class AppModel {
     public let plans: PlanStore
     public let health: HealthModel
     public let coach: CoachModel
+    public let profile: ProfileModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -35,13 +36,19 @@ public final class AppModel {
         let healthModel = health ?? HealthModel(source: nil, cache: planCache)
         self.health = healthModel
         self.coach = CoachModel(api: api, health: healthModel, plans: plans)
+        let profile = ProfileModel(api: api)
+        self.profile = profile
         self.auth = AuthModel(backend: backend) { user in
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
-                Task { await plans.refresh() }
+                Task {
+                    await plans.refresh()
+                    await profile.load()
+                }
             } else {
                 store.clearAccount()
                 plans.reset()
+                profile.reset()
             }
         }
     }
@@ -62,6 +69,15 @@ public final class AppModel {
         guard intakeAfterSignUp else { return }
         intakeAfterSignUp = false
         if case .signedIn = auth.state, plans.activePlan == nil { showIntake = true }
+    }
+
+    /// Delete Account: the server deletes everything, then the phone
+    /// forgets the session and goes back to Welcome. Returns false (with
+    /// profile.errorMessage set) when the server could not delete it.
+    public func deleteAccount() async -> Bool {
+        guard await profile.deleteAccount() else { return false }
+        await auth.accountDeleted()
+        return true
     }
 
     public static func live() -> AppModel {

@@ -53,6 +53,23 @@ public protocol CoreAPI: Sendable {
     func today(_ day: LocalDay) async throws -> Today
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog
     func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog]
+    // Account (profile edit, photo, delete).
+    func updateProfile(_ patch: ProfilePatch) async throws -> Me
+    /// The account photo, or nil when there is none.
+    func photo() async throws -> Data?
+    func uploadPhoto(_ jpeg: Data) async throws
+    func deletePhoto() async throws
+    /// Deletes the account and all of its data on the server, now.
+    func deleteAccount() async throws
+}
+
+/// Defaults so test fakes only implement what they use.
+public extension CoreAPI {
+    func updateProfile(_ patch: ProfilePatch) async throws -> Me { throw CoreAPIError.notConfigured }
+    func photo() async throws -> Data? { nil }
+    func uploadPhoto(_ jpeg: Data) async throws { throw CoreAPIError.notConfigured }
+    func deletePhoto() async throws { throw CoreAPIError.notConfigured }
+    func deleteAccount() async throws { throw CoreAPIError.notConfigured }
 }
 
 /// URLSession client. `token` returns the current Supabase access token.
@@ -177,6 +194,34 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
         return list.logs
     }
 
+    public func updateProfile(_ patch: ProfilePatch) async throws -> Me {
+        try await send("PATCH", "/v1/me", body: patch)
+    }
+
+    public func photo() async throws -> Data? {
+        do {
+            return try await raw("GET", "/v1/me/photo")
+        } catch CoreAPIError.server(status: 404, _, _) {
+            return nil
+        }
+    }
+
+    public func uploadPhoto(_ jpeg: Data) async throws {
+        struct Upload: Encodable { var contentType: String; var data: String }
+        struct Saved: Decodable {}
+        let _: Saved = try await send("PUT", "/v1/me/photo", body: Upload(contentType: "image/jpeg", data: jpeg.base64EncodedString()))
+    }
+
+    public func deletePhoto() async throws {
+        struct Removed: Decodable {}
+        let _: Removed = try await send("DELETE", "/v1/me/photo")
+    }
+
+    public func deleteAccount() async throws {
+        struct Deleted: Decodable {}
+        let _: Deleted = try await send("DELETE", "/v1/me")
+    }
+
     // MARK: - Transport
 
     private struct Empty: Encodable {}
@@ -192,6 +237,22 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
 
     private func send<Body: Encodable, Response: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [],
                                                             body: Body?, idempotencyKey: String? = nil) async throws -> Response {
+        let data = try await raw(method, path, query: query, body: body, idempotencyKey: idempotencyKey)
+        do {
+            // 204 No Content (consent revoked) decodes as an empty object.
+            return try Self.decoder.decode(Response.self, from: data.isEmpty ? Data("{}".utf8) : data)
+        } catch {
+            throw CoreAPIError.decoding(String(describing: error))
+        }
+    }
+
+    private func raw(_ method: String, _ path: String, query: [URLQueryItem] = []) async throws -> Data {
+        try await raw(method, path, query: query, body: Optional<Empty>.none)
+    }
+
+    /// The response body of a 2xx answer; anything else throws.
+    private func raw<Body: Encodable>(_ method: String, _ path: String, query: [URLQueryItem] = [],
+                                      body: Body?, idempotencyKey: String? = nil) async throws -> Data {
         guard let token = await token() else { throw CoreAPIError.signedOut }
         var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         if !query.isEmpty { components?.queryItems = query }
@@ -226,12 +287,7 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
             }
             throw CoreAPIError.server(status: status, code: "http_\(status)", message: "The server returned \(status).")
         }
-        do {
-            // 204 No Content (consent revoked) decodes as an empty object.
-            return try Self.decoder.decode(Response.self, from: data.isEmpty ? Data("{}".utf8) : data)
-        } catch {
-            throw CoreAPIError.decoding(String(describing: error))
-        }
+        return data
     }
 }
 

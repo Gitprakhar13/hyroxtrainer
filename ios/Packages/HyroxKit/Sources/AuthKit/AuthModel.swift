@@ -64,13 +64,23 @@ public final class AuthModel {
     }
 
     /// Handle an Apple or Google credential from the sign-in sheet.
-    public func complete(with credential: IDTokenCredential) async {
+    ///
+    /// A guest is linked to the account. If that Apple or Google account
+    /// already has a HyroxTrainer account, the person is asked before
+    /// switching only when the guest has something to lose
+    /// (`guestHasWork`). The silent guest made on first launch usually has
+    /// nothing, so a returning person on a new phone just signs in.
+    public func complete(with credential: IDTokenCredential, guestHasWork: Bool = true) async {
         await perform {
             if let user = self.state.user, user.isGuest {
                 do {
                     self.apply(try await self.backend.link(credential))
                 } catch AuthFailure.identityAlreadyLinked {
-                    self.pendingSwitch = credential
+                    if guestHasWork {
+                        self.pendingSwitch = credential
+                    } else {
+                        self.apply(try await self.backend.signIn(credential))
+                    }
                 }
             } else {
                 self.apply(try await self.backend.signIn(credential))
@@ -98,6 +108,17 @@ public final class AuthModel {
             self.state = .noAccount
             self.onChange(nil)
         }
+    }
+
+    /// The account was deleted on the server: forget the session on this
+    /// phone. Signing out on the server can fail now that the user is gone,
+    /// which is fine.
+    public func accountDeleted() async {
+        try? await backend.signOut()
+        pendingSwitch = nil
+        errorMessage = nil
+        state = .noAccount
+        onChange(nil)
     }
 
     public func report(_ failure: AuthFailure) {

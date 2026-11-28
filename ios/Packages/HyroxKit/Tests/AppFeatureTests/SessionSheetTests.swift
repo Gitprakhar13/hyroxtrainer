@@ -13,6 +13,18 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(options.first?.note, "after rest")
     }
 
+    func testMoveOptionsNeverLeaveTheSessionsWeek() {
+        var plan = FakeAPI().draft // one week, Mon 30 Nov to Sun 6 Dec
+        plan.phases[0].weeks[0].sessions[0].scheduledOn = LocalDay(iso: "2026-12-05")! // Saturday
+        let session = plan.weeks[0].sessions[0]
+        let options = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-03")!)
+        // Sunday first (later in the week), then the earlier free days from today on.
+        XCTAssertEqual(options.map(\.day.iso), ["2026-12-06", "2026-12-03", "2026-12-04"])
+        XCTAssertFalse(options.contains { $0.note == "next week" })
+        let sunday = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-06")!)
+        XCTAssertEqual(sunday.map(\.day.iso), ["2026-12-06"])
+    }
+
     func testBlockAmountsReadLikeTheDesign() {
         func block(sets: Int? = nil, reps: Int? = nil, m: Int? = nil, s: Int? = nil, kg: Double? = nil) -> PlanBlock {
             PlanBlock(id: UUID(), position: 1, exerciseId: "x", label: "X", sets: sets, reps: reps, distanceM: m,

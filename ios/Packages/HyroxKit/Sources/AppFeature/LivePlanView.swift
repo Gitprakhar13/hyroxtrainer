@@ -117,7 +117,7 @@ struct LivePlanView: View {
                         let from = session.scheduledOn
                         open = nil
                         Task {
-                            await app.plans.move(session, to: day)
+                            guard await app.plans.move(session, to: day) else { return }
                             show(Banner(text: "Moved to \(day.date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))",
                                         session: session, undoTo: from))
                         }
@@ -125,7 +125,7 @@ struct LivePlanView: View {
                     onSkip: { reason in
                         open = nil
                         Task {
-                            await app.plans.skip(session, reason: reason.rawValue)
+                            guard await app.plans.skip(session, reason: reason.rawValue) else { return }
                             show(Banner(text: "Skipped \(session.title)", session: session, undoTo: nil))
                         }
                     },

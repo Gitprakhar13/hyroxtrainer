@@ -66,7 +66,35 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         return pendingSuggestions[i]
     }
 
-    func me() async throws -> Me { fatalError() }
+    // Account
+    var profile = Me(id: UUID(), isGuest: false, email: "a@example.com")
+    var storedPhoto: Data?
+    var deleted = false
+    var takenUsernames: Set<String> = ["taken"]
+
+    func me() async throws -> Me {
+        try check()
+        if deleted { throw CoreAPIError.server(status: 401, code: "unauthorized", message: "Sign in again") }
+        return profile
+    }
+
+    func updateProfile(_ patch: ProfilePatch) async throws -> Me {
+        try check(); calls.append("updateProfile")
+        if let tag = patch.username, takenUsernames.contains(tag.lowercased()) {
+            throw CoreAPIError.server(status: 409, code: "username_taken", message: "That username is taken")
+        }
+        if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
+        if let name = patch.displayName { profile.displayName = name }
+        if let source = patch.nameSource { profile.nameSource = source }
+        return profile
+    }
+
+    func photo() async throws -> Data? { try check(); return storedPhoto }
+    func uploadPhoto(_ jpeg: Data) async throws {
+        try check(); storedPhoto = jpeg; profile.photoUpdatedAt = Date()
+    }
+    func deletePhoto() async throws { try check(); storedPhoto = nil; profile.photoUpdatedAt = nil }
+    func deleteAccount() async throws { try check(); calls.append("deleteAccount"); deleted = true }
 
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse {
         try check(); calls.append("create")
@@ -99,8 +127,27 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     }
 
     func activate(plan id: UUID) async throws -> PlanTree { try await accept(plan: id) }
-    func archive(plan id: UUID) async throws -> PlanTree { fatalError() }
-    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession { fatalError() }
+    private(set) var archived: [UUID] = []
+    func archive(plan id: UUID) async throws -> PlanTree {
+        try check(); archived.append(id)
+        var p = draft
+        p.status = .archived
+        return p
+    }
+    /// Same rule as the server: a move stays inside the session's week.
+    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
+        try check(); calls.append("update")
+        let week = draft.weeks[0]
+        guard var session = week.sessions.first(where: { $0.id == id }) else { throw CoreAPIError.offline }
+        if let day = patch.scheduledOn {
+            guard day >= week.startDate, day <= week.startDate.adding(days: 6) else {
+                throw CoreAPIError.server(status: 422, code: "outside_week", message: "Sessions can only move within their week")
+            }
+            session.scheduledOn = day
+        }
+        if let status = patch.status { session.status = status }
+        return session
+    }
 
     func today(_ day: LocalDay) async throws -> Today {
         try check()
@@ -135,6 +182,33 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(store.generation, .idle)
         XCTAssertEqual(store.activePlan?.id, api.draft.id)
         XCTAssertEqual(store.today?.sessions.count, 1)
+    }
+
+    func testClosingTheQuestionsWhileBuildingLeavesNoDraftBehind() async throws {
+        let api = FakeAPI()
+        api.jobsUntilDone = 3
+        let store = PlanStore(api: api, cache: .none)
+        store.abandonedPollEvery = .milliseconds(1)
+        let building = Task { await store.build(IntakeAnswers(), pollEvery: .milliseconds(50)) }
+        for _ in 0..<500 where !api.calls.contains("job") { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(store.generation, .building)
+
+        store.discardDraft() // the person taps Close
+        await building.value
+        XCTAssertEqual(store.generation, .idle, "the old draft never shows up when the questions open again")
+        XCTAssertEqual(api.archived, [api.draft.id], "the draft that still landed is archived on the server")
+        XCTAssertNil(store.activePlan)
+    }
+
+    func testGoingBackFromThePreviewArchivesTheDraft() async throws {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        await store.build(IntakeAnswers(), pollEvery: .milliseconds(1))
+        XCTAssertEqual(store.generation, .ready(api.draft))
+        store.discardDraft()
+        XCTAssertEqual(store.generation, .idle)
+        for _ in 0..<500 where api.archived.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertEqual(api.archived, [api.draft.id])
     }
 
     func testFailedJobShowsAMessage() async {
@@ -201,6 +275,19 @@ final class PlanStoreTests: XCTestCase {
 
         reopened.reset()
         XCTAssertNil(PlanStore(api: api, cache: PlanCache(directory: dir)).activePlan, "sign-out clears the cache")
+    }
+
+    func testAMoveTheServerRefusesReportsFailure() async {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        api.activePlanId = api.draft.id
+        await store.refresh()
+        let session = api.draft.weeks[0].sessions[0]
+        let moved = await store.move(session, to: LocalDay(iso: "2026-12-08")!)
+        XCTAssertFalse(moved, "no Moved banner for a refused move")
+        XCTAssertEqual(store.errorMessage, "Sessions can only move within their week")
+        let inWeek = await store.move(session, to: LocalDay(iso: "2026-12-02")!)
+        XCTAssertTrue(inWeek)
     }
 
     func testWithoutAnAPIEverythingIsANoOp() async {
