@@ -113,6 +113,17 @@ echo "==> Checking"
 curl -fsS "$API_URL/health" && echo
 curl -fsS "$WORKER_URL/health" && echo
 
+echo "==> Checking Gemini (a tiny real call from the engine)"
+GEMINI_CHECK="$(curl -sS -X POST -H "Authorization: Bearer $(gcloud secrets versions access latest --secret hyrox-worker-token)" \
+  "$WORKER_URL/check/gemini" || true)"
+echo "$GEMINI_CHECK"
+if [[ "$GEMINI_CHECK" != *'"ok": true'* ]]; then
+  echo "WARNING: the engine can't reach Gemini, so plans will come from the rule builder."
+  echo "  Check that Vertex AI is on:  gcloud services enable aiplatform.googleapis.com"
+  echo "  and the engine's account has roles/aiplatform.user ($RUNTIME_SA)."
+fi
+unset GEMINI_CHECK
+
 cat <<EOF
 
 Done.

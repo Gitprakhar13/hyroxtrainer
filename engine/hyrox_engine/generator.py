@@ -167,6 +167,18 @@ def repair(req: PlanRequest, weeks: list[Week], config: RuleConfig = DEFAULT_CON
             fit_steps(s)
 
 
+# Checks that make a plan read worse but are not unsafe: an AI plan with
+# only these is kept (and recorded), not thrown away for the rule plan.
+SOFT_CODES = frozenset({"steps_dont_add_up"})
+
+
+def _fit_ai_steps(s) -> None:
+    """A single non-stop run whose length is off gets the session's length."""
+    runs = [b for b in s.blocks if b.exercise_id == "run"]
+    if s.kind == "run" and len(runs) == 1 and len(s.blocks) == 1 and not runs[0].sets and runs[0].duration_s:
+        runs[0].duration_s = s.target_minutes * 60
+
+
 def resolve_goal(req: PlanRequest, config: RuleConfig = DEFAULT_CONFIG) -> int | None:
     """Target goals use the athlete's time; a Finisher with no time gets one
     suggested from benchmarks (or none, if there are no benchmarks yet)."""
@@ -199,10 +211,15 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
                 attempts.append({"attempt": attempt, "ok": False, "error": type(exc).__name__,
                                  "detail": str(exc)[:300]})
                 continue
-            errors = validate(req, candidate, config, strict=True)
+            found = validate(req, candidate, config, strict=True)
+            errors = [e for e in found if e.code not in SOFT_CODES]
+            warnings = [e for e in found if e.code in SOFT_CODES]
             attempts.append({"attempt": attempt, "ok": not errors,
-                             "violations": [e.to_dict() for e in errors][:40]})
+                             "violations": [e.to_dict() for e in errors][:40],
+                             "warnings": [e.to_dict() for e in warnings][:20]})
             if not errors:
+                for s in (s for w in candidate for s in w.sessions):
+                    _fit_ai_steps(s)
                 return GeneratedPlan(req, targets, prediction, goal, sk, candidate,
                                      f"ai:{personalizer.name}", personalizer.model_version,
                                      config.version, attempts)

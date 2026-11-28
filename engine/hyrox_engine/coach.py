@@ -188,6 +188,8 @@ def weekly_review(client, brief: dict, state: AthleteState, plan: PlanContext, r
                                     max_output_tokens=4096, thinking_budget=1024)
         drafts = to_drafts(data, plan, rule_drafts, today)
     except Exception as exc:  # outage, bad JSON, a change outside the limits
+        from .log import log
+        log("ERROR", f"Weekly AI review fell back to the rules: {type(exc).__name__}: {exc}"[:500])
         return Review(rule_drafts, f"rules ({type(exc).__name__})", "rules")
     kept = {d.rule_id for d in drafts}
     return Review([d for d in safety if d.rule_id not in kept] + drafts,

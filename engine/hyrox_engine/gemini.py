@@ -66,17 +66,30 @@ class GeminiClient:
     @classmethod
     def from_env(cls) -> "GeminiClient | None":
         """None when the AI step is turned off or there is no project to
-        bill (local runs and tests)."""
+        bill (local runs and tests); off_reason() says why."""
+        client, _ = cls.from_env_with_reason()
+        return client
+
+    @classmethod
+    def from_env_with_reason(cls) -> "tuple[GeminiClient | None, str | None]":
         if os.environ.get("GEMINI_DISABLED") == "1":
-            return None
+            return None, "GEMINI_DISABLED=1 is set"
         project = os.environ.get("GEMINI_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT")
         if not project:
             try:
                 project = _metadata("project/project-id")
-            except OSError:
-                return None
+            except OSError as exc:
+                return None, f"no GEMINI_PROJECT and no metadata server ({type(exc).__name__})"
         return cls(model=os.environ.get("GEMINI_MODEL", DEFAULT_MODEL),
-                   location=os.environ.get("GEMINI_LOCATION", "global"), project=project)
+                   location=os.environ.get("GEMINI_LOCATION", "global"), project=project), None
+
+    def ping(self) -> dict:
+        """A tiny real call, for the deploy check: proves the API is on, the
+        service account may call it and the model name is right."""
+        out = self.generate_json("Answer with JSON only.", "Reply with ok set to true.",
+                                 {"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}}, "required": ["ok"]},
+                                 temperature=0, max_output_tokens=256, thinking_budget=0)
+        return {"ok": bool(out.get("ok")), "model": self.model, "location": self.location, "project": self.project}
 
     @property
     def url(self) -> str:
