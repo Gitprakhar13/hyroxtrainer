@@ -1,4 +1,5 @@
 import AppFeature
+import SwiftData
 import SwiftUI
 
 @main

@@ -1,3 +1,4 @@
+import HyroxCore
 import SwiftUI
 
 /// Rounded card used for every block of content.

@@ -1,4 +1,7 @@
 import AuthenticationServices
+#if canImport(_AuthenticationServices_SwiftUI)
+import _AuthenticationServices_SwiftUI
+#endif
 import AuthKit
 import DesignSystem
 import HyroxCore
