@@ -74,6 +74,39 @@ final class CoreAPIModelTests: XCTestCase {
         XCTAssertEqual(body["pain_flag"] as? Bool, false)
     }
 
+    func testInjuriesSplitsAndStationTimesAreSent() throws {
+        var a = IntakeAnswers()
+        a.injuries = [.knees, .back]
+        a.keepEffortModerate = true
+        a.lastFinishSeconds = 5400
+        a.lastStationSeconds = [270, 180, 240, 300, 330, 120, 280, 400]
+        let json = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(a.request(today: LocalDay(iso: "2026-11-28")!))) as! [String: Any]
+        let constraints = json["constraints"] as! [String: Any]
+        XCTAssertEqual(constraints["avoid_body_areas"] as? [String], ["back", "knees"])
+        XCTAssertEqual(constraints["intensity_cap"] as? Int, 7)
+        let splits = json["past_splits"] as! [String: Any]
+        XCTAssertEqual((splits["stations"] as? [Int])?.count, 8)
+        XCTAssertEqual((splits["runs"] as? [Int])?.count, 8)
+        XCTAssertEqual(splits["roxzone"] as? Int, 378)
+
+        a.useHealthInfo = false
+        XCTAssertNil(a.request().constraints, "no consent, no health data")
+
+        var partial = IntakeAnswers()
+        partial.lastStationSeconds[4] = 330
+        let bench = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(partial.request())) as! [String: Any]
+        XCTAssertEqual((bench["benchmarks"] as? [String: Any])?["stations_s"] as? [String: Int], ["5": 330])
+        XCTAssertNil(bench["past_splits"])
+    }
+
+    func testRaceTimeParsing() {
+        XCTAssertEqual(RaceTime.parse("4:35"), 275)
+        XCTAssertEqual(RaceTime.parse("1:32:10"), 5530)
+        XCTAssertNil(RaceTime.parse("4:75"))
+        XCTAssertNil(RaceTime.parse("abc"))
+        XCTAssertNil(RaceTime.parse("435"))
+    }
+
     func testFinishGoalIsFinisherWithNoTime() {
         let request = IntakeAnswers().request(today: LocalDay(iso: "2026-11-28")!)
         XCTAssertEqual(request.tier, "finisher")

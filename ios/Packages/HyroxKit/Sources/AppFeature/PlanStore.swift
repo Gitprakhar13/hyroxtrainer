@@ -153,7 +153,10 @@ public final class PlanStore {
         guard let api else { generation = .failed(CoreAPIError.notConfigured.message); return }
         generation = .building
         do {
-            let created = try await api.createPlan(answers.request(), idempotencyKey: UUID().uuidString)
+            let request = answers.request()
+            // Injuries and limits are health data: record the consent first.
+            if request.constraints != nil { try await api.grantConsent("health_data", policyVersion: "v1") }
+            let created = try await api.createPlan(request, idempotencyKey: UUID().uuidString)
             let clock = ContinuousClock()
             let deadline = clock.now + timeout
             while true {

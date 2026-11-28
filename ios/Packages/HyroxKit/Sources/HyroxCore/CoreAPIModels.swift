@@ -322,6 +322,26 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public struct Benchmarks: Encodable, Equatable, Sendable {
         public var oneKmS: Int?
         public var fiveKmS: Int?
+        /// Station number ("1" to "8") to seconds.
+        public var stationsS: [String: Int]?
+
+        public init(oneKmS: Int? = nil, fiveKmS: Int? = nil, stationsS: [String: Int]? = nil) {
+            self.oneKmS = oneKmS
+            self.fiveKmS = fiveKmS
+            self.stationsS = stationsS
+        }
+    }
+
+    public struct PastSplits: Encodable, Equatable, Sendable {
+        public var runs: [Int]
+        public var stations: [Int]
+        public var roxzone: Int
+    }
+
+    /// Injuries and limits. Needs the health_data consent.
+    public struct Constraints: Encodable, Equatable, Sendable {
+        public var avoidBodyAreas: [String]?
+        public var intensityCap: Int?
     }
 
     public var name: String?
@@ -331,6 +351,8 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public var maxSessionMinutes: Int?
     public var goal: GoalInput
     public var benchmarks: Benchmarks?
+    public var pastSplits: PastSplits?
+    public var constraints: Constraints?
 }
 
 public struct CreateLogRequest: Codable, Equatable, Sendable {

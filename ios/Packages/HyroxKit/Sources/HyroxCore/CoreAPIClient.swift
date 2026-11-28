@@ -23,9 +23,15 @@ public enum CoreAPIError: Error, Equatable, Sendable {
 
 /// The calls the app makes to the Core API (api/openapi.yaml). The live
 /// client in the app, a fake in tests and previews.
+public extension CoreAPI {
+    func grantConsent(_ scope: String, policyVersion: String) async throws {}
+}
+
 public protocol CoreAPI: Sendable {
     func me() async throws -> Me
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse
+    /// Grants a consent (health_data, ai_processing, friend_sharing). Safe to repeat.
+    func grantConsent(_ scope: String, policyVersion: String) async throws
     func job(_ id: UUID) async throws -> JobStatus
     func plans() async throws -> [PlanSummary]
     func plan(_ id: UUID) async throws -> PlanTree
@@ -87,6 +93,12 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
 
     public func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse {
         try await send("POST", "/v1/plans", body: request, idempotencyKey: idempotencyKey)
+    }
+
+    public func grantConsent(_ scope: String, policyVersion: String) async throws {
+        struct Grant: Encodable { var scope: String; var policyVersion: String }
+        struct Granted: Decodable { var scope: String }
+        let _: Granted = try await send("POST", "/v1/me/consents", body: Grant(scope: scope, policyVersion: policyVersion))
     }
 
     public func job(_ id: UUID) async throws -> JobStatus { try await send("GET", "/v1/jobs/\(id.apiString)") }
