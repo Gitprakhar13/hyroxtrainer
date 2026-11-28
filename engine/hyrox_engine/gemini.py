@@ -4,7 +4,7 @@ standard library (the engine stays dependency free).
 On Cloud Run it signs in as the service's own Google identity through the
 metadata server, so there is no API key. Settings (environment):
 
-    GEMINI_MODEL      default gemini-2.5-flash
+    GEMINI_MODEL      default gemini-3.5-flash
     GEMINI_LOCATION   default global
     GEMINI_PROJECT    default: GOOGLE_CLOUD_PROJECT, else the metadata server's
     GEMINI_DISABLED   1 turns the AI step off (the rule plan is used)
@@ -24,7 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 METADATA = "http://metadata.google.internal/computeMetadata/v1"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash"
 
 
 class GeminiError(RuntimeError):

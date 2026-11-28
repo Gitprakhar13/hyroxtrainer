@@ -37,7 +37,7 @@ Example request:
 
 ## The AI coach (Gemini)
 
-Gemini 2.5 Flash on Vertex AI writes plans and coaching changes; the rules
+Gemini 3.5 Flash on Vertex AI (global; this project has no access to the 2.x models) writes plans and coaching changes; the rules
 check its work and stay as the fallback.
 
 - `ai_planner.py`: plan in two steps (outline of every week, then the
