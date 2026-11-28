@@ -36,8 +36,10 @@ struct ProgressTabView: View {
                 StationStatus(index: i, name: name, onPace: plan.stationsOnPace[i],
                               note: plan.stationsOnPace[i] ? "On pace" : "Needs work")
             })
+            FitnessSection()
             MakeItMineButton(compact: false).frame(maxWidth: .infinity)
         }
+        .refreshable { await app.health.refresh() }
     }
 
     // MARK: Live
@@ -71,11 +73,14 @@ struct ProgressTabView: View {
                           systemImage: "stopwatch").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             }
+            FitnessSection()
             HistoryList(plan: plan, logs: app.plans.history, pending: app.plans.pendingLogs.count)
         }
         .refreshable {
             await app.plans.refresh()
+            await app.health.logMatchedWorkouts(app.plans)
             await app.plans.refreshHistory()
+            await app.health.refresh()
         }
         .task { await app.plans.refreshHistory() }
     }

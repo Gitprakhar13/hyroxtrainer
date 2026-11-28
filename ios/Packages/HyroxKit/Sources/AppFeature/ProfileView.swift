@@ -106,11 +106,30 @@ struct ProfileView: View {
         }
     }
 
+    // MARK: Apple Health
+
+    @ViewBuilder
+    private var healthRow: some View {
+        switch app.health.state {
+        case .unavailable:
+            EmptyView()
+        case .notConnected:
+            Button { Task { await app.health.connect() } } label: {
+                row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Color(hex: 0xE5484D), chevron: true)
+            }
+            .buttonStyle(.plain)
+        default:
+            row("Apple Health", value: "Connected", symbol: "heart.fill", color: Color(hex: 0xE5484D))
+                .accessibilityHint("Change what HyroxTrainer reads in the Health app, under Sharing")
+        }
+    }
+
     // MARK: Account
 
     @ViewBuilder
     private var account: some View {
         VStack(spacing: Metrics.rowSpacing) {
+            healthRow
             switch app.auth.state {
             case .starting:
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
@@ -126,7 +145,6 @@ struct ProfileView: View {
                     row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
-                row("Devices", value: "Apple Health soon", symbol: "waveform.path.ecg", color: Palette.stations[4])
                 Button(role: .destructive) { Task { await app.auth.signOut() } } label: {
                     Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
                 }

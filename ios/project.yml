@@ -28,6 +28,8 @@ targets:
       properties:
         com.apple.developer.applesignin:
           - Default
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     info:
       path: HyroxTrainer/Info.plist
       properties:
@@ -39,6 +41,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
+        NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV and VO2 max to show your fitness trends and count Watch workouts toward your plan. This data stays on your iPhone."
         # Read by HyroxCore.AppConfig.
         SupabaseURL: "$(SUPABASE_URL)"
         SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
