@@ -7,12 +7,36 @@ public struct AuthUser: Equatable, Sendable {
     public var isGuest: Bool
     public var email: String?
     public var providers: [IdentityProvider]
+    /// From Apple (first sign-in only) or Google.
+    public var name: String?
+    /// Google's profile photo. Apple never shares one.
+    public var avatarURL: URL?
 
-    public init(id: UUID, isGuest: Bool, email: String? = nil, providers: [IdentityProvider] = []) {
+    public init(id: UUID, isGuest: Bool, email: String? = nil, providers: [IdentityProvider] = [],
+                name: String? = nil, avatarURL: URL? = nil) {
         self.id = id
         self.isGuest = isGuest
         self.email = email
         self.providers = providers
+        self.name = name
+        self.avatarURL = avatarURL
+    }
+
+    /// "Alex" from "Alex Lee".
+    public var firstName: String? {
+        name?.split(separator: " ").first.map(String.init)
+    }
+
+    /// Up to two letters for the avatar: from the name, else the email.
+    public var initials: String {
+        if let name, !name.isEmpty {
+            let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+            return String(letters).uppercased()
+        }
+        if let local = email?.split(separator: "@").first, !local.isEmpty {
+            return String(local.prefix(2)).uppercased()
+        }
+        return isGuest ? "G" : "A"
     }
 }
 
@@ -36,13 +60,17 @@ public struct IDTokenCredential: Equatable, Sendable {
     public var accessToken: String?
     /// Apple only shares the name on the very first authorization.
     public var fullName: String?
+    /// Google only.
+    public var avatarURL: URL?
 
-    public init(provider: IdentityProvider, idToken: String, rawNonce: String?, accessToken: String? = nil, fullName: String? = nil) {
+    public init(provider: IdentityProvider, idToken: String, rawNonce: String?, accessToken: String? = nil,
+                fullName: String? = nil, avatarURL: URL? = nil) {
         self.provider = provider
         self.idToken = idToken
         self.rawNonce = rawNonce
         self.accessToken = accessToken
         self.fullName = fullName
+        self.avatarURL = avatarURL
     }
 }
 

@@ -1,3 +1,4 @@
+import AuthKit
 import DesignSystem
 import SwiftUI
 
@@ -6,17 +7,23 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView {
+        @Bindable var app = app
+        TabView(selection: $app.tab) {
             NavigationStack { TodayView() }
                 .tabItem { Label("Today", systemImage: "clock.fill") }
+                .tag(AppTab.today)
             NavigationStack { PlanView() }
                 .tabItem { Label("Plan", systemImage: "calendar") }
+                .tag(AppTab.plan)
             NavigationStack { ProgressTabView() }
                 .tabItem { Label("Progress", systemImage: "chart.bar.fill") }
+                .tag(AppTab.progress)
             NavigationStack { FriendsView() }
                 .tabItem { Label("Friends", systemImage: "person.2.fill") }
+                .tag(AppTab.friends)
             NavigationStack { ProfileView() }
                 .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
+                .tag(AppTab.profile)
         }
         .tint(Palette.accent)
         // Fresh plan, today and history on launch and every time the app comes back.
@@ -39,8 +46,8 @@ struct MakeItMineButton: View {
 
     var body: some View {
         Button("Make It Mine") {
-            // A guest account is enough to build a plan; sign-in stays optional.
-            if app.plans.isAvailable { app.startOwnPlan() } else { app.showSignIn = true }
+            // Signs up first (Apple or Google) when needed, then the questions.
+            app.startOwnPlan()
         }
         .font(compact ? .system(.subheadline, weight: .semibold) : .system(.subheadline, weight: .semibold))
         .padding(.horizontal, compact ? 14 : 8)
@@ -107,5 +114,46 @@ struct SectionTitle: View {
         }
         .padding(.horizontal, 4)
         .padding(.top, 4)
+    }
+}
+
+public enum AppTab: Hashable, Sendable { case today, plan, progress, friends, profile }
+
+/// The person's photo (Google), else their initials on a tinted circle.
+struct UserAvatar: View {
+    let user: AuthUser?
+    var size: CGFloat = 36
+    var onGradient = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(onGradient ? Color.white : Palette.blueTint)
+            Text(user?.initials ?? "G")
+                .font(.system(size: size * 0.36, weight: .heavy))
+                .foregroundStyle(Palette.accentText)
+            if let url = user?.avatarURL {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().scaledToFill().transition(.opacity)
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(onGradient ? Color.white.opacity(0.6) : Palette.separator.opacity(0.6), lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Top-right avatar on Today: opens Profile.
+struct ProfileAvatarButton: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36) }
+            .buttonStyle(.plain)
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityLabel("Profile")
     }
 }

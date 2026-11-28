@@ -65,7 +65,7 @@ struct FriendsView: View {
                         Text("Invites arrive in a coming build. Then your team's weeks show up here.")
                             .font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
                     } else {
-                        Button("Sign In to Add Friends") { app.showSignIn = true }
+                        Button("Sign In to Add Friends") { app.accountSheet = .signIn }
                             .buttonStyle(.onGradient)
                     }
                 }
@@ -123,7 +123,7 @@ struct FriendsView: View {
 
     private func invite() {
         if case .signedIn = app.auth.state { return }
-        app.showSignIn = true
+        app.accountSheet = .signIn
     }
 
     private func avatar(_ initials: String, fg: Color, bg: Color) -> some View {

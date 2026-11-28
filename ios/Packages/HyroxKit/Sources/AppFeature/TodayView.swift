@@ -21,6 +21,7 @@ struct TodayView: View {
         return Screen(title: "Today", eyebrow: "\(plan.today.day), week \(plan.currentWeek) of \(plan.totalWeeks)") {
             HStack(spacing: 6) {
                 Pill("Sample")
+                ProfileAvatarButton()
             }
         } content: {
             RaceRingCard(

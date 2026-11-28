@@ -29,11 +29,30 @@ public final class SupabaseAuthBackend: AuthBackend, @unchecked Sendable {
     }
 
     public func link(_ credential: IDTokenCredential) async throws -> AuthUser {
-        try await run { try await self.client.auth.linkIdentityWithIdToken(credentials: Self.oidc(credential)).user }
+        let user = try await run { try await self.client.auth.linkIdentityWithIdToken(credentials: Self.oidc(credential)).user }
+        return await saveProfile(from: credential, on: user)
     }
 
     public func signIn(_ credential: IDTokenCredential) async throws -> AuthUser {
-        try await run { try await self.client.auth.signInWithIdToken(credentials: Self.oidc(credential)).user }
+        let user = try await run { try await self.client.auth.signInWithIdToken(credentials: Self.oidc(credential)).user }
+        return await saveProfile(from: credential, on: user)
+    }
+
+    /// Apple shares the name only on the first sign-in, and linking a guest
+    /// doesn't copy the provider's name or photo, so keep them in the
+    /// account's metadata. Best effort: a failure keeps what we have.
+    private func saveProfile(from credential: IDTokenCredential, on user: AuthUser) async -> AuthUser {
+        var data: [String: AnyJSON] = [:]
+        if user.name == nil, let name = credential.fullName, !name.isEmpty { data["full_name"] = .string(name) }
+        if user.avatarURL == nil, let url = credential.avatarURL { data["avatar_url"] = .string(url.absoluteString) }
+        guard !data.isEmpty else { return user }
+        if let updated = try? await client.auth.update(user: UserAttributes(data: data)) {
+            return Self.map(updated)
+        }
+        var user = user
+        user.name = user.name ?? credential.fullName
+        user.avatarURL = user.avatarURL ?? credential.avatarURL
+        return user
     }
 
     public func signOut() async throws {
@@ -62,8 +81,17 @@ public final class SupabaseAuthBackend: AuthBackend, @unchecked Sendable {
             id: user.id,
             isGuest: user.isAnonymous,
             email: user.email.flatMap { $0.isEmpty ? nil : $0 },
-            providers: (user.identities ?? []).compactMap { IdentityProvider(rawValue: $0.provider) }
+            providers: (user.identities ?? []).compactMap { IdentityProvider(rawValue: $0.provider) },
+            name: metadata(user, "full_name", "name"),
+            avatarURL: metadata(user, "avatar_url", "picture").flatMap(URL.init(string:))
         )
+    }
+
+    private static func metadata(_ user: User, _ keys: String...) -> String? {
+        for key in keys {
+            if let value = user.userMetadata[key]?.stringValue, !value.isEmpty { return value }
+        }
+        return nil
     }
 
     private func run(_ body: () async throws -> User) async throws -> AuthUser {

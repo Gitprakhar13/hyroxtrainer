@@ -22,7 +22,7 @@ struct LiveTodayView: View {
         let week = plan.week(for: day)
         let lit = Self.stationsOnPace(plan.prediction)
         Screen(title: "Today", eyebrow: eyebrow(day: day, week: week)) {
-            EmptyView()
+            ProfileAvatarButton()
         } content: {
             RaceRingCard(
                 lit: lit,
