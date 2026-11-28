@@ -502,6 +502,89 @@ describe("feedback loop", () => {
   });
 });
 
+describe("account", () => {
+  it("edits the profile but never the email", async () => {
+    const u = await newUser();
+    await db.query("update identity.users set email = 'a@example.com', is_guest = false where id = $1", [u.id]);
+    const edited = await call(u, "PATCH", "/v1/me", { username: "alex_runs", display_name: "Alex", name_source: "username" });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ username: "alex_runs", display_name: "Alex", name_source: "username", email: "a@example.com" });
+    expect((await call(u, "GET", "/v1/me")).body.username).toBe("alex_runs");
+
+    const email = await call(u, "PATCH", "/v1/me", { email: "b@example.com" });
+    expect(email.status).toBe(422);
+    expect(email.body.error.code).toBe("email_immutable");
+    expect((await call(u, "PATCH", "/v1/me", { username: "no spaces" })).status).toBe(400);
+    expect((await call(u, "PATCH", "/v1/me", { display_name: "" })).status).toBe(400);
+    expect((await call(u, "GET", "/v1/me")).body.email).toBe("a@example.com");
+
+    const other = await newUser();
+    const taken = await call(other, "PATCH", "/v1/me", { username: "ALEX_RUNS" });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.code).toBe("username_taken");
+    // Clearing the tag frees it.
+    expect((await call(u, "PATCH", "/v1/me", { username: null })).body.username).toBeNull();
+    expect((await call(other, "PATCH", "/v1/me", { username: "alex_runs" })).status).toBe(200);
+  });
+
+  it("sets, reads and removes the account photo", async () => {
+    const u = await newUser();
+    expect((await call(u, "GET", "/v1/me/photo")).status).toBe(404);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+    const put = await call(u, "PUT", "/v1/me/photo", { content_type: "image/jpeg", data: jpeg.toString("base64") });
+    expect(put.status).toBe(200);
+    expect((await call(u, "GET", "/v1/me")).body.photo_updated_at).toBe(put.body.photo_updated_at);
+
+    const res = await app.request("/v1/me/photo", { headers: { authorization: `Bearer ${u.token}` } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await res.arrayBuffer()).equals(jpeg)).toBe(true);
+
+    const big = Buffer.alloc(300 * 1024, 1).toString("base64");
+    expect((await call(u, "PUT", "/v1/me/photo", { content_type: "image/jpeg", data: big })).status).toBe(400);
+    expect((await call(u, "PUT", "/v1/me/photo", { content_type: "image/gif", data: "R0lG" })).status).toBe(400);
+
+    expect((await call(u, "DELETE", "/v1/me/photo")).status).toBe(204);
+    expect((await call(u, "GET", "/v1/me")).body.photo_updated_at).toBeNull();
+  });
+
+  it("deletes the account and everything in it", async () => {
+    const u = await newUser();
+    await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "2026-11" });
+    const created = await call(u, "POST", "/v1/plans", planBody());
+    runWorker();
+    const planId = (await call(u, "GET", `/v1/jobs/${created.body.job_id}`)).body.result.plan_id;
+    await call(u, "POST", `/v1/plans/${planId}/accept`);
+    const session = allWeeks((await call(u, "GET", `/v1/plans/${planId}`)).body)[0]!.sessions[0]!;
+    await call(u, "POST", "/v1/logs", { session_id: session.id, completed_at: `${session.scheduled_on}T18:00:00Z`,
+      status: "completed", duration_minutes: 40, rpe: 5 }, { "idempotency-key": `del-${u.id}` });
+    await call(u, "PUT", "/v1/me/photo", { content_type: "image/png", data: "iVBORw0KGgo=" });
+    await call(u, "PATCH", "/v1/me", { username: `del_${u.id.slice(0, 8)}` });
+    const bystander = await newUser();
+    await call(bystander, "PATCH", "/v1/me", { display_name: "Still here" });
+
+    expect((await call(u, "DELETE", "/v1/me")).status).toBe(204);
+
+    // The token no longer works, and nothing that was theirs is left.
+    expect((await call(u, "GET", "/v1/me")).status).toBe(401);
+    const tables = await db.query<{ t: string }>(
+      `select table_schema || '.' || table_name as t from information_schema.columns
+        where column_name = 'user_id' and table_schema not in ('pg_catalog', 'information_schema')`,
+    );
+    for (const { t } of tables.rows) {
+      const left = await db.query(`select count(*)::int as n from ${t} where user_id = $1`, [u.id]);
+      expect([t, left.rows[0].n]).toEqual([t, 0]);
+    }
+    for (const t of ["auth.users", "identity.users"]) {
+      expect((await db.query(`select count(*)::int as n from ${t} where id = $1`, [u.id])).rows[0].n).toBe(0);
+    }
+    expect((await db.query("select count(*)::int as n from plans.plans where id = $1", [planId])).rows[0].n).toBe(0);
+    const audit = await db.query("select action, resource from ops.audit_log where subject_user_id = $1", [u.id]);
+    expect(audit.rows).toContainEqual({ action: "delete", resource: "account" });
+    expect((await call(bystander, "GET", "/v1/me")).body.display_name).toBe("Still here");
+  });
+});
+
 describe("OpenAPI", () => {
   it("documents every route the app serves", () => {
     const spec = readFileSync(new URL("../openapi.yaml", import.meta.url), "utf8");

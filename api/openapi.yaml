@@ -20,6 +20,58 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "401": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Edit the profile (username, display name, name source, units). Email can never change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                username: { type: [string, "null"], pattern: "^[A-Za-z0-9_]{3,20}$" }
+                display_name: { type: [string, "null"], minLength: 1, maxLength: 50 }
+                name_source: { type: string, enum: [provider, username, device, custom] }
+                units: { type: string, enum: [imperial, metric] }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete the account and all of its data now (App Store guideline 5.1.1(v))
+      responses:
+        "204": { description: Deleted. The access token stops working. }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/me/photo:
+    get:
+      summary: The account photo
+      responses:
+        "200": { description: The image, content: { image/jpeg: {}, image/png: {} } }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      summary: Set the account photo (a square image resized on the phone, at most 256 KB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content_type, data]
+              properties:
+                content_type: { type: string, enum: [image/jpeg, image/png] }
+                data: { type: string, contentEncoding: base64 }
+      responses:
+        "200":
+          description: Saved
+          content: { application/json: { schema: { type: object, properties: { photo_updated_at: { type: string, format: date-time } } } } }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove the account photo
+      responses:
+        "204": { description: Removed }
 
   /v1/me/consents:
     get:
@@ -354,6 +406,8 @@ components:
         email: { type: [string, "null"] }
         username: { type: [string, "null"] }
         display_name: { type: [string, "null"] }
+        name_source: { type: [string, "null"], enum: [provider, username, device, custom, null] }
+        photo_updated_at: { type: [string, "null"], format: date-time, description: "Set when there is an account photo (GET /v1/me/photo)" }
         units: { type: string, enum: [imperial, metric] }
         tier: { type: [string, "null"], enum: [finisher, racer, null] }
         division: { type: [string, "null"], enum: [open, pro, null] }
