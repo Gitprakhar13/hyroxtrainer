@@ -48,9 +48,10 @@ enum SkipReason: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Plan tap, option B (design spec "Plan tap: bottom sheet"): the session
-/// as a sheet over the plan, with a carousel of looping move figures, why
-/// it's in the plan, and Start, Move or Skip in place.
+/// Plan tap, option B revised (design spec "Plan tap: half sheet"): opens at
+/// half height with the header, small looping move cards and the actions.
+/// Pulling up (or tapping a card) shows why the session is in the plan and
+/// a write-up of each exercise; the actions stay pinned at the bottom.
 struct SessionSheet: View {
     let model: SessionSheetModel
     var onStart: () -> Void
@@ -62,21 +63,26 @@ struct SessionSheet: View {
     @State private var mode: Mode = .actions
     @State private var chosenDay: LocalDay?
     @State private var reason: SkipReason?
+    @State private var detent: PresentationDetent = .medium
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isFull: Bool { detent == .large }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 0) {
+            grabber
+            VStack(alignment: .leading, spacing: 16) {
                 header
-                if !model.moves.isEmpty { carousel }
-                if let why = model.why {
-                    Label(why, systemImage: "lightbulb.fill")
-                        .font(Typo.subhead)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                        .riseIn(delay: 0.2)
+                if isFull {
+                    writeUp
+                } else if mode == .actions, !model.moves.isEmpty {
+                    carousel
                 }
+            }
+            .padding(.horizontal, 20)
+            if !isFull { Spacer(minLength: 0) }
+            VStack(spacing: 0) {
+                if isFull { Divider().overlay(Palette.separator) }
                 ZStack {
                     switch mode {
                     case .actions: actions.transition(slide)
@@ -85,20 +91,42 @@ struct SessionSheet: View {
                     }
                 }
                 .animation(reduceMotion ? Motion.reduced : .easeOut(duration: 0.28), value: mode)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
-            .padding(.bottom, 20)
         }
+        .animation(reduceMotion ? Motion.reduced : .easeInOut(duration: 0.38), value: isFull)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.hidden)
         .presentationCornerRadius(28)
     }
 
     private var slide: AnyTransition {
         reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity)
+    }
+
+    private func expand() { detent = .large }
+
+    // MARK: Grabber
+
+    private var grabber: some View {
+        Button { detent = isFull ? .medium : .large } label: {
+            VStack(spacing: 4) {
+                Capsule().fill(Palette.separator).frame(width: 36, height: 5)
+                Label(isFull ? "Pull down for less" : "Pull up for exercise details",
+                      systemImage: isFull ? "chevron.down" : "chevron.up")
+                    .font(.system(.caption, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+        .accessibilityLabel(isFull ? "Show less" : "Show exercise details")
     }
 
     // MARK: Header
@@ -108,20 +136,23 @@ struct SessionSheet: View {
             IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.headerLine).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
-                Text(model.title).font(.system(size: 22, weight: .heavy))
+                Text(model.title).font(.system(size: 22, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Carousel
+    // MARK: Half: small move cards
 
     private var carousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 10) {
                 ForEach(Array(model.moves.enumerated()), id: \.element.id) { i, move in
-                    moveCard(move).popIn(delay: 0.1 + Double(i) * 0.06)
+                    Button { expand() } label: { moveCard(move) }
+                        .buttonStyle(.plain)
+                        .popIn(delay: 0.1 + Double(i) * 0.05)
+                        .accessibilityHint("Shows how to do it")
                 }
             }
             .scrollTargetLayout()
@@ -132,34 +163,96 @@ struct SessionSheet: View {
     }
 
     private func moveCard(_ move: MoveCard) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if let figure = MoveFigure.Move(exerciseID: move.exerciseID) {
-                    MoveFigure(figure, size: 116)
-                } else {
-                    Image(systemName: move.kind.symbol)
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundStyle(move.kind.color)
-                        .frame(width: 116, height: 116)
-                        .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 4) {
+            figure(move, size: 74).frame(maxWidth: .infinity)
+            Text(move.name).font(.system(.footnote, weight: .bold)).lineLimit(2).minimumScaleFactor(0.85)
+            Text(move.amount).font(Typo.caption2).foregroundStyle(Palette.textSecondary).lineLimit(1)
+        }
+        .padding(10)
+        .frame(width: 104, alignment: .topLeading)
+        .frame(minHeight: 140, alignment: .top)
+        .background(move.kind.tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func figure(_ move: MoveCard, size: CGFloat) -> some View {
+        if let figure = MoveFigure.Move(exerciseID: move.exerciseID) {
+            MoveFigure(figure, size: size)
+        } else {
+            Image(systemName: move.kind.symbol)
+                .font(.system(size: size * 0.38, weight: .bold))
+                .foregroundStyle(move.kind.color)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: Full: write-up
+
+    private var writeUp: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let why = model.why {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Why it's in your plan", systemImage: "lightbulb.fill")
+                            .font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
+                        Text(why).font(Typo.subhead)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                    .riseIn()
+                }
+                ForEach(Array(model.moves.enumerated()), id: \.element.id) { i, move in
+                    exerciseCard(move).riseIn(i + 1)
                 }
             }
-            .frame(maxWidth: .infinity)
-            Text(move.name).font(.system(.subheadline, weight: .bold)).lineLimit(2).minimumScaleFactor(0.85)
-            Text(move.amount).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
-            if let target = move.target {
-                Text(target)
-                    .font(.system(.caption, weight: .bold))
-                    .padding(.horizontal, 8).frame(minHeight: 22)
-                    .background(Palette.card, in: Capsule())
-                    .foregroundStyle(move.kind.color)
+            .padding(.bottom, 8)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func exerciseCard(_ move: MoveCard) -> some View {
+        let entry = MoveLibrary.entry(move.exerciseID)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                figure(move, size: 76)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(move.name).font(.system(.headline, weight: .bold))
+                    HStack(spacing: 6) {
+                        pill(move.amount, color: Palette.textPrimary, background: Palette.fill)
+                        if let target = move.target { pill(target, color: move.kind.color, background: move.kind.tint) }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if let entry {
+                Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(entry.cues, id: \.self) { cue in
+                        Label(cue, systemImage: "checkmark.circle.fill")
+                            .font(.system(.subheadline, weight: .semibold))
+                            .labelStyle(CueLabelStyle(color: Palette.green))
+                    }
+                }
             }
         }
-        .padding(12)
-        .frame(width: 150, alignment: .topLeading)
-        .frame(minHeight: 210, alignment: .top)
-        .background(move.kind.tint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private func pill(_ text: String, color: Color, background: Color) -> some View {
+        Text(text)
+            .font(.system(.caption, weight: .bold))
+            .padding(.horizontal, 8).frame(minHeight: 22)
+            .foregroundStyle(color)
+            .background(background, in: Capsule())
+            .lineLimit(1)
     }
 
     // MARK: Actions
@@ -241,6 +334,17 @@ struct SessionSheet: View {
                 Button("Skip Session") { onSkip(reason ?? .other) }
                     .buttonStyle(TintButtonStyle(foreground: .white, background: Palette.textSecondary))
             }
+        }
+    }
+}
+
+/// A cue with a coloured check mark.
+struct CueLabelStyle: LabelStyle {
+    var color: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon.foregroundStyle(color)
+            configuration.title
         }
     }
 }

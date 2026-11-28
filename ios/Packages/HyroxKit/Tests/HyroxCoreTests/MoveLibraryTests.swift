@@ -1,0 +1,27 @@
+import Foundation
+import XCTest
+@testable import HyroxCore
+
+final class MoveLibraryTests: XCTestCase {
+    /// Every exercise the engine can put in a plan has a write-up.
+    func testCoversTheEngineCatalog() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../../engine/hyrox_engine/exercises.py").standardized
+        let source = try String(contentsOf: root, encoding: .utf8)
+        let regex = try NSRegularExpression(pattern: #"_e\("([a-z_0-9]+)""#)
+        let ids = regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap {
+            Range($0.range(at: 1), in: source).map { String(source[$0]) }
+        }
+        XCTAssertGreaterThan(ids.count, 30)
+        XCTAssertEqual(Set(ids).subtracting(MoveLibrary.entries.keys), [])
+    }
+
+    func testEntriesHaveAboutAndThreeCues() {
+        for (id, entry) in MoveLibrary.entries {
+            XCTAssertFalse(entry.about.isEmpty, id)
+            XCTAssertEqual(entry.cues.count, 3, id)
+        }
+        XCTAssertNil(MoveLibrary.entry(nil))
+        XCTAssertEqual(MoveLibrary.entry("row")?.name, "Row")
+    }
+}
