@@ -100,7 +100,20 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
 
     func activate(plan id: UUID) async throws -> PlanTree { try await accept(plan: id) }
     func archive(plan id: UUID) async throws -> PlanTree { fatalError() }
-    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession { fatalError() }
+    /// Same rule as the server: a move stays inside the session's week.
+    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
+        try check(); calls.append("update")
+        let week = draft.weeks[0]
+        guard var session = week.sessions.first(where: { $0.id == id }) else { throw CoreAPIError.offline }
+        if let day = patch.scheduledOn {
+            guard day >= week.startDate, day <= week.startDate.adding(days: 6) else {
+                throw CoreAPIError.server(status: 422, code: "outside_week", message: "Sessions can only move within their week")
+            }
+            session.scheduledOn = day
+        }
+        if let status = patch.status { session.status = status }
+        return session
+    }
 
     func today(_ day: LocalDay) async throws -> Today {
         try check()
@@ -201,6 +214,19 @@ final class PlanStoreTests: XCTestCase {
 
         reopened.reset()
         XCTAssertNil(PlanStore(api: api, cache: PlanCache(directory: dir)).activePlan, "sign-out clears the cache")
+    }
+
+    func testAMoveTheServerRefusesReportsFailure() async {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        api.activePlanId = api.draft.id
+        await store.refresh()
+        let session = api.draft.weeks[0].sessions[0]
+        let moved = await store.move(session, to: LocalDay(iso: "2026-12-08")!)
+        XCTAssertFalse(moved, "no Moved banner for a refused move")
+        XCTAssertEqual(store.errorMessage, "Sessions can only move within their week")
+        let inWeek = await store.move(session, to: LocalDay(iso: "2026-12-02")!)
+        XCTAssertTrue(inWeek)
     }
 
     func testWithoutAnAPIEverythingIsANoOp() async {

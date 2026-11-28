@@ -215,26 +215,39 @@ public final class PlanStore {
 
     // MARK: - Sessions and logs
 
-    public func skip(_ session: PlannedSession, reason: String? = nil) async {
+    /// Returns false when the server refused it (errorMessage says why).
+    @discardableResult
+    public func skip(_ session: PlannedSession, reason: String? = nil) async -> Bool {
         let skipping = session.status != .skipped
+        let previousReason = skipReasons[session.id]
         skipReasons[session.id] = skipping ? reason : nil
         cache.save(skipReasons, "skip-reasons")
-        await patch(session, SessionPatch(status: skipping ? .skipped : .planned))
+        let ok = await patch(session, SessionPatch(status: skipping ? .skipped : .planned))
+        if !ok {
+            skipReasons[session.id] = previousReason
+            cache.save(skipReasons, "skip-reasons")
+        }
+        return ok
     }
 
-    public func move(_ session: PlannedSession, to day: LocalDay) async {
+    /// Returns false when the server refused the move (errorMessage says why).
+    @discardableResult
+    public func move(_ session: PlannedSession, to day: LocalDay) async -> Bool {
         await patch(session, SessionPatch(scheduledOn: day))
     }
 
-    private func patch(_ session: PlannedSession, _ patch: SessionPatch) async {
-        guard let api, let plan = activePlan else { return }
+    private func patch(_ session: PlannedSession, _ patch: SessionPatch) async -> Bool {
+        guard let api, let plan = activePlan else { return false }
         do {
             _ = try await api.update(session: session.id, patch)
-            setActive(try await api.plan(plan.id))
-            await refresh()
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
         }
+        // The change is saved; a failed reload only means stale screens.
+        if let fresh = try? await api.plan(plan.id) { setActive(fresh) }
+        await refresh()
+        return true
     }
 
     /// Log a session. Returns true once the server has it, or once it is

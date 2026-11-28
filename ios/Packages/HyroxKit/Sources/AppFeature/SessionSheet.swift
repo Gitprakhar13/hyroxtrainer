@@ -424,25 +424,20 @@ extension SessionSheetModel {
             canEdit: !isDone)
     }
 
-    /// The next three free days from the session's day (or today), before
-    /// race day. The server checks the same rules.
+    /// Up to three free days in the session's own week, from today on and
+    /// before race day: later days first, then earlier ones. The server only
+    /// accepts moves inside the week, so the sheet never offers next week.
     static func moveOptions(for session: PlannedSession, plan: PlanTree, today: LocalDay = .today) -> [MoveOption] {
-        let taken = Set(plan.weeks.flatMap(\.sessions).filter { $0.id != session.id && $0.status == .planned }.map(\.scheduledOn))
+        guard let week = plan.week(for: session.scheduledOn) else { return [] }
+        let taken = Set(week.sessions.filter { $0.id != session.id && $0.status == .planned }.map(\.scheduledOn))
         let race = plan.goal?.raceDate
-        let from = max(today, session.scheduledOn)
-        let weekEnd = plan.week(for: session.scheduledOn).map { $0.startDate.adding(days: 6) }
-        var options: [MoveOption] = []
-        var day = from.adding(days: 1)
-        while options.count < 3 && day <= plan.endDate {
-            if let race, day >= race { break }
-            if !taken.contains(day) {
-                let note = weekEnd.map { day > $0 } == true ? "next week"
-                    : taken.contains(day.adding(days: -1)) ? "rest day now" : "after rest"
-                options.append(MoveOption(day: day, note: note))
-            }
-            day = day.adding(days: 1)
+        let days = (0..<7).map { week.startDate.adding(days: $0) }.filter { day in
+            day != session.scheduledOn && day >= today && !taken.contains(day) && (race.map { day < $0 } ?? true)
         }
-        return options
+        let ordered = days.filter { $0 > session.scheduledOn } + days.filter { $0 < session.scheduledOn }
+        return ordered.prefix(3).map { day in
+            MoveOption(day: day, note: taken.contains(day.adding(days: -1)) ? "rest day now" : "after rest")
+        }
     }
 
     static func amount(_ b: PlanBlock) -> String {
