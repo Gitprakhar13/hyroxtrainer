@@ -71,6 +71,23 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_VERSION: "5.0"
         ENABLE_PREVIEWS: YES
+  # UI tests drive the app in the simulator with -uiTest launch hooks
+  # (AppFeature/UITestSupport.swift): in memory, no network, no sign-in.
+  HyroxTrainerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: HyroxTrainerUITests
+    dependencies:
+      - target: HyroxTrainer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).uitests"
+        DEVELOPMENT_TEAM: "$(APPLE_TEAM_ID)"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
 schemes:
   HyroxTrainer:
     build:
@@ -78,5 +95,9 @@ schemes:
         HyroxTrainer: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - HyroxTrainerUITests
     archive:
       config: Release

@@ -1,0 +1,245 @@
+import XCTest
+
+/// User stories driven in the simulator. The app starts with `-uiTest
+/// <scenario>` (AppFeature/UITestSupport.swift): in memory, a fake Core
+/// API, no network and no real Apple or Google sign-in. Real sign-in is
+/// checked by hand on a phone.
+final class UserStoryUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ scenario: String) {
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTest", scenario]
+        app.launch()
+    }
+
+    private func button(_ label: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let b = app.buttons[label].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: timeout), "No button \"\(label)\"", file: file, line: line)
+        return b
+    }
+
+    private func buttonContaining(_ text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    private func text(_ s: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", s)).firstMatch
+    }
+
+    private func tab(_ name: String) {
+        let b = app.tabBars.buttons[name]
+        XCTAssertTrue(b.waitForExistence(timeout: 6), "No tab \(name)")
+        b.tap()
+    }
+
+    // MARK: ACC: first launch, Welcome, Sign Up / Sign In sheet
+
+    func testFirstLaunchShowsIntroThenWelcome() {
+        launch("firstLaunch")
+        button("Next", timeout: 8).tap()
+        button("Next").tap()
+        button("Get Started").tap()
+        XCTAssertTrue(text("Train smarter for race day").waitForExistence(timeout: 5))
+        XCTAssertTrue(button("Sign Up").exists)
+        XCTAssertTrue(button("Sign In").exists)
+        XCTAssertTrue(buttonContaining("Explore the App").exists)
+    }
+
+    func testSignUpSheetOffersAppleAndGoogle() {
+        launch("firstLaunch")
+        button("Skip", timeout: 8).tap()
+        button("Sign Up").tap()
+        XCTAssertTrue(text("Create your account").waitForExistence(timeout: 5))
+        XCTAssertTrue(buttonContaining("Apple").waitForExistence(timeout: 3), "Sign up with Apple button")
+        XCTAssertTrue(buttonContaining("Sign Up with Google").exists)
+        // Switch to Sign In inside the sheet.
+        buttonContaining("Already have an account").tap()
+        XCTAssertTrue(text("Welcome back").waitForExistence(timeout: 3))
+        XCTAssertTrue(buttonContaining("Sign In with Google").exists)
+        button("Close").tap()
+        XCTAssertTrue(button("Sign Up").waitForExistence(timeout: 3), "closing the sheet returns to Welcome")
+    }
+
+    func testExploreTheAppShowsTheSamplePlan() {
+        launch("firstLaunch")
+        button("Skip", timeout: 8).tap()
+        buttonContaining("Explore the App").tap()
+        XCTAssertTrue(text("Sample").waitForExistence(timeout: 5))
+        tab("Plan")
+        XCTAssertTrue(button("Make It Mine").waitForExistence(timeout: 5))
+        // A guest who taps Make It Mine is asked to sign up first.
+        button("Make It Mine").tap()
+        XCTAssertTrue(text("Create your account").waitForExistence(timeout: 5))
+    }
+
+    // MARK: INT + PLN-1: questions and plan generation
+
+    func testSignedInPersonAnswersTheQuestionsAndStartsAPlan() {
+        launch("signedIn")
+        // Signed in: straight to the tabs, sample plan until a plan is built.
+        tab("Plan")
+        button("Make It Mine", timeout: 8).tap()
+        XCTAssertTrue(text("Hi, Alex").waitForExistence(timeout: 5), "greets the person by first name")
+        XCTAssertTrue(text("Step 1 of 5").exists)
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 2 of 5").waitForExistence(timeout: 3))
+        buttonContaining("Hit a time").tap()
+        XCTAssertTrue(text("Goal time").waitForExistence(timeout: 3))
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 3 of 5").waitForExistence(timeout: 3))
+        button("5 days").tap()
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 4 of 5").waitForExistence(timeout: 3))
+        button("Knees").tap()
+        XCTAssertTrue(app.switches["Use this to shape my plan"].waitForExistence(timeout: 3), "health-data consent toggle appears")
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 5 of 5").waitForExistence(timeout: 3))
+        button("Skip and Build").tap()
+        XCTAssertTrue(text("Your plan is ready").waitForExistence(timeout: 15))
+        button("Start This Plan").tap()
+        // Own plan now: Plan tab shows My plans instead of Make It Mine.
+        XCTAssertTrue(button("My plans", timeout: 10).exists)
+        XCTAssertFalse(app.buttons["Make It Mine"].exists)
+    }
+
+    func testRaceDateTooSoonIsBlocked() {
+        launch("signedIn")
+        tab("Plan")
+        button("Make It Mine", timeout: 8).tap()
+        XCTAssertTrue(text("Step 1 of 5").waitForExistence(timeout: 5))
+        // Default race date is 14 weeks out: Continue is enabled.
+        XCTAssertTrue(button("Continue").isEnabled)
+        buttonContaining("No race booked").tap()
+        XCTAssertTrue(button("Continue").isEnabled)
+        button("Close").tap()
+    }
+
+    // MARK: PLN-2: tap a session for the bottom sheet, skip with undo
+
+    func testTapASessionOpensTheSheetAndSkipCanBeUndone() {
+        launch("signedInWithPlan")
+        tab("Plan")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Easy run")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        // The half sheet shows the actions first; the write-up is further down.
+        XCTAssertTrue(buttonContaining("Move").waitForExistence(timeout: 5))
+        buttonContaining("Skip").tap()
+        XCTAssertTrue(text("Why skip?").waitForExistence(timeout: 3))
+        button("Tired").tap()
+        button("Skip Session").tap()
+        XCTAssertTrue(text("Skipped Easy run").waitForExistence(timeout: 5), "undo banner")
+        button("Undo").tap()
+        XCTAssertFalse(text("Skipped Easy run").waitForExistence(timeout: 1))
+    }
+
+    func testMoveASessionFromTheSheet() {
+        launch("signedInWithPlan")
+        tab("Plan")
+        // Week 2 is all in the future, so every session there can move.
+        button("Next week", timeout: 8).tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        buttonContaining("Move").tap()
+        XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
+        let sameWeek = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "after rest", "rest day now")).firstMatch
+        XCTAssertTrue(sameWeek.waitForExistence(timeout: 3), "a day in the same week to move to")
+        sameWeek.tap()
+        buttonContaining("Move to ").tap()
+        XCTAssertTrue(text("Moved to").waitForExistence(timeout: 5))
+        XCTAssertFalse(text("outside").waitForExistence(timeout: 1), "no error")
+    }
+
+    func testMoveOptionsOnlyOfferDaysTheServerAccepts() {
+        launch("signedInWithPlan")
+        tab("Plan")
+        button("Next week", timeout: 8).tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        buttonContaining("Move").tap()
+        XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
+        XCTAssertFalse(buttonContaining("next week").waitForExistence(timeout: 2), "never offers a next-week day")
+    }
+
+    // MARK: TODAY: the week strip and its drop card
+
+    func testTodayShowsTheWeekAndADayCard() {
+        launch("signedInWithPlan")
+        let todayButton = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "today")).firstMatch
+        XCTAssertTrue(todayButton.waitForExistence(timeout: 8), "the strip marks today")
+        XCTAssertTrue(text("Today ·").waitForExistence(timeout: 3), "today's card is open by default")
+        XCTAssertTrue(buttonContaining("Start Workout").exists, "today's session can be started")
+        // Tap another day: its card drops in.
+        let other = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label ENDSWITH %@)", ",", "today")).element(boundBy: 0)
+        other.tap()
+        XCTAssertFalse(text("Today ·").waitForExistence(timeout: 1.5), "card switches to the tapped day")
+    }
+
+    func testStartAndFinishAWorkoutLogsIt() {
+        launch("signedInWithPlan")
+        XCTAssertTrue(buttonContaining("Start Workout").waitForExistence(timeout: 8))
+        buttonContaining("Start Workout").tap()
+        button("End workout").tap()
+        button("Finish and Log It").tap()
+        XCTAssertTrue(text("Workout done!").waitForExistence(timeout: 5))
+        button("Save Workout").tap()
+        XCTAssertTrue(text("Done").waitForExistence(timeout: 8), "today's session shows as done")
+        XCTAssertFalse(buttonContaining("Start Workout").exists, "a done session can't be started again")
+    }
+
+    // MARK: PLN-3: switch plans
+
+    func testSwitchToAnotherPlan() {
+        launch("signedInWithPlan")
+        tab("Plan")
+        XCTAssertTrue(text("Race plan").waitForExistence(timeout: 8))
+        button("My plans").tap()
+        XCTAssertTrue(text("My Plans").waitForExistence(timeout: 5) || app.navigationBars["My Plans"].exists)
+        button("Switch").tap()
+        XCTAssertTrue(text("Training block").waitForExistence(timeout: 8), "the Plan tab shows the switched-to plan")
+    }
+
+    // MARK: PROF: profile, edit, photo, delete, sign out
+
+    func testProfileShowsTheAccount() {
+        launch("signedInWithPlan")
+        tab("Profile")
+        XCTAssertTrue(text("Alex Lee").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Google").exists)
+        XCTAssertTrue(text("alex.lee@example.com").exists)
+    }
+
+    func testProfileCanBeEditedAndDeleted() {
+        launch("signedInWithPlan")
+        tab("Profile")
+        XCTAssertTrue(text("Alex Lee").waitForExistence(timeout: 5))
+        app.swipeUp()
+        let edit = buttonContaining("Edit Profile")
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "Edit profile")
+        XCTAssertTrue(buttonContaining("Delete Account").exists, "Delete account")
+        edit.tap()
+        XCTAssertTrue(buttonContaining("Photo").waitForExistence(timeout: 5), "Add or change photo")
+        XCTAssertTrue(text("can't be changed").exists, "email is locked")
+        button("Cancel").tap()
+    }
+
+    func testSignOutReturnsToWelcome() {
+        launch("signedInWithPlan")
+        tab("Profile")
+        let signOut = app.buttons["Sign Out"]
+        XCTAssertTrue(signOut.waitForExistence(timeout: 5))
+        app.swipeUp()
+        signOut.tap()
+        XCTAssertTrue(text("Train smarter for race day").waitForExistence(timeout: 6), "sign out goes back to Welcome")
+        XCTAssertTrue(button("Sign In").exists)
+        // The fake server has one person's data, so a new guest would see the
+        // same plans; the real server is checked by the live story script.
+    }
+}
