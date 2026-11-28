@@ -118,9 +118,14 @@ struct AccountButtons: View {
         .overlay { if auth.isWorking { ProgressView() } }
         .alert(
             "You already have an account",
-            isPresented: Binding(get: { auth.pendingSwitch != nil }, set: { if !$0 { auth.cancelSwitch() } })
+            // The buttons decide; closing the alert alone must not cancel,
+            // or "Switch to It" loses the credential before it runs.
+            isPresented: Binding(get: { auth.pendingSwitch != nil }, set: { _ in })
         ) {
-            Button("Switch to It") { Task { await switchAccount() } }
+            Button("Switch to It") {
+                let credential = auth.pendingSwitch
+                Task { await switchAccount(credential) }
+            }
             Button("Stay as Guest", role: .cancel) { auth.cancelSwitch() }
         } message: {
             Text("That \(auth.pendingSwitch?.provider.label ?? "") account already has a HyroxTrainer account. Switch to it? Your guest plan is kept for 30 days in case you change your mind.")
@@ -134,8 +139,8 @@ struct AccountButtons: View {
         }
     }
 
-    private func switchAccount() async {
-        await app.auth.confirmSwitch()
+    private func switchAccount(_ credential: IDTokenCredential?) async {
+        await app.auth.confirmSwitch(credential)
         if case .signedIn = app.auth.state { onDone() }
     }
 }

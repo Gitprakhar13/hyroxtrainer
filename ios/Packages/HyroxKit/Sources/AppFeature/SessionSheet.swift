@@ -151,7 +151,7 @@ struct SessionSheet: View {
                 Text(target)
                     .font(.system(.caption, weight: .bold))
                     .padding(.horizontal, 8).frame(minHeight: 22)
-                    .background(.white, in: Capsule())
+                    .background(Palette.card, in: Capsule())
                     .foregroundStyle(move.kind.color)
             }
         }

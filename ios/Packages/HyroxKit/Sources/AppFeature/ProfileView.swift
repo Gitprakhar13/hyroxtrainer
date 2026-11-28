@@ -7,6 +7,9 @@ import SwiftUI
 /// ways to sharpen the plan, and account rows.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
+    /// Off sends RootView back to Welcome (for guests and after Sign Out).
+    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     var body: some View {
         Screen(title: "Profile") {
@@ -14,6 +17,7 @@ struct ProfileView: View {
         } content: {
             hero.riseIn()
             sharpen.riseIn(delay: 0.16)
+            appearanceRow
             account
             if let problem = app.configProblem {
                 Card(background: Palette.warningBorder.opacity(0.4)) {
@@ -124,6 +128,25 @@ struct ProfileView: View {
         }
     }
 
+    // MARK: Appearance
+
+    private var appearanceRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Text("Appearance").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+            Spacer(minLength: 8)
+            Picker("Appearance", selection: $appearance) {
+                ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 52)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+    }
+
     // MARK: Account
 
     @ViewBuilder
@@ -135,17 +158,27 @@ struct ProfileView: View {
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
             case .noAccount, .guest:
                 row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.rest)
+                Button("Sign Up") { app.startOwnPlan() }
+                    .buttonStyle(.primary)
                 Button { app.accountSheet = .signIn } label: {
-                    row("Sign In with Apple or Google", value: nil, symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
+                    row("I already have an account", value: "Sign In", symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
                 }
                 .buttonStyle(.plain)
+                Button { hasSeenWelcome = false } label: {
+                    Text("Back to Welcome").font(.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
+                }
             case .signedIn(let user):
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
                     row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
-                Button(role: .destructive) { Task { await app.auth.signOut() } } label: {
+                Button(role: .destructive) {
+                    Task {
+                        await app.auth.signOut()
+                        hasSeenWelcome = false
+                    }
+                } label: {
                     Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
