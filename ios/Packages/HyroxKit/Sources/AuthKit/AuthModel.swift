@@ -80,8 +80,10 @@ public final class AuthModel {
 
     /// The person chose to sign in to their existing account instead of
     /// keeping the guest. The server keeps the guest's data for 30 days.
-    public func confirmSwitch() async {
-        guard let credential = pendingSwitch else { return }
+    /// The sheet passes the credential it showed, because closing the alert
+    /// can clear `pendingSwitch` before this runs.
+    public func confirmSwitch(_ credential: IDTokenCredential? = nil) async {
+        guard let credential = credential ?? pendingSwitch else { return }
         pendingSwitch = nil
         await perform { self.apply(try await self.backend.signIn(credential)) }
     }

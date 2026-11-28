@@ -81,6 +81,25 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(backend.calls.last, "signIn:apple")
     }
 
+    /// The alert closes (and may clear pendingSwitch) before the switch
+    /// runs; the switch must still sign in with the credential it showed.
+    func testSwitchStillWorksAfterAlertClears() async {
+        let backend = FakeBackend()
+        backend.stored = AuthUser(id: UUID(), isGuest: true)
+        backend.linkResult = .failure(.identityAlreadyLinked)
+        let existing = AuthUser(id: UUID(), isGuest: false, providers: [.apple])
+        backend.signInResult = .success(existing)
+        let model = AuthModel(backend: backend)
+        await model.start()
+        await model.complete(with: apple)
+
+        let shown = model.pendingSwitch
+        model.cancelSwitch()
+        await model.confirmSwitch(shown)
+        XCTAssertEqual(model.state, .signedIn(existing))
+        XCTAssertEqual(backend.calls.last, "signIn:apple")
+    }
+
     func testNoAccountSignsInDirectly() async {
         let backend = FakeBackend()
         backend.anonymousResult = .failure(.offline)
