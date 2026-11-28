@@ -26,6 +26,8 @@ struct MainTabView: View {
                 .tag(AppTab.profile)
         }
         .tint(Palette.accent)
+        // The coach's health data terms, from Today or Profile.
+        .sheet(isPresented: Bindable(app.coach).showConsent) { CoachConsentSheet() }
         // Fresh plan, today and history on launch and every time the app comes back.
         .task { await refreshAll() }
         .onChange(of: scenePhase) { _, phase in
@@ -40,6 +42,7 @@ struct MainTabView: View {
             await app.plans.refreshHistory()
         }
         await app.health.refresh()
+        await app.coach.refresh()
     }
 }
 

@@ -25,6 +25,12 @@ public enum CoreAPIError: Error, Equatable, Sendable {
 /// client in the app, a fake in tests and previews.
 public extension CoreAPI {
     func grantConsent(_ scope: String, policyVersion: String) async throws {}
+    func revokeConsent(_ scope: String) async throws {}
+    // The coach routes. Fakes that don't care get "not set up".
+    func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored { throw CoreAPIError.notConfigured }
+    func suggestions() async throws -> [Suggestion] { [] }
+    func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted { throw CoreAPIError.notConfigured }
+    func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion { throw CoreAPIError.notConfigured }
 }
 
 public protocol CoreAPI: Sendable {
@@ -32,6 +38,11 @@ public protocol CoreAPI: Sendable {
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse
     /// Grants a consent (health_data, ai_processing, friend_sharing). Safe to repeat.
     func grantConsent(_ scope: String, policyVersion: String) async throws
+    func revokeConsent(_ scope: String) async throws
+    func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored
+    func suggestions() async throws -> [Suggestion]
+    func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted
+    func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion
     func job(_ id: UUID) async throws -> JobStatus
     func plans() async throws -> [PlanSummary]
     func plan(_ id: UUID) async throws -> PlanTree
@@ -99,6 +110,30 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
         struct Grant: Encodable { var scope: String; var policyVersion: String }
         struct Granted: Decodable { var scope: String }
         let _: Granted = try await send("POST", "/v1/me/consents", body: Grant(scope: scope, policyVersion: policyVersion))
+    }
+
+    public func revokeConsent(_ scope: String) async throws {
+        struct Revoked: Decodable {}
+        let _: Revoked = try await send("DELETE", "/v1/me/consents/\(scope)")
+    }
+
+    public func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored {
+        try await send("PUT", "/v1/me/daily-metrics", body: DailyMetricsUpload(days: days))
+    }
+
+    public func suggestions() async throws -> [Suggestion] {
+        let list: SuggestionList = try await send("GET", "/v1/suggestions", query: [URLQueryItem(name: "status", value: "pending")])
+        return list.suggestions
+    }
+
+    public func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted {
+        try await send("POST", "/v1/suggestions/\(id.apiString)/accept", body: Empty(), idempotencyKey: idempotencyKey)
+    }
+
+    public func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion {
+        struct Body: Encodable { var reason: String? }
+        let declined: SuggestionDeclined = try await send("POST", "/v1/suggestions/\(id.apiString)/decline", body: Body(reason: reason))
+        return declined.suggestion
     }
 
     public func job(_ id: UUID) async throws -> JobStatus { try await send("GET", "/v1/jobs/\(id.apiString)") }
@@ -192,7 +227,8 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
             throw CoreAPIError.server(status: status, code: "http_\(status)", message: "The server returned \(status).")
         }
         do {
-            return try Self.decoder.decode(Response.self, from: data)
+            // 204 No Content (consent revoked) decodes as an empty object.
+            return try Self.decoder.decode(Response.self, from: data.isEmpty ? Data("{}".utf8) : data)
         } catch {
             throw CoreAPIError.decoding(String(describing: error))
         }

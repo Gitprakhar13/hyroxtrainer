@@ -14,6 +14,7 @@ public final class AppModel {
     public let sample: SamplePlan
     public let plans: PlanStore
     public let health: HealthModel
+    public let coach: CoachModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -31,7 +32,9 @@ public final class AppModel {
         self.sample = sample
         let plans = PlanStore(api: api, cache: planCache)
         self.plans = plans
-        self.health = health ?? HealthModel(source: nil, cache: planCache)
+        let healthModel = health ?? HealthModel(source: nil, cache: planCache)
+        self.health = healthModel
+        self.coach = CoachModel(api: api, health: healthModel, plans: plans)
         self.auth = AuthModel(backend: backend) { user in
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)

@@ -28,6 +28,44 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
 
     private func check() throws { if offline { throw CoreAPIError.offline } }
 
+    // Coach
+    private(set) var consents: [String] = []
+    private(set) var uploads: [[DailyMetrics]] = []
+    var pendingSuggestions: [Suggestion] = []
+    var uploadFailure: CoreAPIError?
+
+    func grantConsent(_ scope: String, policyVersion: String) async throws {
+        try check(); consents.append("grant:\(scope):\(policyVersion)")
+    }
+
+    func revokeConsent(_ scope: String) async throws { try check(); consents.append("revoke:\(scope)") }
+
+    func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored {
+        try check()
+        if let uploadFailure { throw uploadFailure }
+        uploads.append(days)
+        return DailyMetricsStored(stored: days.count, jobId: UUID())
+    }
+
+    func suggestions() async throws -> [Suggestion] { try check(); return pendingSuggestions.filter { $0.status == .pending } }
+
+    func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted {
+        try check(); calls.append("acceptSuggestion")
+        guard let i = pendingSuggestions.firstIndex(where: { $0.id == id && $0.status == .pending }) else {
+            throw CoreAPIError.server(status: 409, code: "not_pending", message: "Already decided")
+        }
+        pendingSuggestions[i].status = .applying
+        jobsUntilDone = 1
+        return SuggestionAccepted(jobId: UUID(), suggestion: pendingSuggestions[i])
+    }
+
+    func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion {
+        try check(); calls.append("declineSuggestion")
+        guard let i = pendingSuggestions.firstIndex(where: { $0.id == id }) else { throw CoreAPIError.offline }
+        pendingSuggestions[i].status = .declined
+        return pendingSuggestions[i]
+    }
+
     func me() async throws -> Me { fatalError() }
 
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse {

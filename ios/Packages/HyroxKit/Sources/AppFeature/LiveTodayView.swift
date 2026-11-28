@@ -44,6 +44,7 @@ struct LiveTodayView: View {
                     }
                 })
                 .riseIn(delay: 0.42)
+                CoachCard().riseIn(delay: 0.5)
             } else if let next = today?.nextSession {
                 Card(background: Palette.tealTint) {
                     Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")
@@ -57,6 +58,7 @@ struct LiveTodayView: View {
         .refreshable {
             await app.plans.refresh()
             await app.plans.refreshHistory()
+            await app.coach.refresh()
         }
         .sheet(item: $logging) { LogSessionSheet(session: $0.session, minutes: $0.minutes) }
         .workoutCover(item: $workout) { running in

@@ -12,6 +12,12 @@ public protocol HealthSource: Sendable {
     func requestAccess() async throws
     func snapshot(weeks: Int) async throws -> FitnessSnapshot
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout]
+    /// One summary per day for the coach upload, oldest first.
+    func dailyMetrics(days: Int) async throws -> [DailyMetrics]
+}
+
+public extension HealthSource {
+    func dailyMetrics(days: Int) async throws -> [DailyMetrics] { [] }
 }
 
 /// Apple Health in the app: connect once, then Progress shows cardio
@@ -96,8 +102,24 @@ public final class HealthModel {
                                                   on: session.scheduledOn, in: workouts, calendar: calendar) else { continue }
             _ = await plans.log(CreateLogRequest(
                 sessionId: session.id, completedAt: workout.end, kind: session.kind.rawValue, status: .completed,
-                durationMinutes: Int(workout.minutes.rounded()), rpe: nil, notes: "From Apple Health"))
+                durationMinutes: Int(workout.minutes.rounded()), rpe: nil, notes: "From Apple Health",
+                avgHr: workout.averageHeartRate.map { Int($0.rounded()) },
+                distanceM: workout.distanceMeters.map { Int($0.rounded()) }, source: "healthkit"))
         }
+    }
+
+    /// The last `days` of daily summaries, for the coach upload and the
+    /// on-phone readiness. Empty when Health isn't connected.
+    public func dailyMetrics(days: Int) async -> [DailyMetrics] {
+        guard let source, isConnected else { return [] }
+        return (try? await source.dailyMetrics(days: days)) ?? []
+    }
+
+    /// Asks again so Apple's sheet offers anything added since the first
+    /// connect (sleep and active energy for the coach).
+    public func requestCoachAccess() async {
+        guard let source, isConnected else { return }
+        try? await source.requestAccess()
     }
 
     public static func live() -> HealthModel {
@@ -120,7 +142,7 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     private var readTypes: Set<HKObjectType> {
         [HKQuantityType(.vo2Max), HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN),
          HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType(),
-         HKCharacteristicType(.dateOfBirth)]
+         HKCharacteristicType(.dateOfBirth), HKCategoryType(.sleepAnalysis), HKQuantityType(.activeEnergyBurned)]
     }
 
     func requestAccess() async throws {
@@ -166,6 +188,34 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
                 distanceMeters: w.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()),
                 averageHeartRate: w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm))
         }
+    }
+
+    func dailyMetrics(days: Int) async throws -> [DailyMetrics] {
+        let calendar = Calendar.current
+        let end = Date.now
+        let start = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -(days - 1), to: end) ?? end)
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        // A type the person didn't allow just comes back empty.
+        let resting = (try? await samples(.restingHeartRate, bpm, start, end)) ?? []
+        let hrv = (try? await samples(.heartRateVariabilitySDNN, .secondUnit(with: .milli), start, end)) ?? []
+        let vo2 = (try? await samples(.vo2Max, HKUnit(from: "ml/kg*min"), start, end)) ?? []
+        let energy = (try? await samples(.activeEnergyBurned, .kilocalorie(), start, end)) ?? []
+        let sleep = (try? await sleepIntervals(start.addingTimeInterval(-12 * 3600), end)) ?? []
+        return FitnessMath.dailyMetrics(
+            restingHR: FitnessMath.daily(resting, .mean, calendar: calendar),
+            hrv: FitnessMath.daily(hrv, .mean, calendar: calendar),
+            sleep: FitnessMath.sleepMinutes(sleep, calendar: calendar).filter { $0.key >= LocalDay(start, calendar: calendar) },
+            vo2Max: FitnessMath.daily(vo2, .last, calendar: calendar),
+            activeEnergy: FitnessMath.daily(energy, .sum, calendar: calendar))
+    }
+
+    private func sleepIntervals(_ from: Date, _ to: Date) async throws -> [(Date, Date)] {
+        let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
+        let query = HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: predicate)],
+                                            sortDescriptors: [SortDescriptor(\.startDate)])
+        let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue, HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                                HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue]
+        return try await query.result(for: store).filter { asleep.contains($0.value) }.map { ($0.startDate, $0.endDate) }
     }
 
     private func samples(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ from: Date, _ to: Date) async throws -> [(Date, Double)] {

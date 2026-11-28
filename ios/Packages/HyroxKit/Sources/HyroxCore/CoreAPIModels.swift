@@ -301,6 +301,10 @@ public struct Today: Codable, Equatable, Sendable {
     public var sessions: [PlannedSession]
     public var nextSession: PlannedSession?
     public var logs: [WorkoutLog]
+    /// From the coach, once there is health data. Missing on older servers.
+    public var readiness: Readiness?
+    /// The newest pending coach suggestion.
+    public var suggestion: Suggestion?
 
     public func log(for session: PlannedSession) -> WorkoutLog? {
         logs.first { $0.sessionId == session.id }
@@ -364,9 +368,18 @@ public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var rpe: Int?
     public var painFlag: Bool
     public var notes: String?
+    /// Watch workouts: these feed the coach's endurance trend.
+    public var avgHr: Int?
+    public var distanceM: Int?
+    /// "healthkit" for workouts read from Apple Health.
+    public var source: String?
 
     public init(sessionId: UUID?, completedAt: Date = .now, kind: String? = nil, status: LogStatus,
-                durationMinutes: Int?, rpe: Int?, painFlag: Bool = false, notes: String? = nil) {
+                durationMinutes: Int?, rpe: Int?, painFlag: Bool = false, notes: String? = nil,
+                avgHr: Int? = nil, distanceM: Int? = nil, source: String? = nil) {
+        self.avgHr = avgHr.flatMap { (30...230).contains($0) ? $0 : nil }
+        self.distanceM = distanceM.flatMap { $0 >= 0 ? $0 : nil }
+        self.source = source
         self.sessionId = sessionId
         self.completedAt = completedAt
         self.kind = kind
