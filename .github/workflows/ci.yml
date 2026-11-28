@@ -39,6 +39,38 @@ jobs:
       - run: pip install pytest
       - run: python -m pytest -q
 
+  api:
+    name: Core API and engine worker
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "./engine[worker]" pytest
+      - run: npm ci
+        working-directory: api
+      - run: npm run typecheck && npm run build
+        working-directory: api
+      - name: Worker and API tests against Postgres
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: scripts/with-test-db.sh bash -c "cd engine && python -m pytest -q tests/test_worker.py && cd ../api && npm test"
+
   ios:
     name: iOS build and unit tests
     runs-on: macos-15
