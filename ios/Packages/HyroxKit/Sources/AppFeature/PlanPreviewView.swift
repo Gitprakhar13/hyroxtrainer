@@ -10,6 +10,8 @@ struct PlanPreviewView: View {
     var onAccept: () -> Void
     var onBack: () -> Void
     @State private var accepting = false
+    /// The week showing in the carousel.
+    @State private var viewing: Int? = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,16 +35,10 @@ struct PlanPreviewView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
 
-                    JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil)
+                    JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil,
+                                viewingWeek: viewing, onSelect: { w in withAnimation(Motion.slide) { viewing = w } })
                         .riseIn(delay: 0.55)
-                    if let week = plan.weeks.first {
-                        SectionTitle(title: "Week 1", detail: plan.phase(ofWeek: 1)?.name)
-                        VStack(spacing: Metrics.rowSpacing) {
-                            ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
-                                PlannedSessionRow(session: session).riseIn(i, delay: 0.6)
-                            }
-                        }
-                    }
+                    weekCarousel.riseIn(delay: 0.6)
                     if let targets = plan.targets {
                         TargetsCard(targets: targets, prediction: plan.prediction)
                     }
@@ -70,6 +66,40 @@ struct PlanPreviewView: View {
             .background(Palette.background)
         }
         .foregroundStyle(Palette.textPrimary)
+    }
+
+    /// Every week, one page each; swipe or tap the journey to move.
+    private var weekCarousel: some View {
+        let weeks = plan.weeks.sorted { $0.number < $1.number }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Week \(viewing ?? 1)").font(Typo.title3)
+                Text(plan.phase(ofWeek: viewing ?? 1)?.name ?? "").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                Spacer()
+                Text("Swipe for more weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(weeks) { week in
+                        VStack(spacing: Metrics.rowSpacing) {
+                            if week.isDeload {
+                                Label("Lighter week to absorb the training", systemImage: "leaf.fill")
+                                    .font(Typo.caption).foregroundStyle(Palette.tealText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            ForEach(week.sessions) { session in
+                                PlannedSessionRow(session: session)
+                            }
+                        }
+                        .containerRelativeFrame(.horizontal)
+                        .id(week.number)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $viewing)
+        }
     }
 
     private var subtitle: String {
@@ -136,17 +166,23 @@ struct JourneyPhase: Identifiable {
 struct JourneyCard: View {
     let phases: [JourneyPhase]
     let totalWeeks: Int
+    /// This week: earlier weeks show solid, later ones faded.
     let currentWeek: Int?
+    /// The week on screen, ringed. Defaults to this week.
+    var viewingWeek: Int?
+    /// Tapping a week jumps to it.
+    var onSelect: ((Int) -> Void)?
 
     var body: some View {
-        let current = currentWeek.flatMap { w in phases.first { w >= $0.firstWeek && w <= $0.lastWeek } }
+        let shown = viewingWeek ?? currentWeek
+        let current = shown.flatMap { w in phases.first { w >= $0.firstWeek && w <= $0.lastWeek } }
         Card(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(.system(.headline, weight: .bold))
                     Spacer()
-                    if let currentWeek {
-                        Pill("Week \(currentWeek) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
+                    if let shown {
+                        Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
                 HStack(spacing: 3) {
@@ -158,14 +194,18 @@ struct JourneyCard: View {
                             .opacity(past ? 1 : 0.28)
                             .frame(height: 10)
                             .overlay {
-                                if week == currentWeek {
+                                if week == shown {
                                     Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
                                 }
                             }
+                            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: shown)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture { onSelect?(week) }
                             .popIn(delay: Double(week) * 0.025)
                     }
                 }
-                .padding(.vertical, 3)
+                .frame(height: onSelect == nil ? 16 : 28)
                 .accessibilityHidden(true)
                 // Each label starts under its phase's first week.
                 GeometryReader { geo in
