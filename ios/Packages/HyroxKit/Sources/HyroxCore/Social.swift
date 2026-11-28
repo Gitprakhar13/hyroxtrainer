@@ -75,17 +75,37 @@ public struct PersonProfile: Codable, Equatable, Sendable {
         public var format: String
         public var division: String
         public var planName: String?
+
+        public init(type: String, targetSeconds: Int?, raceDate: LocalDay?, format: String, division: String, planName: String?) {
+            self.type = type
+            self.targetSeconds = targetSeconds
+            self.raceDate = raceDate
+            self.format = format
+            self.division = division
+            self.planName = planName
+        }
     }
 
     public struct Week: Codable, Equatable, Sendable {
         public var planned: Int
         public var done: Int
+
+        public init(planned: Int, done: Int) {
+            self.planned = planned
+            self.done = done
+        }
     }
 
     public struct Visible: Codable, Equatable, Sendable {
         public var goal: Bool
         public var adherence: Bool
         public var workouts: Bool
+
+        public init(goal: Bool, adherence: Bool, workouts: Bool) {
+            self.goal = goal
+            self.adherence = adherence
+            self.workouts = workouts
+        }
     }
 
     public var person: Person
