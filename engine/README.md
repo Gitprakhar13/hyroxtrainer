@@ -12,6 +12,7 @@ dependencies, so job workers can call it and tests run in milliseconds.
 | `templates.py` | Weekly shape (3 endurance + 2 strength, one Hyrox-format session once the base is in) and session blocks with paces and station weights. Injuries swap movements; conditions cap RPE. |
 | `validator.py` | Guardrails every plan must pass: load rise cap, taper and deload lighter, avoided movements, intensity cap, no strength with hard running on one day, session length, days per week. |
 | `generator.py` | Targets, skeleton, optional AI personaliser (validated, 2 retries), template fallback. |
+| `worker.py` | Job worker: claims `plan.generate` jobs from `ops.jobs`, stores the plan tree as a draft with version 1, retries with backoff, marks bad requests dead. Needs `pip install ".[worker]"`. |
 | `config.py` | Every [Guess] threshold, versioned, for coach review. |
 
 ```sh
@@ -19,6 +20,7 @@ cd engine
 python -m pytest                                    # tests
 python -m hyrox_engine targets 5400 racer           # segment targets for a 1:30 goal
 python -m hyrox_engine generate < request.json      # full plan as JSON
+DATABASE_URL=... python -m hyrox_engine worker      # process plan.generate jobs (--once to drain and exit)
 ```
 
 Example request:

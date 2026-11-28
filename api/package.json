@@ -1,0 +1,29 @@
+{
+  "name": "hyrox-core-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HyroxTrainer Core API: the REST API the iOS app calls (architecture doc, API surface).",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23",
+    "jose": "6.2.18",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

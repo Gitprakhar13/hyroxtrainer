@@ -1,0 +1,203 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { tx, type Db, type Tx } from "../db.js";
+import { ApiError, notFound } from "../errors.js";
+import { loadPlanTree, ownPlan, PLAN_COLUMNS } from "../planTree.js";
+
+const isoDate = z.iso.date();
+const seconds = z.number().int().positive();
+
+/** POST /v1/plans body. Mirrors the engine's plan.generate request. */
+export const CreatePlan = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    tier: z.enum(["finisher", "racer"]),
+    start_date: isoDate.optional(),
+    days_per_week: z.number().int().min(3).max(6).optional(),
+    max_session_minutes: z.number().int().min(30).max(180).optional(),
+    goal: z.object({
+      type: z.enum(["finish", "target", "beat"]),
+      target_seconds: z.number().int().min(2400).max(14400).optional(),
+      race_date: isoDate.optional(),
+      race_id: z.uuid().optional(),
+      team_id: z.uuid().optional(),
+      format: z.enum(["singles", "doubles", "relay"]).default("singles"),
+      division: z.enum(["open", "pro"]).default("open"),
+      weight_class: z.enum(["women", "men"]).default("men"),
+    }),
+    benchmarks: z
+      .object({
+        one_km_s: seconds.optional(),
+        five_km_s: seconds.optional(),
+        stations_s: z.partialRecord(z.enum(["1", "2", "3", "4", "5", "6", "7", "8"]), seconds).optional(),
+      })
+      .optional(),
+    past_splits: z
+      .object({
+        runs: z.array(seconds).length(8),
+        stations: z.array(seconds).length(8),
+        roxzone: z.number().int().nonnegative(),
+      })
+      .optional(),
+    // Injuries and limits. Health data: needs the health_data consent.
+    constraints: z
+      .object({
+        avoid_body_areas: z.array(z.string().max(30)).max(20).optional(),
+        avoid_exercises: z.array(z.string().max(40)).max(40).optional(),
+        intensity_cap: z.number().int().min(1).max(10).optional(),
+      })
+      .optional(),
+    work_split: z.number().gt(0).max(1).optional(),
+    relay_rounds: z.array(z.number().int().min(1).max(8)).max(8).optional(),
+  })
+  .refine((b) => b.goal.type === "finish" || b.goal.target_seconds !== undefined, {
+    message: "target_seconds is required unless the goal is to finish",
+    path: ["goal", "target_seconds"],
+  })
+  .refine((b) => b.goal.format !== "singles" || !b.goal.team_id, {
+    message: "a singles goal has no team",
+    path: ["goal", "team_id"],
+  });
+
+export type CreatePlanBody = z.infer<typeof CreatePlan>;
+
+/** UTC date, shifted by days. The phone sends local dates, and US time
+ * zones run up to a day behind UTC, so "the past" means before yesterday. */
+export function utcDate(shiftDays = 0): string {
+  return new Date(Date.now() + shiftDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+async function hasConsent(q: Tx, userId: string, scope: string) {
+  const { rows } = await q.query("select health.has_consent($1, $2) as ok", [userId, scope]);
+  return rows[0]?.ok === true;
+}
+
+export function plansRoutes(db: Db) {
+  const app = new Hono();
+
+  // Create a goal and queue plan generation. Returns 202 with a job to poll.
+  app.post("/plans", async (c) => {
+    const { userId } = c.get("caller");
+    const body = CreatePlan.parse(await c.req.json());
+    const start = body.start_date ?? utcDate();
+    if (start < utcDate(-1)) throw new ApiError(422, "invalid_request", "start_date is in the past");
+    if (body.goal.race_date && body.goal.race_date <= start) {
+      throw new ApiError(422, "invalid_request", "race_date must be after start_date");
+    }
+    const key = c.req.header("idempotency-key");
+    const jobKey = key ? `plan.generate:${userId}:${key}` : null;
+
+    const out = await tx(db, async (q) => {
+      if (jobKey) {
+        const { rows } = await q.query(
+          "select id, payload->>'goal_id' as goal_id from ops.jobs where idempotency_key = $1",
+          [jobKey],
+        );
+        if (rows[0]) return { job_id: rows[0].id, goal_id: rows[0].goal_id };
+      }
+      if (body.constraints && !(await hasConsent(q, userId, "health_data"))) {
+        throw new ApiError(403, "consent_required", "Injuries and limits need the health data consent");
+      }
+      if (body.goal.team_id) {
+        const { rows } = await q.query(
+          "select 1 from plans.team_members where team_id = $1 and user_id = $2",
+          [body.goal.team_id, userId],
+        );
+        if (!rows[0]) throw notFound("Team");
+      }
+      const g = body.goal;
+      const { rows: goal } = await q.query(
+        `insert into plans.goals (user_id, race_id, team_id, race_date, format, division, weight_class,
+                                  type, target_seconds)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [userId, g.race_id ?? null, g.team_id ?? null, g.race_date ?? null, g.format, g.division,
+         g.weight_class, g.type, g.target_seconds ?? null],
+      );
+      const goalId = goal[0].id as string;
+      const request = {
+        start_date: start,
+        tier: body.tier,
+        goal_type: g.type,
+        goal_seconds: g.target_seconds ?? null,
+        race_date: g.race_date ?? null,
+        format: g.format,
+        division: g.division,
+        weight_class: g.weight_class,
+        days_per_week: body.days_per_week ?? null,
+        max_session_minutes: body.max_session_minutes ?? 90,
+        benchmarks: body.benchmarks ?? {},
+        past_splits: body.past_splits ?? null,
+        constraints: body.constraints ?? {},
+        ...(body.work_split !== undefined ? { work_split: body.work_split } : {}),
+        ...(body.relay_rounds ? { relay_rounds: body.relay_rounds } : {}),
+      };
+      const name = body.name ?? (g.race_date ? "Race plan" : "Training block");
+      const { rows: job } = await q.query(
+        `insert into ops.jobs (kind, user_id, payload, idempotency_key)
+         values ('plan.generate', $1, $2, $3) returning id`,
+        [userId, { goal_id: goalId, name, request }, jobKey],
+      );
+      return { job_id: job[0].id as string, goal_id: goalId };
+    });
+    return c.json(out, 202);
+  });
+
+  app.get("/plans", async (c) => {
+    const { userId } = c.get("caller");
+    const { rows } = await db.query(
+      `select ${PLAN_COLUMNS}, g.race_date, g.type as goal_type, g.target_seconds, g.format
+         from plans.plans p join plans.goals g on g.id = p.goal_id
+        where p.user_id = $1 and (p.status <> 'archived' or $2::boolean)
+        order by (p.status = 'active') desc, p.created_at desc`,
+      [userId, c.req.query("include_archived") === "true"],
+    );
+    return c.json({ plans: rows.map(({ goal_id: _g, ...r }) => r) });
+  });
+
+  app.get("/plans/:id", async (c) => {
+    const { userId } = c.get("caller");
+    return c.json(await loadPlanTree(db, userId, uuidParam(c.req.param("id"))));
+  });
+
+  // Accept a generated draft: it becomes the active plan (PLN-2).
+  app.post("/plans/:id/accept", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    await tx(db, async (q) => {
+      const plan = await ownPlan(q, userId, id, true);
+      if (plan.status !== "draft") throw new ApiError(409, "conflict", "Only a draft plan can be accepted");
+      await q.query("select plans.activate_plan($1)", [id]);
+    });
+    return c.json(await loadPlanTree(db, userId, id));
+  });
+
+  // Switch to another plan; the current one is paused, not lost (PLN-3).
+  app.post("/plans/:id/activate", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    await tx(db, async (q) => {
+      const plan = await ownPlan(q, userId, id, true);
+      if (plan.status === "draft") throw new ApiError(409, "conflict", "Accept the draft first");
+      if (plan.status === "archived") throw new ApiError(409, "conflict", "Archived plans cannot be activated");
+      if (plan.status !== "active") await q.query("select plans.activate_plan($1)", [id]);
+    });
+    return c.json(await loadPlanTree(db, userId, id));
+  });
+
+  app.post("/plans/:id/archive", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    await tx(db, async (q) => {
+      await ownPlan(q, userId, id, true);
+      await q.query("update plans.plans set status = 'archived' where id = $1", [id]);
+    });
+    return c.json(await loadPlanTree(db, userId, id));
+  });
+
+  return app;
+}
+
+export function uuidParam(v: string): string {
+  if (!z.uuid().safeParse(v).success) throw notFound("Resource");
+  return v;
+}

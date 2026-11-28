@@ -110,3 +110,18 @@ DATABASE_URL=postgres://... scripts/test-db.sh   # or point it at an empty datab
 
 `supabase/tests/auth_stub.sql` stands in for Supabase's `auth` schema so the
 migrations can be tested on plain Postgres. Never run it against Supabase.
+
+## Core API and engine worker (local)
+
+The app will call the Core API instead of reading the sample plan once the
+iOS part of step 2 lands. To run both against the local Supabase stack:
+
+```sh
+pip install "./engine[worker]"
+(cd api && npm ci)
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+python -m hyrox_engine worker &                                   # engine job worker
+SUPABASE_URL=http://127.0.0.1:54321 npm --prefix api run dev    # listens on :8080
+```
+
+Tests for both: `scripts/with-test-db.sh bash -c "cd engine && python -m pytest -q tests/test_worker.py && cd ../api && npm test"`.

@@ -1,0 +1,436 @@
+openapi: 3.1.0
+info:
+  title: HyroxTrainer Core API
+  version: 0.1.0
+  description: |
+    The REST API the iOS app calls (architecture doc, "API surface").
+    Every /v1 request carries the Supabase access token as a bearer token.
+    Phone writes carry an Idempotency-Key header so offline retries never
+    double-write. Slow work returns 202 with a job id to poll.
+    Errors are {"error": {"code", "message"}}.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+
+paths:
+  /v1/me:
+    get:
+      summary: The signed-in person
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/jobs/{id}:
+    get:
+      summary: Poll a queued job
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/plans:
+    post:
+      summary: Create a goal and start plan generation
+      description: Returns a job. When it succeeds, result.plan_id is a draft plan to preview and accept.
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKeyOptional" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreatePlan" } } }
+      responses:
+        "202":
+          description: Generation queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, goal_id]
+                properties: { job_id: { type: string, format: uuid }, goal_id: { type: string, format: uuid } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    get:
+      summary: List plans (active first)
+      parameters:
+        - { name: include_archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { plans: { type: array, items: { $ref: "#/components/schemas/PlanSummary" } } }
+
+  /v1/plans/{id}:
+    get:
+      summary: One plan with goal, targets, prediction, phases, weeks, sessions and blocks
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/plans/{id}/accept:
+    post:
+      summary: Accept a draft; it becomes the active plan and any other active plan is paused
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/plans/{id}/activate:
+    post:
+      summary: Switch to a paused plan
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/plans/{id}/archive:
+    post:
+      summary: Archive a plan
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/sessions/{id}:
+    patch:
+      summary: Move a session within its week, or skip it
+      description: |
+        A move must stay inside the session's week, before race day, onto a
+        day with nothing else planned. Each change writes a plan version.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [planned, skipped] }
+                scheduled_on: { type: string, format: date }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/today:
+    get:
+      summary: Today's sessions, week, next session and logs in one call
+      parameters:
+        - { name: date, in: query, description: "The phone's local date", schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Today" } } } }
+
+  /v1/logs:
+    post:
+      summary: Log a session (or unplanned work)
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreateLog" } } }
+      responses:
+        "201": { description: Logged, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
+        "200": { description: Same Idempotency-Key seen before; the first log, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    get:
+      summary: Logs, newest first (up to 200)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { logs: { type: array, items: { $ref: "#/components/schemas/Log" } } } }
+
+  /v1/logs/{id}:
+    patch:
+      summary: Correct a log
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [completed, partial, skipped] }
+                duration_minutes: { type: integer, minimum: 0, maximum: 600 }
+                rpe: { type: integer, minimum: 1, maximum: 10 }
+                avg_hr: { type: [integer, "null"], minimum: 30, maximum: 230 }
+                distance_m: { type: [integer, "null"], minimum: 0 }
+                pain_flag: { type: boolean }
+                notes: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }
+    IdempotencyKeyOptional: { name: Idempotency-Key, in: header, required: false, schema: { type: string, maxLength: 100 } }
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, examples: [unauthorized, not_found, invalid_request, conflict, consent_required, day_taken, outside_week, after_race] }
+                  message: { type: string }
+                  issues: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
+
+  schemas:
+    Me:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        is_guest: { type: boolean }
+        email: { type: [string, "null"] }
+        username: { type: [string, "null"] }
+        display_name: { type: [string, "null"] }
+        units: { type: string, enum: [imperial, metric] }
+        tier: { type: [string, "null"], enum: [finisher, racer, null] }
+        division: { type: [string, "null"], enum: [open, pro, null] }
+        active_plan_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, examples: [plan.generate] }
+        status: { type: string, enum: [queued, running, succeeded, failed, dead] }
+        attempts: { type: integer }
+        result: { type: [object, "null"], properties: { plan_id: { type: string, format: uuid }, generator: { type: string } } }
+        error: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreatePlan:
+      type: object
+      required: [tier, goal]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        tier: { type: string, enum: [finisher, racer] }
+        start_date: { type: string, format: date, description: Defaults to today; the plan starts on the next Monday }
+        days_per_week: { type: integer, minimum: 3, maximum: 6 }
+        max_session_minutes: { type: integer, minimum: 30, maximum: 180, default: 90 }
+        goal:
+          type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [finish, target, beat] }
+            target_seconds: { type: integer, minimum: 2400, maximum: 14400, description: Required unless type is finish }
+            race_date: { type: string, format: date }
+            race_id: { type: string, format: uuid }
+            team_id: { type: string, format: uuid }
+            format: { type: string, enum: [singles, doubles, relay], default: singles }
+            division: { type: string, enum: [open, pro], default: open }
+            weight_class: { type: string, enum: [women, men], default: men }
+        benchmarks:
+          type: object
+          properties:
+            one_km_s: { type: integer }
+            five_km_s: { type: integer }
+            stations_s: { type: object, description: "Station number 1-8 to seconds", additionalProperties: { type: integer } }
+        past_splits:
+          type: object
+          required: [runs, stations, roxzone]
+          properties:
+            runs: { type: array, items: { type: integer }, minItems: 8, maxItems: 8 }
+            stations: { type: array, items: { type: integer }, minItems: 8, maxItems: 8 }
+            roxzone: { type: integer }
+        constraints:
+          description: Injuries and limits. Needs the health_data consent (403 consent_required otherwise).
+          type: object
+          properties:
+            avoid_body_areas: { type: array, items: { type: string } }
+            avoid_exercises: { type: array, items: { type: string } }
+            intensity_cap: { type: integer, minimum: 1, maximum: 10 }
+        work_split: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        relay_rounds: { type: array, items: { type: integer, minimum: 1, maximum: 8 } }
+
+    PlanSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        tier: { type: string, enum: [finisher, racer] }
+        status: { type: string, enum: [draft, active, paused, archived] }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        current_version: { type: integer }
+        generator: { type: string }
+        rules_version: { type: string }
+        model_version: { type: [string, "null"] }
+        race_date: { type: [string, "null"], format: date }
+        goal_type: { type: string }
+        target_seconds: { type: [integer, "null"] }
+        format: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PlanTree:
+      allOf:
+        - $ref: "#/components/schemas/PlanSummary"
+        - type: object
+          properties:
+            goal: { type: object }
+            targets:
+              type: [object, "null"]
+              properties:
+                run_seconds: { type: array, items: { type: integer } }
+                station_seconds: { type: array, items: { type: integer } }
+                roxzone_seconds: { type: integer }
+                split_source: { type: string, enum: [athlete_splits, tier_default] }
+                model_version: { type: string }
+            prediction: { type: [object, "null"], description: Predicted race time from benchmarks, with per-segment gaps }
+            phases:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  position: { type: integer }
+                  type: { type: string, enum: [base, build, peak, taper] }
+                  first_week: { type: integer }
+                  last_week: { type: integer }
+                  focus: { type: [string, "null"] }
+                  weeks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        number: { type: integer }
+                        start_date: { type: string, format: date }
+                        planned_load: { type: integer }
+                        is_deload: { type: boolean }
+                        sessions: { type: array, items: { $ref: "#/components/schemas/Session" } }
+
+    Session:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        scheduled_on: { type: string, format: date }
+        type: { type: string, enum: [easy_run, long_run, intervals, tempo, compromised_run, strength, station_skill, hyrox_sim, recovery, rest] }
+        kind: { type: string, enum: [run, strength, stations, recovery, rest] }
+        title: { type: string }
+        target_minutes: { type: integer }
+        target_rpe: { type: [integer, "null"] }
+        is_key: { type: boolean }
+        source: { type: string, enum: [generated, edited, custom, joint] }
+        status: { type: string, enum: [planned, skipped, removed] }
+        rationale: { type: [string, "null"] }
+        blocks: { type: array, items: { $ref: "#/components/schemas/Block" } }
+
+    Block:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        exercise_id: { type: [string, "null"] }
+        label: { type: string }
+        sets: { type: [integer, "null"] }
+        reps: { type: [integer, "null"] }
+        distance_m: { type: [integer, "null"] }
+        duration_s: { type: [integer, "null"] }
+        load_kg: { type: [number, "null"] }
+        target_pace_s_km: { type: [integer, "null"] }
+        target_rpe: { type: [integer, "null"] }
+        notes: { type: [string, "null"] }
+
+    Today:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        plan:
+          type: [object, "null"]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            status: { type: string }
+            race_date: { type: [string, "null"], format: date }
+            target_seconds: { type: [integer, "null"] }
+            days_to_race: { type: [integer, "null"] }
+        week:
+          type: [object, "null"]
+          properties:
+            number: { type: integer }
+            phase: { type: string }
+            start_date: { type: string, format: date }
+            planned_load: { type: integer }
+            is_deload: { type: boolean }
+        sessions: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        next_session: { oneOf: [{ $ref: "#/components/schemas/Session" }, { type: "null" }] }
+        logs: { type: array, items: { $ref: "#/components/schemas/Log" } }
+        readiness: { type: "null", description: Arrives in step 3 }
+        suggestion: { type: "null", description: Arrives in step 3 }
+
+    CreateLog:
+      type: object
+      required: [completed_at, status]
+      properties:
+        session_id: { type: string, format: uuid, description: Leave out for unplanned work }
+        completed_at: { type: string, format: date-time }
+        kind: { type: string, enum: [run, strength, stations, recovery, rest, other], description: Defaults to the session's kind }
+        status: { type: string, enum: [completed, partial, skipped] }
+        duration_minutes: { type: integer, minimum: 0, maximum: 600, description: Required unless skipped }
+        rpe: { type: integer, minimum: 1, maximum: 10 }
+        avg_hr: { type: integer, minimum: 30, maximum: 230 }
+        distance_m: { type: integer, minimum: 0 }
+        pain_flag: { type: boolean, default: false }
+        notes: { type: string, maxLength: 2000 }
+        block_results: { type: array, items: { $ref: "#/components/schemas/BlockResult" } }
+
+    BlockResult:
+      type: object
+      properties:
+        block_id: { type: string, format: uuid }
+        exercise_id: { type: string }
+        reps: { type: integer }
+        distance_m: { type: integer }
+        duration_s: { type: integer }
+        load_kg: { type: number }
+        pace_s_km: { type: integer, minimum: 120, maximum: 1200 }
+
+    Log:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plan_id: { type: [string, "null"], format: uuid }
+        session_id: { type: [string, "null"], format: uuid }
+        completed_at: { type: string, format: date-time }
+        status: { type: string, enum: [completed, partial, skipped] }
+        kind: { type: string }
+        duration_minutes: { type: [integer, "null"] }
+        rpe: { type: [integer, "null"] }
+        avg_hr: { type: [integer, "null"] }
+        distance_m: { type: [integer, "null"] }
+        pain_flag: { type: boolean }
+        notes: { type: [string, "null"] }
+        source: { type: string, enum: [manual, healthkit, whoop, oura] }
+        load: { type: integer, description: duration_minutes x rpe }
+        block_results: { type: array, items: { allOf: [{ $ref: "#/components/schemas/BlockResult" }, { type: object, properties: { id: { type: string, format: uuid } } }] } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }

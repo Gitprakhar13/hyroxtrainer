@@ -1,0 +1,94 @@
+"""Worker tests against a real database with the migrations applied.
+Skipped unless DATABASE_URL is set:
+
+    scripts/with-test-db.sh bash -c "cd engine && python -m pytest -q tests/test_worker.py"
+"""
+
+import json
+import os
+import uuid
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+URL = os.environ.get("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="needs DATABASE_URL with migrations applied")
+
+from hyrox_engine.worker import run_once  # noqa: E402
+
+REQUEST = {"start_date": "2026-11-30", "tier": "racer", "goal_type": "target", "goal_seconds": 5400,
+           "race_date": "2027-03-13", "days_per_week": 4, "benchmarks": {"one_km_s": 240}}
+
+
+@pytest.fixture
+def conn():
+    with psycopg.connect(URL, autocommit=True) as c:
+        yield c
+
+
+def make_user_and_goal(conn):
+    uid, gid = uuid.uuid4(), uuid.uuid4()
+    with conn.cursor() as cur:
+        cur.execute("insert into auth.users (id, is_anonymous) values (%s, true)", (uid,))
+        cur.execute("""insert into plans.goals (id, user_id, race_date, type, target_seconds)
+                       values (%s, %s, '2027-03-13', 'target', 5400)""", (gid, uid))
+    return uid, gid
+
+
+def enqueue(conn, uid, payload):
+    with conn.cursor() as cur:
+        cur.execute("""insert into ops.jobs (kind, user_id, payload)
+                       values ('plan.generate', %s, %s::jsonb) returning id""", (uid, json.dumps(payload)))
+        return cur.fetchone()[0]
+
+
+def job(conn, jid):
+    with conn.cursor() as cur:
+        cur.execute("select status, result, last_error, attempts from ops.jobs where id = %s", (jid,))
+        return cur.fetchone()
+
+
+def test_generates_and_stores_a_draft_plan(conn):
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "name": "Chicago", "request": REQUEST})
+    assert run_once(conn, "test")
+    status, result, err, _ = job(conn, jid)
+    assert status == "succeeded", err
+    pid = result["plan_id"]
+    with conn.cursor() as cur:
+        cur.execute("select status, name, generator, start_date::text from plans.plans where id = %s", (pid,))
+        assert cur.fetchone() == ("draft", "Chicago", "template", "2026-11-30")
+        cur.execute("select count(*) from plans.weeks where plan_id = %s", (pid,))
+        assert cur.fetchone()[0] == 15
+        cur.execute("""select count(*) from plans.blocks b join plans.sessions s on s.id = b.session_id
+                       where s.plan_id = %s""", (pid,))
+        assert cur.fetchone()[0] > 0
+        cur.execute("select roxzone_seconds from plans.segment_targets where goal_id = %s", (gid,))
+        assert cur.fetchone()[0] > 0
+        cur.execute("select snapshot->>'generator' from plans.plan_versions where plan_id = %s and version = 1", (pid,))
+        assert cur.fetchone()[0] == "template"
+        cur.execute("select count(*) from ops.outbox where event_type = 'plan.generated' and aggregate_id = %s", (pid,))
+        assert cur.fetchone()[0] == 1
+
+
+def test_bad_request_is_dead_without_retry(conn):
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": {**REQUEST, "goal_seconds": 100}})
+    assert run_once(conn, "test")
+    status, _, err, attempts = job(conn, jid)
+    assert status == "dead" and attempts == 1 and "ValueError" in err
+
+
+def test_someone_elses_goal_is_refused(conn):
+    uid, _ = make_user_and_goal(conn)
+    _, other_goal = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(other_goal), "request": REQUEST})
+    assert run_once(conn, "test")
+    status, _, err, _ = job(conn, jid)
+    assert status == "dead" and "goal not found" in err
+
+
+def test_empty_queue(conn):
+    while run_once(conn, "test"):
+        pass
+    assert not run_once(conn, "test")
