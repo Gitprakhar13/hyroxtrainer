@@ -173,3 +173,75 @@ def test_stale_running_jobs_go_back_in_the_queue(conn):
                               locked_at = now() - interval '20 minutes' where id = %s""", (jid,))
     assert requeue_stale(conn) >= 1
     assert job(conn, jid)[0] == "queued"
+    with conn.cursor() as cur:  # leave the queue as we found it
+        cur.execute("update ops.jobs set status = 'dead' where id = %s", (jid,))
+
+
+class CoachFake:
+    """Answers the weekly review with one change of `kind`; plan prompts go
+    to the planner fake."""
+    model = "fake-flash"
+
+    def __init__(self, planner_fake, kind):
+        self.planner_fake, self.kind, self.prompts = planner_fake, kind, []
+        from hyrox_engine.gemini import Usage
+        self.usage = Usage()
+
+    def generate_json(self, system, prompt, schema, **kw):
+        self.prompts.append(prompt)
+        if not prompt.startswith("Weekly review"):
+            return self.planner_fake.generate_json(system, prompt, schema, **kw)
+        ids = schema["properties"]["changes"]["items"]["properties"]["session_ids"]["items"]["enum"]
+        change = {"kind": self.kind, "group": "progress", "title": "Coach change",
+                  "reason": "Sessions have been easy and fully done."}
+        if self.kind == "scale_sessions":
+            change.update(session_ids=ids[:1], factor=0.8)
+        else:
+            change.update(volume_factor=0.9)
+        return {"summary": "A solid week.", "changes": [change]}
+
+
+@pytest.mark.parametrize("kind", ["scale_sessions", "rebuild_ahead"])
+def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind):
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from datetime import date, timedelta
+    from test_ai_planner import FakeGemini, reference
+    from hyrox_engine import worker
+    from hyrox_engine.ai_planner import GeminiPlanner
+    from hyrox_engine.requests import parse_request
+
+    uid, gid = make_user_and_goal(conn)
+    request = {**REQUEST, "start_date": (date.today() - timedelta(days=date.today().weekday())).isoformat(),
+               "race_date": (date.today() + timedelta(days=120)).isoformat()}
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
+    fake = CoachFake(FakeGemini(reference(parse_request(request))), kind)
+    monkeypatch.setattr(worker, "_planner", GeminiPlanner(fake))
+    assert run_once(conn, "test")
+    pid = job(conn, jid)[1]["plan_id"]
+    with conn.cursor() as cur:
+        cur.execute("select plans.activate_plan(%s)", (pid,))
+        cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('feedback.evaluate', %s, %s::jsonb)
+                       returning id""", (uid, json.dumps({"trigger": "weekly", "day": date.today().isoformat()})))
+        ev = cur.fetchone()[0]
+    assert run_once(conn, "test")
+    status, result, err, _ = job(conn, ev)
+    assert status == "succeeded", err
+    assert result["source"] == "ai" and result["suggestions"] == 1
+    assert any(p.startswith("Weekly review") for p in fake.prompts)
+    with conn.cursor() as cur:
+        cur.execute("""select id, rule_id, scope, change, evidence->>'week_summary' from engine.suggestions
+                        where plan_id = %s""", (pid,))
+        sid, rule_id, scope, change, summary = cur.fetchone()
+        assert rule_id == "AI-1" and summary == "A solid week."
+        cur.execute("update engine.suggestions set status = 'applying' where id = %s", (sid,))
+        cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('suggestion.apply', %s, %s::jsonb)
+                       returning id""", (uid, json.dumps({"suggestion_id": str(sid)})))
+        ap = cur.fetchone()[0]
+    assert run_once(conn, "test")
+    status, result, err, _ = job(conn, ap)
+    assert status == "succeeded", err
+    assert result["sessions_changed"] > 0
+    if kind == "rebuild_ahead":
+        # The rebuild went through Gemini, with the change in its context.
+        assert any('"coach_change"' in p for p in fake.prompts)
