@@ -126,6 +126,18 @@ public struct IntakeAnswers: Equatable, Sendable {
         return nil
     }
 
+    /// Experience, age, height, weight and sex for the coach, only when the
+    /// person lets the plan use their health info.
+    public var athlete: CreatePlanRequest.Athlete? {
+        guard useHealthInfo else { return nil }
+        let experience = switch self.experience {
+        case .firstRace: "first_race"
+        case .someRaces: "some_races"
+        case .manyRaces: "many_races"
+        }
+        return .init(experience: experience, age: age, heightCm: heightCm, weightKg: weightKg, sex: category.rawValue)
+    }
+
     public func request(today: LocalDay = .today, calendar: Calendar = .current) -> CreatePlanRequest {
         let raceDay = raceDate.map { LocalDay($0, calendar: calendar) }
         let target: Int? = {
@@ -143,7 +155,8 @@ public struct IntakeAnswers: Equatable, Sendable {
             benchmarks: fiveK == nil && stationBenchmarks == nil ? nil
                 : .init(fiveKmS: fiveK?.seconds, stationsS: stationBenchmarks),
             pastSplits: pastSplits,
-            constraints: constraints
+            constraints: constraints,
+            athlete: athlete
         )
     }
 }
