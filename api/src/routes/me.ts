@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type { Db } from "../db.js";
+import { tx, type Db } from "../db.js";
 import { notFound } from "../errors.js";
 import { uuidParam } from "./plans.js";
 
@@ -19,9 +19,10 @@ export function meRoutes(db: Db) {
     return c.json(rows[0]);
   });
 
-  // Consents (health data, AI processing, friend sharing). One live grant
+  // Consents (health data, AI processing, friend sharing, and health_sync
+  // for the daily health summary upload). One live grant
   // per scope; revoking keeps the row for the record.
-  const Scope = z.enum(["health_data", "ai_processing", "friend_sharing"]);
+  const Scope = z.enum(["health_data", "ai_processing", "friend_sharing", "health_sync"]);
   const Grant = z.object({ scope: Scope, policy_version: z.string().trim().min(1).max(20) });
 
   app.get("/me/consents", async (c) => {
@@ -55,10 +56,22 @@ export function meRoutes(db: Db) {
   app.delete("/me/consents/:scope", async (c) => {
     const { userId } = c.get("caller");
     const scope = Scope.parse(c.req.param("scope"));
-    await db.query(
-      "update health.consents set revoked_at = now() where user_id = $1 and scope = $2 and revoked_at is null",
-      [userId, scope],
-    );
+    await tx(db, async (q) => {
+      await q.query(
+        "update health.consents set revoked_at = now() where user_id = $1 and scope = $2 and revoked_at is null",
+        [userId, scope],
+      );
+      if (scope === "health_sync") {
+        // The terms promise that turning sharing off deletes the uploaded
+        // daily summaries and the readiness derived from them.
+        await q.query("delete from metrics.daily_metrics where user_id = $1", [userId]);
+        await q.query(
+          `update metrics.athlete_state set readiness = null, hrv_vs_baseline_pct = null,
+                  rhr_vs_baseline_bpm = null, low_recovery_days_14d = 0 where user_id = $1`,
+          [userId],
+        );
+      }
+    });
     return c.body(null, 204);
   });
 

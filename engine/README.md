@@ -13,7 +13,10 @@ dependencies, so job workers can call it and tests run in milliseconds.
 | `coaching.py` | The coach layer: what each station depends on (for example, the row needs hip drive, back and core), weak stations ranked from past splits or station tests against typical shares, and the lifts and accessories that build each need. Strength days use slots: a main squat or hinge, a pull, a press, two accessories for the weakest stations, and a core and grip finisher. Lifts rotate every 3 weeks. |
 | `validator.py` | Guardrails every plan must pass: load rise cap, taper and deload lighter, avoided movements, intensity cap, no strength with hard running on one day, session length, days per week. |
 | `generator.py` | Targets, skeleton, optional AI personaliser (validated, 2 retries), template fallback. |
-| `worker.py` | Job worker: claims `plan.generate` jobs from `ops.jobs`, stores the plan tree as a draft with version 1, retries with backoff, marks bad requests dead. Needs `pip install ".[worker]"`. |
+| `feedback.py` | Activity feedback loop, pure logic: turns logs, planned sessions and daily body signals into an AthleteState (load, readiness, adherence, RPE vs target, endurance trend, pain flags), then runs the adjustment rules S1, S2, W1, A1, A2, P1, W2 and the program-change rules PC-risk, PC-build, PC-stall. Every rule makes a suggestion; nothing applies without the athlete's accept. Thresholds in `FeedbackConfig`, overridable by `engine.rule_config`. |
+| `program.py` | Rebuilds the weeks ahead of a plan from its stored request with a volume factor or a new days-per-week, keeping phases, deloads and taper; validated as a whole. |
+| `feedback_db.py` | The `feedback.evaluate` and `suggestion.apply` jobs, and the weekly review schedule (Sunday 6 PM US Eastern, queued on every drain). |
+| `worker.py` | Job worker: claims `plan.generate`, `feedback.evaluate` and `suggestion.apply` jobs from `ops.jobs`, retries with backoff, marks bad requests dead. Needs `pip install ".[worker]"`. |
 | `config.py` | Every [Guess] threshold, versioned, for coach review. |
 
 ```sh
@@ -21,7 +24,7 @@ cd engine
 python -m pytest                                    # tests
 python -m hyrox_engine targets 5400 racer           # segment targets for a 1:30 goal
 python -m hyrox_engine generate < request.json      # full plan as JSON
-DATABASE_URL=... python -m hyrox_engine worker      # process plan.generate jobs (--once to drain and exit)
+DATABASE_URL=... python -m hyrox_engine worker      # process queued jobs (--once to drain and exit)
 ```
 
 Example request:

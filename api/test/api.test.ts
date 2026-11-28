@@ -357,6 +357,137 @@ describe("isolation", () => {
   });
 });
 
+describe("feedback loop", () => {
+  const today = new Date().toISOString().slice(0, 10);
+
+  it("needs the health_sync consent, then computes readiness from uploads", async () => {
+    const u = await newUser();
+    const planId = await generatedPlan(u);
+    await call(u, "POST", `/v1/plans/${planId}/accept`);
+    const days = Array.from({ length: 9 }, (_, i) => ({
+      date: addDays(today, i - 8),
+      resting_hr: i >= 7 ? 60 : 50,
+      hrv_ms: i >= 7 ? 40 : 60,
+      sleep_minutes: 420,
+    }));
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).status).toBe(403);
+    await call(u, "POST", "/v1/me/consents", { scope: "health_sync", policy_version: "2026-11" });
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days: [{ date: addDays(today, 3) }] })).status).toBe(422);
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days: [{ date: today, hrv_ms: 1 }] })).status).toBe(400);
+    const up = await call(u, "PUT", "/v1/me/daily-metrics", { days });
+    expect(up.status).toBe(200);
+    expect(up.body.stored).toBe(9);
+    // A second upload before the worker runs reuses the queued job.
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).body.job_id).toBe(up.body.job_id);
+    runWorker();
+    expect((await call(u, "GET", `/v1/jobs/${up.body.job_id}`)).body.status).toBe("succeeded");
+
+    const t = await call(u, "GET", `/v1/today?date=${today}`);
+    expect(t.body.readiness).toMatchObject({ date: today, status: "red", hrv_vs_baseline_pct: -30, resting_hr_vs_baseline_bpm: 8.6 });
+    const state = await call(u, "GET", "/v1/me/athlete-state");
+    expect(state.body).toMatchObject({ date: today, readiness: "red", low_recovery_days_14d: 2, plan_id: planId });
+    const audit = await db.query("select count(*)::int as n from ops.audit_log where subject_user_id = $1 and actor_type = 'engine'", [u.id]);
+    expect(audit.rows[0].n).toBeGreaterThan(0);
+
+    // Turning sharing off deletes the uploads and the readiness built on them.
+    expect((await call(u, "DELETE", "/v1/me/consents/health_sync")).status).toBe(204);
+    const left = await db.query("select count(*)::int as n from metrics.daily_metrics where user_id = $1", [u.id]);
+    expect(left.rows[0].n).toBe(0);
+    expect((await call(u, "GET", `/v1/today?date=${today}`)).body.readiness).toBeNull();
+    expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).body.error.code).toBe("consent_required");
+
+    // Apple Health workouts keep their source.
+    const hk = await call(u, "POST", "/v1/logs",
+      { completed_at: `${today}T07:00:00Z`, status: "completed", kind: "run", duration_minutes: 40, rpe: 4, avg_hr: 148, distance_m: 7000, source: "healthkit" },
+      { "idempotency-key": "hk-1" });
+    expect(hk.body).toMatchObject({ source: "healthkit", avg_hr: 148 });
+  });
+
+  it("turns a pain flag into a suggestion the athlete accepts as a new plan version", async () => {
+    const u = await newUser();
+    const planId = await generatedPlan(u);
+    await call(u, "POST", `/v1/plans/${planId}/accept`);
+    const tree = await call(u, "GET", `/v1/plans/${planId}`);
+    const week1 = allWeeks(tree.body)[0]!.sessions;
+    const first = week1[0]!;
+    const log = await call(u, "POST", "/v1/logs",
+      { session_id: first.id, completed_at: `${first.scheduled_on}T18:00:00Z`, status: "completed", duration_minutes: 40, rpe: 6, pain_flag: true },
+      { "idempotency-key": "pain-1" });
+    expect(log.status).toBe(201);
+    runWorker();
+
+    const list = await call(u, "GET", "/v1/suggestions");
+    expect(list.body.suggestions).toHaveLength(1);
+    const s1 = list.body.suggestions[0];
+    expect(s1).toMatchObject({ rule_id: "S1", group: "safety", scope: "week", status: "pending", plan_id: planId });
+    expect(s1.change.op).toBe("swap");
+    expect(s1.affects.sessions).toBe(s1.change.session_ids.length);
+    expect((await call(u, "GET", `/v1/today?date=${first.scheduled_on}`)).body.suggestion.id).toBe(s1.id);
+
+    // Someone else can neither see nor accept it.
+    const other = await newUser();
+    expect((await call(other, "POST", `/v1/suggestions/${s1.id}/accept`)).status).toBe(404);
+    expect((await call(other, "GET", "/v1/suggestions")).body.suggestions).toEqual([]);
+
+    const acc = await call(u, "POST", `/v1/suggestions/${s1.id}/accept`);
+    expect(acc.status).toBe(202);
+    expect(acc.body.suggestion.status).toBe("applying");
+    expect((await call(u, "POST", `/v1/suggestions/${s1.id}/accept`)).body.job_id).toBe(acc.body.job_id);
+    runWorker();
+    const job = await call(u, "GET", `/v1/jobs/${acc.body.job_id}`);
+    expect(job.body).toMatchObject({ status: "succeeded", result: { plan_id: planId, version: 2 } });
+
+    const { rows } = await db.query("select type, title from plans.sessions where id = any($1)", [s1.change.session_ids]);
+    expect(rows.every((r) => r.type === "recovery" && r.title === "Recovery (low impact)")).toBe(true);
+    const v = await db.query("select created_by, suggestion_id from plans.plan_versions where plan_id = $1 and version = 2", [planId]);
+    expect(v.rows[0]).toEqual({ created_by: "suggestion", suggestion_id: s1.id });
+    expect((await call(u, "GET", "/v1/suggestions?status=accepted")).body.suggestions[0].id).toBe(s1.id);
+    expect((await call(u, "POST", `/v1/suggestions/${s1.id}/decline`)).status).toBe(409);
+    const events = await db.query(
+      "select event_type from ops.outbox where aggregate_id = $1 order by id", [s1.id]);
+    expect(events.rows.map((r) => r.event_type)).toEqual(["suggestion.created", "suggestion.resolved"]);
+  });
+
+  it("rebuilds the weeks ahead for an accepted program change, and records declines", async () => {
+    const u = await newUser();
+    const planId = await generatedPlan(u);
+    await call(u, "POST", `/v1/plans/${planId}/accept`);
+    const weeks = allWeeks((await call(u, "GET", `/v1/plans/${planId}`)).body);
+    const from = weeks[4]!.start_date;
+    const before = await db.query(
+      "select id, target_minutes from plans.sessions where plan_id = $1 and scheduled_on >= $2", [planId, from]);
+    const loadBefore = await db.query("select sum(planned_load)::int as n from plans.weeks where plan_id = $1 and start_date >= $2", [planId, from]);
+
+    const insert = (rule: string, change: unknown) => db.query(
+      `insert into engine.suggestions (user_id, plan_id, rule_id, rule_group, scope, trigger, title, reason, change,
+          affects_from, rules_version, plan_version, expires_at)
+       values ($1, $2, $3, 'safety', 'program', 'weekly', 'Lower the load', 'Injury risk is rising', $4, $5, 'test', 1,
+               now() + interval '7 days') returning id`,
+      [u.id, planId, rule, change, from]);
+    const pc = (await insert("PC-risk", { op: "regenerate", from_date: from, volume_factor: 0.85 })).rows[0].id;
+    const other = (await insert("A1", { op: "regenerate", from_date: from, days_per_week: 3 })).rows[0].id;
+
+    const declined = await call(u, "POST", `/v1/suggestions/${other}/decline`, { reason: "I like 4 days" });
+    expect(declined.body.suggestion).toMatchObject({ status: "declined" });
+    expect((await call(u, "POST", `/v1/suggestions/${other}/accept`)).status).toBe(409);
+
+    const acc = await call(u, "POST", `/v1/suggestions/${pc}/accept`);
+    expect(acc.status).toBe(202);
+    runWorker();
+    expect((await call(u, "GET", `/v1/jobs/${acc.body.job_id}`)).body.status).toBe("succeeded");
+
+    const after = await db.query("select id from plans.sessions where plan_id = $1 and scheduled_on >= $2", [planId, from]);
+    expect(after.rows.length).toBeGreaterThan(0);
+    const oldIds = new Set(before.rows.map((r) => r.id));
+    expect(after.rows.some((r) => oldIds.has(r.id))).toBe(false);
+    const earlier = await db.query("select count(*)::int as n from plans.sessions where plan_id = $1 and scheduled_on < $2", [planId, from]);
+    expect(earlier.rows[0].n).toBeGreaterThan(0);
+    const loadAfter = await db.query("select sum(planned_load)::int as n from plans.weeks where plan_id = $1 and start_date >= $2", [planId, from]);
+    expect(loadAfter.rows[0].n).toBeLessThan(loadBefore.rows[0].n);
+    expect((await call(u, "GET", `/v1/plans/${planId}`)).status).toBe(200);
+  });
+});
+
 describe("OpenAPI", () => {
   it("documents every route the app serves", () => {
     const spec = readFileSync(new URL("../openapi.yaml", import.meta.url), "utf8");

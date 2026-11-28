@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { tx, type Db, type Tx } from "../db.js";
 import { ApiError, notFound } from "../errors.js";
+import type { WakeWorker } from "../worker.js";
+import { queueEvaluate } from "./feedback.js";
 import { uuidParam } from "./plans.js";
 
 const BlockResult = z.object({
@@ -36,6 +38,8 @@ const CreateLog = z
     distance_m: LogFields.distance_m.optional(),
     pain_flag: LogFields.pain_flag.default(false),
     notes: LogFields.notes.optional(),
+    // Where the log came from: typed in, or a matched Apple Health workout.
+    source: z.enum(["manual", "healthkit", "whoop", "oura"]).default("manual"),
     block_results: z.array(BlockResult).max(100).default([]),
   })
   .refine((b) => b.status === "skipped" || b.duration_minutes !== undefined, {
@@ -78,7 +82,7 @@ export async function loadLogs(q: Db | Tx, userId: string, where: string, params
   }));
 }
 
-export function logsRoutes(db: Db) {
+export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
   const app = new Hono();
 
   /**
@@ -126,13 +130,13 @@ export function logsRoutes(db: Db) {
 
       const { rows } = await q.query(
         `insert into training.workout_logs (user_id, plan_id, session_id, completed_at, status, kind,
-            duration_minutes, rpe, avg_hr, distance_m, pain_flag, notes, idempotency_key)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            duration_minutes, rpe, avg_hr, distance_m, pain_flag, notes, idempotency_key, source)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          on conflict (user_id, idempotency_key) do nothing
          returning id`,
         [userId, planId, body.session_id ?? null, body.completed_at, body.status, kind,
          body.duration_minutes ?? null, body.rpe ?? null, body.avg_hr ?? null, body.distance_m ?? null,
-         body.pain_flag, body.notes ?? null, key],
+         body.pain_flag, body.notes ?? null, key, body.source],
       );
       if (!rows[0]) {
         // Lost a race with a concurrent retry of the same request.
@@ -152,8 +156,11 @@ export function logsRoutes(db: Db) {
            r.duration_s ?? null, r.load_kg ?? null, r.pace_s_km ?? null],
         );
       }
+      // New evidence for the adjustment rules (pain flags, skipped sessions).
+      await queueEvaluate(q, userId, "log", body.completed_at.slice(0, 10));
       return { id: logId, created: true };
     });
+    if (created && body.pain_flag) await wakeWorker();
 
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
     return c.json(log, created ? 201 : 200);
@@ -187,6 +194,10 @@ export function logsRoutes(db: Db) {
     }
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
     if (!log) throw notFound("Log");
+    if (fields.length && (body.pain_flag !== undefined || body.rpe !== undefined || body.status !== undefined)) {
+      await queueEvaluate(db, userId, "log", new Date(log.completed_at).toISOString().slice(0, 10));
+      if (body.pain_flag) await wakeWorker();
+    }
     return c.json(log);
   });
 

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "../db.js";
 import { blocksFor, SESSION_COLUMNS } from "../planTree.js";
+import { todayFeedback } from "./feedback.js";
 import { loadLogs } from "./logs.js";
 import { utcDate } from "./plans.js";
 
@@ -11,7 +12,8 @@ export function todayRoutes(db: Db) {
   /**
    * Everything the Today tab needs in one call. The phone sends its local
    * date (?date=YYYY-MM-DD), since the server does not know the time zone.
-   * Readiness and suggestions arrive in step 3 and are null until then.
+   * readiness comes from the athlete state for that date (null without
+   * uploaded health data); suggestion is the most important pending one.
    */
   app.get("/today", async (c) => {
     const { userId } = c.get("caller");
@@ -54,6 +56,7 @@ export function todayRoutes(db: Db) {
     // Logs completed on this calendar date (UTC; the phone filters further if needed).
     const logs = await loadLogs(db, userId, "l.completed_at >= $2::date - 1 and l.completed_at < $2::date + 2", [date]);
     const sessionIds = new Set(sessions.map((s) => s.id));
+    const feedback = await todayFeedback(db, userId, plan.id, date);
     const days_to_race = plan.race_date
       ? Math.round((Date.parse(plan.race_date) - Date.parse(date)) / 86_400_000)
       : null;
@@ -65,8 +68,8 @@ export function todayRoutes(db: Db) {
       sessions: sessions.map(withBlocks),
       next_session: next[0] ? withBlocks(next[0]) : null,
       logs: logs.filter((l) => (l.session_id && sessionIds.has(l.session_id)) || !l.session_id),
-      readiness: null,
-      suggestion: null,
+      readiness: feedback.readiness,
+      suggestion: feedback.suggestion,
     });
   });
 

@@ -36,6 +36,7 @@ cd ios/Packages/HyroxKit && swift test              # app logic (macOS with Xcod
 
 ## Build order
 
-This follows the five steps in the architecture doc. Step 1 (Foundation) is
-in progress: app shell, guest/Apple/Google sign-in, Supabase project and the
-identity, profile, health/consent and ops schemas.
+This follows the five steps in the architecture doc. Steps 1 and 2 are built.
+Step 3 (devices and adaptation) has its server side: daily health metrics
+upload, the athlete state, the adjustment rules, program-change suggestions
+and applying accepted ones (`engine/hyrox_engine/feedback.py`).

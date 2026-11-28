@@ -1,5 +1,11 @@
-"""Job worker: claims plan.generate jobs from ops.jobs, builds the plan and
-stores it as a draft (architecture doc, "How they talk").
+"""Job worker: claims jobs from ops.jobs (architecture doc, "How they talk").
+
+    plan.generate       build a plan and store it as a draft
+    feedback.evaluate   recompute the athlete state and run the adjustment rules
+    suggestion.apply    apply an accepted suggestion as a new plan version
+
+The feedback jobs live in feedback_db.py. Each drain also queues the weekly
+reviews that are due.
 
     DATABASE_URL=postgres://... python -m hyrox_engine worker          # loop
     DATABASE_URL=postgres://... python -m hyrox_engine worker --once   # drain and exit
@@ -28,8 +34,9 @@ import traceback
 from .config import DEFAULT_CONFIG
 from .generator import GeneratedPlan, generate_plan
 from .requests import parse_request
+from . import feedback_db
 
-KINDS = ["plan.generate"]
+KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply"]
 
 
 def _connect(url: str):
@@ -53,7 +60,7 @@ def claim(conn, worker_id: str):
     return dict(zip(keys, row))
 
 
-def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan) -> str:
+def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan, request: dict | None = None) -> str:
     """Write the generated plan tree as a draft, with version 1."""
     d = plan.to_dict()
     if plan.targets is not None:
@@ -71,10 +78,11 @@ def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan) -> str:
 
     cur.execute(
         """insert into plans.plans (user_id, goal_id, name, tier, status, start_date, end_date,
-                                    generator, rules_version, model_version)
-           values (%s, %s, %s, %s, 'draft', %s, %s, %s, %s, %s) returning id""",
+                                    generator, rules_version, model_version, request)
+           values (%s, %s, %s, %s, 'draft', %s, %s, %s, %s, %s, %s::jsonb) returning id""",
         (user_id, goal_id, name, plan.request.tier, d["start_date"], d["end_date"],
-         plan.generator, plan.rules_version, plan.model_version))
+         plan.generator, plan.rules_version, plan.model_version,
+         json.dumps(request) if request is not None else None))
     plan_id = cur.fetchone()[0]
 
     phase_ids = {}
@@ -122,7 +130,22 @@ def store_plan(cur, user_id, goal_id, name: str, plan: GeneratedPlan) -> str:
     return str(plan_id)
 
 
-def process(conn, job: dict, personalizer=None) -> str:
+def process(conn, job: dict, personalizer=None):
+    if job["kind"] == "feedback.evaluate":
+        return _finish(conn, job, feedback_db.evaluate_job(conn, job))
+    if job["kind"] == "suggestion.apply":
+        return _finish(conn, job, feedback_db.apply_job(conn, job))
+    return generate(conn, job, personalizer)
+
+
+def _finish(conn, job: dict, result: dict) -> dict:
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
+                    "locked_by = null where id = %s", (json.dumps(result), job["id"]))
+    return result
+
+
+def generate(conn, job: dict, personalizer=None) -> str:
     payload = job["payload"]
     req = parse_request(payload["request"])
     plan = generate_plan(req, personalizer=personalizer, config=DEFAULT_CONFIG)
@@ -133,7 +156,7 @@ def process(conn, job: dict, personalizer=None) -> str:
         if cur.fetchone() is None:
             raise LookupError("goal not found for this user")
         plan_id = store_plan(cur, job["user_id"], payload["goal_id"],
-                             payload.get("name") or "My Hyrox plan", plan)
+                             payload.get("name") or "My Hyrox plan", plan, payload["request"])
         cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
                     "locked_by = null where id = %s",
                     (json.dumps({"plan_id": plan_id, "generator": plan.generator}), job["id"]))
@@ -153,6 +176,11 @@ def fail(conn, job: dict, exc: BaseException) -> None:
                       run_after = now() + make_interval(secs => %s)
                 where id = %s""",
             ("dead" if dead else "queued", msg, 0 if dead else delay, job["id"]))
+        if dead and job["kind"] == "suggestion.apply":
+            # Hand the suggestion back so the athlete can try again.
+            cur.execute("""update engine.suggestions set status = 'pending'
+                            where id::text = %s and status = 'applying'""",
+                        ((job["payload"] or {}).get("suggestion_id"),))
 
 
 def run_once(conn, worker_id: str, personalizer=None) -> bool:
@@ -178,11 +206,13 @@ def main(argv: list[str]) -> int:
     with _connect(url) as conn:
         conn.autocommit = True
         if "--once" in argv:
+            feedback_db.schedule_weekly(conn)
             while run_once(conn, worker_id):
                 pass
             return 0
         while True:
             if not run_once(conn, worker_id):
+                feedback_db.schedule_weekly(conn)
                 time.sleep(poll)
 
 
@@ -192,6 +222,7 @@ def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
     deadline = time.monotonic() + budget_seconds
     with _connect(url) as conn:
         conn.autocommit = True
+        feedback_db.schedule_weekly(conn)
         while time.monotonic() < deadline and run_once(conn, worker_id):
             done += 1
     return done
