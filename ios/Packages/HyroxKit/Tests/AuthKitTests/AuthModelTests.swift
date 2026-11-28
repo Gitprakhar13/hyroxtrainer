@@ -100,6 +100,24 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(backend.calls.last, "signIn:apple")
     }
 
+    /// A returning person on a new phone: the silent guest has nothing, so
+    /// Sign In goes straight to their account with no switch prompt.
+    func testReturningPersonWithAnEmptyGuestSignsStraightIn() async {
+        let backend = FakeBackend()
+        backend.stored = AuthUser(id: UUID(), isGuest: true)
+        backend.linkResult = .failure(.identityAlreadyLinked)
+        let existing = AuthUser(id: UUID(), isGuest: false, providers: [.apple])
+        backend.signInResult = .success(existing)
+        let model = AuthModel(backend: backend)
+        await model.start()
+
+        await model.complete(with: apple, guestHasWork: false)
+        XCTAssertNil(model.pendingSwitch)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(model.state, .signedIn(existing))
+        XCTAssertEqual(backend.calls.suffix(2), ["link:apple", "signIn:apple"])
+    }
+
     func testNoAccountSignsInDirectly() async {
         let backend = FakeBackend()
         backend.anonymousResult = .failure(.offline)

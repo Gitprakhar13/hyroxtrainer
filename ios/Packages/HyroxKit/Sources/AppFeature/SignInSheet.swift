@@ -133,7 +133,10 @@ struct AccountButtons: View {
     }
 
     private func finish(_ credential: IDTokenCredential) async {
-        await app.auth.complete(with: credential)
+        // Coming from Sign In, or a guest with no plan: nothing to keep, so
+        // an existing account is signed in to without the switch prompt.
+        let guestHasWork = intent != .signIn && app.plans.activePlan != nil
+        await app.auth.complete(with: credential, guestHasWork: guestHasWork)
         if case .signedIn = app.auth.state, app.auth.pendingSwitch == nil {
             onDone()
         }
