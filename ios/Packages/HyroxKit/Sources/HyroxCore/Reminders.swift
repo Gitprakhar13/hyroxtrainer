@@ -9,8 +9,10 @@ import Foundation
 ///   day's plan note when there is one.
 /// - Weekly note: Sunday evening, sessions done, the goal and race countdown.
 ///
-/// Limits, the same as the coach's pushes (engine notify.py): nothing
-/// between 9 PM and 8 AM, and at most one reminder from the phone a day.
+/// Limits: at most one reminder from the phone a day. The time is the
+/// athlete's own pick, any time of day (Prakhar 2026-11-29: a 6 AM gym
+/// session needs a reminder before 8), so the coach's 9 PM to 8 AM quiet
+/// hours (engine notify.py) apply only to the server's automatic pushes.
 /// The app reschedules the next 7 days on every launch, log and plan
 /// change, so a logged session cancels its check-in.
 public struct ReminderSettings: Codable, Equatable, Sendable {
@@ -31,13 +33,13 @@ public struct ReminderSettings: Codable, Equatable, Sendable {
         self.weeklyNote = weeklyNote
     }
 
-    /// Quiet hours are 9 PM to 8 AM: the latest pick is 8:45 PM.
-    public static let earliest = (hour: 8, minute: 0)
-    public static let latest = (hour: 20, minute: 45)
+    /// Any time of day the athlete picks.
+    public static let earliest = (hour: 0, minute: 0)
+    public static let latest = (hour: 23, minute: 59)
     /// The weekly note goes out Sunday at 6 PM.
     public static let weeklyHour = 18
 
-    /// The picked time moved inside 8:00 AM to 8:45 PM.
+    /// The picked time as a valid time of day (12:00 AM to 11:59 PM).
     public var clamped: ReminderSettings {
         var s = self
         let total = min(max(hour * 60 + minute, Self.earliest.hour * 60 + Self.earliest.minute),
@@ -59,9 +61,13 @@ public struct ReminderSession: Equatable, Sendable {
     public var isSkipped: Bool
     public var weekNumber: Int
     public var isLighterWeek: Bool
+    /// An optional easy day before week 1's Monday: never "missed", and not
+    /// counted in the week.
+    public var isWarmUp: Bool
 
     public init(day: LocalDay, kind: TrainingKind, title: String, minutes: Int, isKey: Bool = false,
-                isDone: Bool = false, isSkipped: Bool = false, weekNumber: Int = 1, isLighterWeek: Bool = false) {
+                isDone: Bool = false, isSkipped: Bool = false, weekNumber: Int = 1, isLighterWeek: Bool = false,
+                isWarmUp: Bool = false) {
         self.day = day
         self.kind = kind
         self.title = title
@@ -71,9 +77,18 @@ public struct ReminderSession: Equatable, Sendable {
         self.isSkipped = isSkipped
         self.weekNumber = weekNumber
         self.isLighterWeek = isLighterWeek
+        self.isWarmUp = isWarmUp
     }
 
     var isTraining: Bool { kind != .rest && !isSkipped }
+    /// A session that counts toward the week (and can be missed).
+    var counts: Bool { isTraining && !isWarmUp }
+    /// "Mobility and stretching" for "Warm-up: mobility and stretching".
+    var shortTitle: String {
+        guard isWarmUp, let colon = title.firstIndex(of: ":") else { return title }
+        let rest = title[title.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? title : rest.prefix(1).uppercased() + rest.dropFirst()
+    }
 }
 
 public struct ReminderInput: Equatable, Sendable {
@@ -99,7 +114,8 @@ public struct ReminderInput: Equatable, Sendable {
             week.sessions.filter { $0.status != .removed }.map {
                 ReminderSession(day: $0.scheduledOn, kind: $0.kind, title: $0.title, minutes: $0.targetMinutes,
                                 isKey: $0.isKey, isDone: isDone($0.id), isSkipped: $0.status == .skipped,
-                                weekNumber: week.number, isLighterWeek: week.isDeload)
+                                weekNumber: week.number, isLighterWeek: week.isDeload,
+                                isWarmUp: $0.scheduledOn < week.startDate)
             }
         }
         totalWeeks = weeks.count
@@ -160,15 +176,22 @@ public enum Reminders {
         let pending = todays.filter { !$0.isDone }
         let yesterday = day.adding(days: -1, calendar: calendar)
         let missed: ReminderSession? = yesterday >= firstDay
-            ? (byDay[yesterday] ?? []).first(where: { $0.isTraining && !$0.isDone }) : nil
+            ? (byDay[yesterday] ?? []).first(where: { $0.counts && !$0.isDone }) : nil
         let isSunday = calendar.component(.weekday, from: day.date(calendar: calendar)) == 1
         let daysToRace = input.raceDate.map { day.days(until: $0, calendar: calendar) }
         let week = weekOf(day, todays: todays, input: input, calendar: calendar)
 
+        // Warm-up days before week 1: an easy, optional start.
+        if settings.planForToday, !pending.isEmpty, pending.allSatisfy(\.isWarmUp) {
+            var parts = [sessionLine(pending), "An easy start before week 1. Even a few minutes gets you moving."]
+            if let line = countdown(daysToRace, target: input.targetSeconds, within: 8...) { parts.append(line) }
+            return ReminderNote(id: id, kind: .planForToday, fireAt: picked, title: "Warm-up day",
+                                body: parts.joined(separator: " "))
+        }
         if settings.planForToday, let first = pending.first {
             var parts = [sessionLine(pending)]
-            if settings.missedCheckIn, let missed {
-                parts.append("Yesterday's \(missed.title.lowercased()) slipped, no stress. Today is a fresh start.")
+            if settings.missedCheckIn, missed != nil {
+                parts.append("Yesterday's session didn't get logged. No stress, today is a fresh start.")
             } else if isSunday && settings.weeklyNote, week.due > 0 {
                 parts.append("Last one of the week: \(week.done) of \(week.due) done so far.")
             } else {
@@ -192,11 +215,11 @@ public enum Reminders {
             } else {
                 parts.append("\(week.done) of \(week.due) sessions done this week. Every one adds up.")
             }
-            if settings.missedCheckIn, let missed, todays.isEmpty {
-                parts.append("If yesterday's \(missed.title.lowercased()) happened, log it so your coach knows.")
+            if settings.missedCheckIn, missed != nil, todays.isEmpty {
+                parts.append("If yesterday's session happened, log it so your coach knows.")
             }
             if let next = nextSession(after: day, byDay: byDay, calendar: calendar) {
-                parts.append("Next up: \(next.title.lowercased()) on \(next.day.weekdayLong(calendar: calendar)).")
+                parts.append("Next up: \(next.shortTitle) on \(next.day.weekdayLong(calendar: calendar)).")
             }
             if let line = countdown(daysToRace, target: input.targetSeconds, within: 1...) { parts.append(line) }
             return ReminderNote(id: id, kind: .weekly, fireAt: at(day, hour: ReminderSettings.weeklyHour, minute: 0, calendar: calendar),
@@ -204,7 +227,7 @@ public enum Reminders {
         }
         // A check-in only on a day with nothing else done or planned.
         if settings.missedCheckIn, let missed, todays.isEmpty {
-            var body = "Yesterday's \(missed.title.lowercased()) didn't get logged. Did it? Log it so your coach knows. "
+            var body = "Yesterday's session (\(missed.shortTitle)) didn't get logged. If you did it, log it so your coach knows. "
                 + "If not, no stress: squeeze in 30 easy minutes today, or pick it back up next session."
             if let line = countdown(daysToRace, target: input.targetSeconds, within: 8...) { body += " " + line }
             return ReminderNote(id: id, kind: .checkIn, fireAt: picked, title: "Quick check-in", body: body)
@@ -212,9 +235,9 @@ public enum Reminders {
         return nil
     }
 
-    /// "Today: Easy run, 30 min." / "Today: Strength, 45 min, then Easy run, 20 min."
+    /// "Today: Easy run (30 min)." / "Today: Strength (45 min), then Easy run (20 min)."
     static func sessionLine(_ sessions: [ReminderSession]) -> String {
-        "Today: " + sessions.prefix(2).map { "\($0.title), \($0.minutes) min" }.joined(separator: ", then ") + "."
+        "Today: " + sessions.prefix(2).map { "\($0.shortTitle) (\($0.minutes) min)" }.joined(separator: ", then ") + "."
     }
 
     /// "47 days to race day." with the goal time when there is one.
@@ -229,7 +252,7 @@ public enum Reminders {
                                calendar: Calendar) -> (number: Int, done: Int, due: Int) {
         let number = todays.first?.weekNumber
             ?? input.sessions.filter { $0.day <= day }.max { $0.day < $1.day }?.weekNumber ?? 1
-        let week = input.sessions.filter { $0.weekNumber == number && $0.isTraining }
+        let week = input.sessions.filter { $0.weekNumber == number && $0.counts }
         return (number, week.filter(\.isDone).count, week.count)
     }
 

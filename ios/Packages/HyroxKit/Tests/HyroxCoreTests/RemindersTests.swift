@@ -39,7 +39,7 @@ final class RemindersTests: XCTestCase {
         let monday = notes.first { $0.id == "reminder.2026-11-30" }
         XCTAssertEqual(monday?.kind, .planForToday)
         XCTAssertEqual(monday?.fireAt, time("2026-11-30", 8))
-        XCTAssertTrue(monday?.body.hasPrefix("Today: Easy run, 30 min.") ?? false)
+        XCTAssertTrue(monday?.body.hasPrefix("Today: Easy run (30 min).") ?? false)
         XCTAssertFalse(monday?.body.contains("30 minutes of it") ?? true, "short sessions don't need the squeeze-in line")
     }
 
@@ -51,7 +51,7 @@ final class RemindersTests: XCTestCase {
     func testAMissedSessionGetsACheckInTheNextDay() {
         let tue = plan(input()).first { $0.id == "reminder.2026-12-01" }
         XCTAssertEqual(tue?.kind, .checkIn)
-        XCTAssertTrue(tue?.body.contains("Yesterday's easy run") ?? false)
+        XCTAssertTrue(tue?.body.contains("Yesterday's session (Easy run) didn't get logged") ?? false)
     }
 
     func testLoggingCancelsTheCheckIn() {
@@ -70,7 +70,22 @@ final class RemindersTests: XCTestCase {
         i.sessions[1].day = day("2026-11-30")
         let wed = plan(i).first { $0.id == "reminder.2026-12-02" }
         XCTAssertEqual(wed?.kind, .planForToday)
-        XCTAssertTrue(wed?.body.contains("slipped, no stress") ?? false)
+        XCTAssertTrue(wed?.body.contains("Yesterday's session didn't get logged. No stress, today is a fresh start.") ?? false)
+    }
+
+    func testWarmUpDaysAreEasyAndNeverMissed() {
+        var i = input()
+        i.sessions.insert(ReminderSession(day: day("2026-11-28"), kind: .recovery, title: "Warm-up: easy walk and stretch",
+                                          minutes: 25, weekNumber: 1, isWarmUp: true), at: 0)
+        i.sessions.insert(ReminderSession(day: day("2026-11-29"), kind: .recovery, title: "Warm-up: mobility and stretching",
+                                          minutes: 20, weekNumber: 1, isWarmUp: true), at: 1)
+        let notes = plan(i, now: time("2026-11-29", 6))
+        let sun = notes.first { $0.id == "reminder.2026-11-29" }
+        XCTAssertEqual(sun?.title, "Warm-up day")
+        XCTAssertTrue(sun?.body.hasPrefix("Today: Mobility and stretching (20 min).") ?? false)
+        XCTAssertFalse(sun?.body.contains("logged") ?? true, "a skipped warm-up is never a missed session")
+        let mon = notes.first { $0.id == "reminder.2026-11-30" }
+        XCTAssertFalse(mon?.body.contains("logged") ?? true)
     }
 
     func testNothingBeforeThePlanStarts() {
@@ -107,12 +122,15 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(notes.map(\.kind), [.raceDay])
     }
 
-    func testQuietHoursClampThePickedTime() {
-        XCTAssertEqual(ReminderSettings(hour: 6, minute: 30).clamped.hour, 8)
-        let late = ReminderSettings(hour: 22, minute: 0).clamped
-        XCTAssertEqual([late.hour, late.minute], [20, 45])
-        let mon = plan(input(), ReminderSettings(hour: 5)).first { $0.id == "reminder.2026-11-30" }
-        XCTAssertEqual(mon?.fireAt, time("2026-11-30", 8))
+    func testAnyPickedTimeIsKeptEvenEarlyMorning() {
+        let early = ReminderSettings(hour: 5, minute: 30)
+        XCTAssertEqual(early.clamped, early)
+        let mon = plan(input(), early).first { $0.id == "reminder.2026-11-30" }
+        XCTAssertEqual(mon?.fireAt, time("2026-11-30", 5, 30))
+        let late = ReminderSettings(hour: 22, minute: 15)
+        XCTAssertEqual(late.clamped, late)
+        let bad = ReminderSettings(hour: 25, minute: 0).clamped
+        XCTAssertEqual([bad.hour, bad.minute], [23, 59])
     }
 
     func testAPassedTimeIsNotSentAgain() {
