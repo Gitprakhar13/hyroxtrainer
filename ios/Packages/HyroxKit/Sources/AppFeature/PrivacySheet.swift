@@ -2,8 +2,8 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Who sees your training. Private is on by default: you approve each
-/// follower. Health data, heart rate, effort, pain and notes are never
+/// Who sees your training. Profiles are public by default: anyone signed
+/// in can follow right away. Private makes you approve each follower. Health data, heart rate, effort, pain and notes are never
 /// shared, so they have no switch here.
 struct PrivacySheet: View {
     @Environment(AppModel.self) private var app

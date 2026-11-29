@@ -6,9 +6,10 @@ import { uuidParam } from "./plans.js";
 
 /**
  * Social (plan doc "Social: follow, feed and train together"): find people
- * by name or @username, follow them (private accounts approve each
- * follower), a feed of finished workouts with kudos, blocking and reports,
- * and inviting a training partner (a mutual follow) to a session.
+ * by name or @username, follow them (profiles are public by default;
+ * private accounts approve each follower), a feed of finished workouts
+ * with kudos, blocking and reports, and inviting a training partner (a
+ * mutual follow) to a session.
  *
  * What another person can see is decided in SQL by social.can_see(). A feed
  * item never carries heart rate, effort, pain flags or notes.

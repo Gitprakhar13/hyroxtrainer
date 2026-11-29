@@ -82,7 +82,7 @@ public struct Me: Decodable, Equatable, Sendable {
     /// Set when the person picked an account photo (GET /v1/me/photo).
     public var photoUpdatedAt: Date?
     public var activePlanId: UUID?
-    /// Social: followers need approval (the default). Older servers leave it out.
+    /// Social: followers need approval. Off by default. Older servers leave it out.
     public var isPrivate: Bool?
     /// What followers see (goal, predicted_time, adherence, workouts).
     public var privacy: PrivacySettings?

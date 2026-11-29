@@ -111,14 +111,14 @@ final class SocialModelTests: XCTestCase {
     func testPrivacyDefaultsAndSaving() async {
         let profile = ProfileModel(api: DemoCoreAPI())
         await profile.load()
-        XCTAssertTrue(profile.isPrivate)
+        XCTAssertFalse(profile.isPrivate, "profiles are public by default")
         XCTAssertTrue(profile.shares(\.workouts))
         let saved = await profile.savePrivacy(privacy: PrivacySettings(workouts: "nobody"))
         XCTAssertTrue(saved)
         XCTAssertFalse(profile.shares(\.workouts))
         XCTAssertTrue(profile.shares(\.goal), "other fields stay")
-        _ = await profile.savePrivacy(isPrivate: false)
-        XCTAssertFalse(profile.isPrivate)
+        _ = await profile.savePrivacy(isPrivate: true)
+        XCTAssertTrue(profile.isPrivate)
     }
 }
 

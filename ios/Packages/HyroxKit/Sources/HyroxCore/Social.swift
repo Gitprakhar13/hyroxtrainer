@@ -22,7 +22,7 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
     /// Them -> you.
     public var followsMe: FollowState
 
-    public init(id: UUID, username: String? = nil, displayName: String? = nil, isPrivate: Bool = true,
+    public init(id: UUID, username: String? = nil, displayName: String? = nil, isPrivate: Bool = false,
                 photoUpdatedAt: Date? = nil, following: FollowState = .none, followsMe: FollowState = .none) {
         self.id = id
         self.username = username
@@ -40,7 +40,7 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         username = try c.decodeIfPresent(String.self, forKey: .username)
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
-        isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? true
+        isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
         photoUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .photoUpdatedAt)
         following = try c.decodeIfPresent(FollowState.self, forKey: .following) ?? .none
         followsMe = try c.decodeIfPresent(FollowState.self, forKey: .followsMe) ?? .none
