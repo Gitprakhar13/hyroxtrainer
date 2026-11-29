@@ -74,14 +74,17 @@ final class ReminderModelTests: XCTestCase {
         XCTAssertTrue(scheduler.pending.isEmpty)
     }
 
-    func testSettingsAreSavedAndClamped() async {
+    func testAnEarlyPickedTimeIsSavedAndUsed() async {
         let scheduler = FakeScheduler(allowed: true)
         let (model, _) = await setUp(scheduler)
         var s = model.settings
-        s.hour = 22
+        s.hour = 5
+        s.minute = 45
         await model.update(s)
-        XCTAssertEqual(model.settings.hour, 20)
-        XCTAssertEqual(model.settings.minute, 45)
+        XCTAssertEqual([model.settings.hour, model.settings.minute], [5, 45])
+        await model.reschedule(now: now, force: true)
+        let fire = scheduler.pending.first.map { Calendar.current.dateComponents([.hour, .minute], from: $0.fireAt) }
+        XCTAssertEqual([fire?.hour, fire?.minute], [5, 45])
     }
 
     func testClearOnSignOut() async {

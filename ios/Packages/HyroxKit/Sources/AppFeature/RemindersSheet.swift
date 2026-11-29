@@ -6,8 +6,8 @@ import UIKit
 #endif
 
 /// Profile > Reminders: when the plan-for-today note comes, and which
-/// reminders the phone sends. Nothing goes out between 9 PM and 8 AM, and
-/// never more than one a day.
+/// reminders the phone sends. Any time the athlete picks, and never more
+/// than one a day.
 struct RemindersSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -40,10 +40,10 @@ struct RemindersSheet: View {
                 Section {
                     Toggle("Workout reminders", isOn: bind(\.isOn, s))
                     if s.isOn {
-                        DatePicker("Time", selection: timeBinding(s), in: allowedTimes(), displayedComponents: .hourAndMinute)
+                        DatePicker("Time", selection: timeBinding(s), displayedComponents: .hourAndMinute)
                     }
                 } footer: {
-                    Text("Quiet hours are 9 PM to 8 AM, and you'll get at most one reminder a day.")
+                    Text("Pick any time, like before an early gym session. You'll get at most one reminder a day.")
                 }
                 if s.isOn {
                     Section {
@@ -110,13 +110,6 @@ struct RemindersSheet: View {
         })
     }
 
-    /// 8:00 AM to 8:45 PM today, so the picker can't land in quiet hours.
-    private func allowedTimes() -> ClosedRange<Date> {
-        let cal = Calendar.current
-        let start = cal.date(bySettingHour: ReminderSettings.earliest.hour, minute: ReminderSettings.earliest.minute, second: 0, of: .now) ?? .now
-        let end = cal.date(bySettingHour: ReminderSettings.latest.hour, minute: ReminderSettings.latest.minute, second: 0, of: .now) ?? .now
-        return start...end
-    }
 }
 
 extension ReminderSettings {
@@ -137,7 +130,7 @@ struct ReminderOfferCard: View {
                 IconTile("bell.badge.fill", color: Palette.tealText, tint: Palette.tealTint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Get your plan each morning").font(Typo.headline).foregroundStyle(Palette.textPrimary)
-                    Text("A reminder on training days at 8 AM, a kind check-in if one slips, and a Sunday progress note.")
+                    Text("A reminder on training days (8 AM, or any time you pick on Profile), a kind check-in if one slips, and a Sunday progress note.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)

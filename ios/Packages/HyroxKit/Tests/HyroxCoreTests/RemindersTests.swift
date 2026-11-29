@@ -107,12 +107,15 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(notes.map(\.kind), [.raceDay])
     }
 
-    func testQuietHoursClampThePickedTime() {
-        XCTAssertEqual(ReminderSettings(hour: 6, minute: 30).clamped.hour, 8)
-        let late = ReminderSettings(hour: 22, minute: 0).clamped
-        XCTAssertEqual([late.hour, late.minute], [20, 45])
-        let mon = plan(input(), ReminderSettings(hour: 5)).first { $0.id == "reminder.2026-11-30" }
-        XCTAssertEqual(mon?.fireAt, time("2026-11-30", 8))
+    func testAnyPickedTimeIsKeptEvenEarlyMorning() {
+        let early = ReminderSettings(hour: 5, minute: 30)
+        XCTAssertEqual(early.clamped, early)
+        let mon = plan(input(), early).first { $0.id == "reminder.2026-11-30" }
+        XCTAssertEqual(mon?.fireAt, time("2026-11-30", 5, 30))
+        let late = ReminderSettings(hour: 22, minute: 15)
+        XCTAssertEqual(late.clamped, late)
+        let bad = ReminderSettings(hour: 25, minute: 0).clamped
+        XCTAssertEqual([bad.hour, bad.minute], [23, 59])
     }
 
     func testAPassedTimeIsNotSentAgain() {

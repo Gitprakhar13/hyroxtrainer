@@ -9,8 +9,10 @@ import Foundation
 ///   day's plan note when there is one.
 /// - Weekly note: Sunday evening, sessions done, the goal and race countdown.
 ///
-/// Limits, the same as the coach's pushes (engine notify.py): nothing
-/// between 9 PM and 8 AM, and at most one reminder from the phone a day.
+/// Limits: at most one reminder from the phone a day. The time is the
+/// athlete's own pick, any time of day (Prakhar 2026-11-29: a 6 AM gym
+/// session needs a reminder before 8), so the coach's 9 PM to 8 AM quiet
+/// hours (engine notify.py) apply only to the server's automatic pushes.
 /// The app reschedules the next 7 days on every launch, log and plan
 /// change, so a logged session cancels its check-in.
 public struct ReminderSettings: Codable, Equatable, Sendable {
@@ -31,13 +33,13 @@ public struct ReminderSettings: Codable, Equatable, Sendable {
         self.weeklyNote = weeklyNote
     }
 
-    /// Quiet hours are 9 PM to 8 AM: the latest pick is 8:45 PM.
-    public static let earliest = (hour: 8, minute: 0)
-    public static let latest = (hour: 20, minute: 45)
+    /// Any time of day the athlete picks.
+    public static let earliest = (hour: 0, minute: 0)
+    public static let latest = (hour: 23, minute: 59)
     /// The weekly note goes out Sunday at 6 PM.
     public static let weeklyHour = 18
 
-    /// The picked time moved inside 8:00 AM to 8:45 PM.
+    /// The picked time as a valid time of day (12:00 AM to 11:59 PM).
     public var clamped: ReminderSettings {
         var s = self
         let total = min(max(hour * 60 + minute, Self.earliest.hour * 60 + Self.earliest.minute),
