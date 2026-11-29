@@ -64,6 +64,7 @@ struct LiveTodayView: View {
                 })
                 .riseIn(delay: 0.42)
                 CoachCard().riseIn(delay: 0.5)
+                if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.56) }
             } else if let next = today?.nextSession {
                 Card(background: Palette.tealTint) {
                     Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")

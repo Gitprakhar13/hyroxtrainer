@@ -13,6 +13,7 @@ struct ProfileView: View {
     @State private var editing = false
     @State private var confirmDelete = false
     @State private var privacy = false
+    @State private var remindersOpen = false
 
     var body: some View {
         Screen(title: "Profile") {
@@ -34,6 +35,7 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
+        .sheet(isPresented: $remindersOpen) { RemindersSheet() }
         .task(id: app.auth.state.user?.id) {
             if case .signedIn = app.auth.state, app.profile.me == nil { await app.profile.load() }
         }
@@ -164,6 +166,22 @@ struct ProfileView: View {
         }
     }
 
+    // MARK: Reminders
+
+    /// Workout reminders: the plan for today, check-ins and the weekly note.
+    @ViewBuilder
+    private var remindersRow: some View {
+        if app.reminders.isAvailable, app.plans.hasOwnPlan {
+            let r = app.reminders
+            let value = r.isAllowed == false ? "Off in Settings" : r.settings.isOn ? r.settings.timeLabel : "Off"
+            Button { remindersOpen = true } label: {
+                row("Reminders", value: value, symbol: "bell.badge.fill", color: Palette.teal, chevron: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("remindersRow")
+        }
+    }
+
     // MARK: Appearance
 
     private var appearanceRow: some View {
@@ -190,6 +208,7 @@ struct ProfileView: View {
         VStack(spacing: Metrics.rowSpacing) {
             healthRow
             coachRow
+            remindersRow
             switch app.auth.state {
             case .starting:
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
