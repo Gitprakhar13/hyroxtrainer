@@ -3,7 +3,7 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Progress > Fitness: cardio and endurance trends from Apple Health
+/// Progress > Engine card: cardio and endurance trends from Apple Health
 /// (TestFlight feedback item 6).
 struct FitnessSection: View {
     @Environment(AppModel.self) private var app
@@ -13,44 +13,40 @@ struct FitnessSection: View {
         case .unavailable:
             EmptyView()
         case .notConnected:
-            SectionTitle(title: "Fitness", detail: nil)
-            connectCard
+            SectionCard(title: "Engine") { connectContent }
         case .loading:
-            SectionTitle(title: "Fitness", detail: nil)
-            Card { HStack(spacing: 10) { ProgressView(); Text("Reading Apple Health").font(Typo.subhead) } }
+            SectionCard(title: "Engine") {
+                HStack(spacing: 10) { ProgressView(); Text("Reading Apple Health").font(Typo.subhead) }
+            }
         case .failed(let message):
-            SectionTitle(title: "Fitness", detail: nil)
-            Card {
+            SectionCard(title: "Engine") {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
             }
         case .ready(let s):
-            SectionTitle(title: "Fitness", detail: "Last 12 weeks")
-            if s.isEmpty {
-                Card {
+            SectionCard(title: "Engine", detail: "Apple Health · 12 weeks") {
+                if s.isEmpty {
                     Label("No heart data yet. Wear your Apple Watch on runs and workouts, and your trends show up here.",
                           systemImage: "applewatch").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                }
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    TrendTile(title: "VO2 max", unit: "ml/kg/min", points: s.vo2Max, higherIsBetter: true,
-                              format: { String(format: "%.1f", $0) }, color: Palette.accent, empty: "Comes from outdoor runs with your Watch")
-                    TrendTile(title: "Resting heart rate", unit: "bpm", points: s.restingHeartRate, higherIsBetter: false,
-                              format: { "\(Int($0.rounded()))" }, color: Color(hex: 0xE5484D), empty: "Needs your Watch overnight")
-                    TrendTile(title: "HRV", unit: "ms", points: s.hrv, higherIsBetter: true,
-                              format: { "\(Int($0.rounded()))" }, color: Palette.teal, empty: "Needs your Watch overnight")
-                    TrendTile(title: "Pace at \(s.referenceHeartRate) bpm", unit: "/km", points: s.paceAtReferenceHR, higherIsBetter: false,
-                              format: { Pace.format(Int($0.rounded())) }, color: Palette.sim, empty: "Comes from runs with heart rate")
-                }
-                .riseIn(delay: 0.1)
-                if !s.zones.isEmpty {
-                    ZonesCard(weeks: s.zones).riseIn(delay: 0.16)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        TrendTile(title: "VO2 max", unit: "ml/kg/min", points: s.vo2Max, higherIsBetter: true,
+                                  format: { String(format: "%.1f", $0) }, color: Palette.accent, empty: "Comes from outdoor runs with your Watch")
+                        TrendTile(title: "Resting heart rate", unit: "bpm", points: s.restingHeartRate, higherIsBetter: false,
+                                  format: { "\(Int($0.rounded()))" }, color: Palette.recovery, empty: "Needs your Watch overnight")
+                        TrendTile(title: "HRV", unit: "ms", points: s.hrv, higherIsBetter: true,
+                                  format: { "\(Int($0.rounded()))" }, color: Palette.teal, empty: "Needs your Watch overnight")
+                        TrendTile(title: "Pace at \(s.referenceHeartRate) bpm", unit: "/km", points: s.paceAtReferenceHR, higherIsBetter: false,
+                                  format: { Pace.format(Int($0.rounded())) }, color: Palette.sim, empty: "Comes from runs with heart rate")
+                    }
+                    if !s.zones.isEmpty {
+                        ZonesCard(weeks: s.zones, framed: false).padding(.top, 4)
+                    }
                 }
             }
         }
     }
 
-    private var connectCard: some View {
-        Card {
+    private var connectContent: some View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     IconTile("heart.fill", color: .white, tint: Color(hex: 0xE5484D))
@@ -64,8 +60,6 @@ struct FitnessSection: View {
                     .buttonStyle(.primary)
                 Text("Health data stays on this phone.").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
             }
-        }
-        .riseIn(delay: 0.1)
     }
 }
 
@@ -114,7 +108,7 @@ struct TrendTile: View {
         }
         .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
         .padding(12)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .background(Palette.background, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -122,10 +116,19 @@ struct TrendTile: View {
 /// Weekly minutes in each heart rate zone, stacked.
 struct ZonesCard: View {
     let weeks: [FitnessSnapshot.ZoneWeek]
+    /// Inside another card (Engine), drop the card background.
+    var framed = true
     private let colors: [Color] = [Color(hex: 0x7FB2F0), Color(hex: 0x0FAE9C), Color(hex: 0x2F9E4F), Color(hex: 0xF5A623), Color(hex: 0xE5484D)]
 
     var body: some View {
-        Card {
+        if framed {
+            Card { content }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Time in heart rate zones").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                 if let last = weeks.last {
@@ -150,6 +153,5 @@ struct ZonesCard: View {
                 Text("Most Hyrox training should be easy (zones 1 and 2), with a little hard work on top.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
-        }
     }
 }
