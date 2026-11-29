@@ -17,6 +17,7 @@ public final class AppModel {
     public let coach: CoachModel
     public let notifications: NotificationModel
     public let profile: ProfileModel
+    public let social: SocialModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -41,6 +42,8 @@ public final class AppModel {
         self.coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notificationModel)
         let profile = ProfileModel(api: api)
         self.profile = profile
+        let social = SocialModel(api: api)
+        self.social = social
         self.auth = AuthModel(backend: backend) { user in
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
@@ -53,6 +56,7 @@ public final class AppModel {
                 store.clearAccount()
                 plans.reset()
                 profile.reset()
+                social.reset()
             }
         }
     }

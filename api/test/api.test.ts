@@ -642,6 +642,259 @@ describe("account", () => {
   });
 });
 
+describe("social", () => {
+  /** A signed-up person (not a guest) with a name and a unique tag. */
+  async function member(name: string) {
+    const u = await newUser();
+    const tag = `${name.toLowerCase().replace(/\W/g, "")}_${u.id.slice(0, 6)}`;
+    await db.query("update identity.users set is_guest = false where id = $1", [u.id]);
+    await db.query("update profile.profiles set display_name = $2, username = $3 where user_id = $1", [u.id, name, tag]);
+    return { ...u, tag, name };
+  }
+  type Member = Awaited<ReturnType<typeof member>>;
+
+  async function workout(u: User, over: Record<string, unknown> = {}) {
+    const res = await call(u, "POST", "/v1/logs", {
+      completed_at: new Date().toISOString(), status: "completed", kind: "run", duration_minutes: 35, rpe: 8,
+      avg_hr: 171, distance_m: 6000, pain_flag: true, notes: "knee felt off", ...over,
+    }, { "idempotency-key": randomUUID() });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
+
+  async function follow(a: Member, b: Member) {
+    const res = await call(a, "POST", `/v1/users/${b.id}/follow`);
+    expect(res.status).toBe(200);
+    if (res.body.following === "pending") {
+      expect((await call(b, "POST", `/v1/me/follow-requests/${a.id}/accept`)).status).toBe(200);
+    }
+  }
+
+  async function phone(u: User) {
+    const token = randomUUID().replace(/-/g, "").repeat(2);
+    expect((await call(u, "PUT", "/v1/me/push-token", { token, environment: "sandbox", timezone: "UTC" })).status).toBe(204);
+  }
+
+  const pushes = async (u: User) =>
+    (await db.query("select ref, title, body, data from notify.messages where user_id = $1 and kind = 'social' order by created_at", [u.id])).rows;
+
+  it("keeps guests out of search, follows and the feed", async () => {
+    const guest = await newUser();
+    const alex = await member("Alex Guest");
+    for (const [m, p] of [["GET", "/v1/users/search?q=alex"], ["GET", "/v1/feed"], ["POST", `/v1/users/${alex.id}/follow`]] as const) {
+      const res = await call(guest, m, p);
+      expect([p, res.status, res.body.error.code]).toEqual([p, 403, "sign_up_required"]);
+    }
+    // Guests never show up in search either.
+    await db.query("update profile.profiles set display_name = 'Zelda Hidden' where user_id = $1", [guest.id]);
+    expect((await call(alex, "GET", "/v1/users/search?q=zelda")).body.people).toEqual([]);
+  });
+
+  it("finds people by @username or any word of their name, never yourself", async () => {
+    const me = await member("Searcher One");
+    const sam = await member("Samira Quokka");
+    const byName = (await call(me, "GET", "/v1/users/search?q=QUOK")).body.people;
+    expect(byName.map((p: { id: string }) => p.id)).toContain(sam.id);
+    const byTag = (await call(me, "GET", `/v1/users/search?q=@${sam.tag}`)).body.people;
+    expect(byTag[0]).toMatchObject({ id: sam.id, username: sam.tag, display_name: "Samira Quokka", is_private: true, following: "none", follows_me: "none" });
+    expect(byTag[0]).not.toHaveProperty("email");
+    expect((await call(me, "GET", "/v1/users/search?q=Searcher")).body.people.map((p: { id: string }) => p.id)).not.toContain(me.id);
+    expect((await call(me, "GET", "/v1/users/search?q=a")).status).toBe(400);
+    // LIKE wildcards are plain text.
+    expect((await call(me, "GET", "/v1/users/search?q=%25%25")).body.people).toEqual([]);
+  });
+
+  it("asks a private account to approve, then shows their workouts without anything private", async () => {
+    const fan = await member("Fan Private");
+    const star = await member("Star Private");
+    await phone(star);
+    await phone(fan);
+    const logId = await workout(star);
+
+    const asked = await call(fan, "POST", `/v1/users/${star.id}/follow`);
+    expect(asked.body.following).toBe("pending");
+    // Not yet: their profile shows the card only, and the feed has nothing.
+    const before = (await call(fan, "GET", `/v1/users/${star.id}`)).body;
+    expect(before).toMatchObject({ following: "pending", workouts: null, goal: null, visible: { workouts: false } });
+    expect((await call(fan, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id)).not.toContain(logId);
+    expect((await call(fan, "POST", `/v1/workouts/${logId}/kudos`)).status).toBe(404);
+
+    const requests = (await call(star, "GET", "/v1/me/follow-requests")).body.people;
+    expect(requests.map((p: { id: string }) => p.id)).toEqual([fan.id]);
+    expect((await pushes(star))[0]).toMatchObject({ title: "New follow request", body: "Fan Private wants to follow you", data: { screen: "requests", user_id: fan.id } });
+    expect((await call(star, "POST", `/v1/me/follow-requests/${fan.id}/accept`)).body.follows_me).toBe("accepted");
+    expect((await pushes(fan))[0]).toMatchObject({ title: "Request accepted" });
+
+    const feed = (await call(fan, "GET", "/v1/feed")).body;
+    const item = feed.items.find((i: { id: string }) => i.id === logId);
+    expect(item).toMatchObject({ kind: "run", duration_minutes: 35, distance_m: 6000, kudos_count: 0, kudos_by_me: false, user: { id: star.id, display_name: "Star Private" } });
+    for (const secret of ["rpe", "avg_hr", "pain_flag", "notes", "load", "user_id"]) expect(item).not.toHaveProperty(secret);
+    const profile = (await call(fan, "GET", `/v1/users/${star.id}`)).body;
+    expect(profile).toMatchObject({ following: "accepted", followers_count: 1, visible: { workouts: true } });
+    expect(profile.workouts[0]).not.toHaveProperty("rpe");
+
+    // Kudos: one each, a push to the owner, and not on your own workout.
+    expect((await call(fan, "POST", `/v1/workouts/${logId}/kudos`)).body).toEqual({ kudos_count: 1, kudos_by_me: true });
+    expect((await call(fan, "POST", `/v1/workouts/${logId}/kudos`)).body.kudos_count).toBe(1);
+    expect((await pushes(star)).filter((p) => p.title === "Kudos")).toHaveLength(1);
+    expect((await call(star, "POST", `/v1/workouts/${logId}/kudos`)).status).toBe(422);
+    expect((await call(star, "GET", "/v1/feed")).body.items.find((i: { id: string }) => i.id === logId).kudos_count).toBe(1);
+    expect((await call(fan, "DELETE", `/v1/workouts/${logId}/kudos`)).body).toEqual({ kudos_count: 0, kudos_by_me: false });
+
+    // Unfollowing takes the workouts away again.
+    expect((await call(fan, "DELETE", `/v1/users/${star.id}/follow`)).status).toBe(204);
+    expect((await call(fan, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id)).not.toContain(logId);
+  });
+
+  it("follows a public account at once, and respects 'nobody' for workouts", async () => {
+    const a = await member("Avery Public");
+    const b = await member("Blake Public");
+    const me = await call(b, "PATCH", "/v1/me", { is_private: false, privacy: { workouts: "nobody" } });
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ is_private: false, privacy: { goal: "friends", workouts: "nobody" } });
+    expect((await call(b, "PATCH", "/v1/me", { privacy: { workouts: "everyone" } })).status).toBe(400);
+    expect((await call(b, "PATCH", "/v1/me", { privacy: { health: "friends" } })).status).toBe(400);
+
+    expect((await call(a, "POST", `/v1/users/${b.id}/follow`)).body.following).toBe("accepted");
+    const logId = await workout(b);
+    expect((await call(a, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id)).not.toContain(logId);
+    expect((await call(a, "GET", `/v1/users/${b.id}`)).body).toMatchObject({ workouts: null, visible: { workouts: false, goal: true } });
+    await call(b, "PATCH", "/v1/me", { privacy: { workouts: "friends" } });
+    expect((await call(a, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id)).toContain(logId);
+    // Your own workouts are in your feed; skipped ones are not.
+    const skipped = await workout(b, { status: "skipped", duration_minutes: undefined });
+    const own = (await call(b, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id);
+    expect(own).toContain(logId);
+    expect(own).not.toContain(skipped);
+  });
+
+  it("lists followers, following and partners, and removes a follower", async () => {
+    const a = await member("Ana Lists");
+    const b = await member("Ben Lists");
+    await follow(a, b);
+    expect((await call(a, "GET", "/v1/me/partners")).body.people).toEqual([]);
+    await follow(b, a);
+    expect((await call(a, "GET", "/v1/me/partners")).body.people.map((p: { id: string }) => p.id)).toEqual([b.id]);
+    expect((await call(a, "GET", "/v1/me/followers")).body.people.map((p: { id: string }) => p.id)).toEqual([b.id]);
+    expect((await call(a, "GET", "/v1/me/following")).body.people.map((p: { id: string }) => p.id)).toEqual([b.id]);
+    expect((await call(a, "DELETE", `/v1/me/followers/${b.id}`)).status).toBe(204);
+    expect((await call(a, "GET", "/v1/me/followers")).body.people).toEqual([]);
+    expect((await call(b, "GET", "/v1/me/following")).body.people).toEqual([]);
+  });
+
+  it("blocks both ways: hidden from search, profile, feed and invites", async () => {
+    const a = await member("Casey Blocker");
+    const b = await member("Drew Blocked");
+    await follow(a, b);
+    await follow(b, a);
+    const startsAt = new Date(Date.now() + 2 * 86400_000).toISOString();
+    const inv = await call(b, "POST", "/v1/train-invites", { partner_id: a.id, starts_at: startsAt });
+    expect(inv.status).toBe(201);
+
+    expect((await call(a, "POST", `/v1/users/${b.id}/block`)).status).toBe(204);
+    expect((await call(b, "GET", "/v1/users/search?q=Casey")).body.people.map((p: { id: string }) => p.id)).not.toContain(a.id);
+    expect((await call(a, "GET", "/v1/users/search?q=Drew")).body.people.map((p: { id: string }) => p.id)).not.toContain(b.id);
+    expect((await call(b, "GET", `/v1/users/${a.id}`)).status).toBe(404);
+    expect((await call(b, "POST", `/v1/users/${a.id}/follow`)).status).toBe(404);
+    expect((await call(a, "GET", "/v1/me/following")).body.people).toEqual([]);
+    expect((await call(b, "GET", "/v1/train-invites")).body.invites).toEqual([]);
+    expect((await db.query("select status from social.train_invites where id = $1", [inv.body.id])).rows[0].status).toBe("cancelled");
+    expect((await call(a, "GET", "/v1/me/blocks")).body.people.map((p: { id: string }) => p.id)).toEqual([b.id]);
+
+    expect((await call(a, "DELETE", `/v1/users/${b.id}/block`)).status).toBe(204);
+    expect((await call(b, "GET", `/v1/users/${a.id}`)).status).toBe(200);
+    // Follows don't come back by themselves.
+    expect((await call(b, "GET", `/v1/users/${a.id}`)).body.following).toBe("none");
+  });
+
+  it("reports a person for review", async () => {
+    const a = await member("Eli Reporter");
+    const b = await member("Fin Reported");
+    expect((await call(a, "POST", `/v1/users/${b.id}/report`, { reason: "spam", details: "Ads in name" })).status).toBe(201);
+    expect((await call(a, "POST", `/v1/users/${b.id}/report`, { reason: "rude" })).status).toBe(400);
+    expect((await call(a, "POST", `/v1/users/${a.id}/report`, { reason: "spam" })).status).toBe(422);
+    const rows = await db.query("select reason, details, status from social.reports where reporter_id = $1", [a.id]);
+    expect(rows.rows).toEqual([{ reason: "spam", details: "Ads in name", status: "open" }]);
+  });
+
+  it("invites a training partner, who accepts; others can't see or answer it", async () => {
+    const host = await member("Gia Host");
+    const partner = await member("Hal Partner");
+    const stranger = await member("Ivy Stranger");
+    await phone(partner);
+    await phone(host);
+    const startsAt = new Date(Date.now() + 3 * 86400_000).toISOString();
+    const body = { partner_id: partner.id, starts_at: startsAt, title: "Sled and run", place: "Gym on 5th" };
+
+    await follow(host, partner);
+    const oneWay = await call(host, "POST", "/v1/train-invites", body);
+    expect([oneWay.status, oneWay.body.error.code]).toEqual([403, "not_partners"]);
+    await follow(partner, host);
+    expect((await call(host, "POST", "/v1/train-invites", { ...body, starts_at: "2020-01-01T10:00:00Z" })).status).toBe(422);
+    expect((await call(host, "POST", "/v1/train-invites", { ...body, session_id: randomUUID() })).status).toBe(404);
+
+    const created = await call(host, "POST", "/v1/train-invites", body);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ title: "Sled and run", place: "Gym on 5th", status: "pending", role: "host", with: { id: partner.id } });
+    const id = created.body.id;
+    expect((await pushes(partner)).at(-1)).toMatchObject({ title: "Train together?", data: { screen: "invite", invite_id: id } });
+
+    const theirs = (await call(partner, "GET", "/v1/train-invites")).body.invites;
+    expect(theirs).toHaveLength(1);
+    expect(theirs[0]).toMatchObject({ id, role: "partner", with: { id: host.id } });
+    expect((await call(stranger, "POST", `/v1/train-invites/${id}/accept`)).status).toBe(404);
+    expect((await call(host, "POST", `/v1/train-invites/${id}/accept`)).status).toBe(409);
+
+    expect((await call(partner, "POST", `/v1/train-invites/${id}/accept`)).body.status).toBe("accepted");
+    expect((await pushes(host)).at(-1)).toMatchObject({ title: "Hal Partner is in" });
+    expect((await call(partner, "POST", `/v1/train-invites/${id}/decline`)).status).toBe(409);
+    expect((await call(host, "GET", "/v1/train-invites")).body.invites[0].status).toBe("accepted");
+    // Either side can call it off.
+    expect((await call(partner, "POST", `/v1/train-invites/${id}/cancel`)).body.status).toBe("cancelled");
+    expect((await call(host, "GET", "/v1/train-invites")).body.invites).toEqual([]);
+  });
+
+  it("holds social pushes until 8 AM when it is quiet hours for the person", async () => {
+    const a = await member("Jo Night");
+    const b = await member("Kai Night");
+    const token = randomUUID().replace(/-/g, "").repeat(2);
+    // A zone where it is now between 9 PM and 8 AM.
+    const zones = ["Pacific/Kiritimati", "Asia/Tokyo", "Europe/London", "America/New_York", "Pacific/Honolulu", "Asia/Kolkata", "Pacific/Pago_Pago"];
+    const quiet = zones.find((z) => {
+      const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: z, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+      return h >= 21 || h < 8;
+    })!;
+    await call(b, "PUT", "/v1/me/push-token", { token, environment: "sandbox", timezone: quiet });
+    await call(a, "POST", `/v1/users/${b.id}/follow`);
+    const { rows } = await db.query("select send_after > now() + interval '1 minute' as later from notify.messages where user_id = $1", [b.id]);
+    expect(rows[0].later).toBe(true);
+  });
+
+  it("goes with the account when it is deleted", async () => {
+    const a = await member("Lou Leaving");
+    const b = await member("Mo Staying");
+    await follow(a, b);
+    await follow(b, a);
+    const logId = await workout(a);
+    await call(b, "POST", `/v1/workouts/${logId}/kudos`);
+    const theirLog = await workout(b);
+    await call(a, "POST", `/v1/workouts/${theirLog}/kudos`);
+    await call(a, "POST", "/v1/train-invites", { partner_id: b.id, starts_at: new Date(Date.now() + 86400_000).toISOString() });
+    await call(a, "POST", `/v1/users/${b.id}/report`, { reason: "other" });
+    expect((await call(a, "DELETE", "/v1/me")).status).toBe(204);
+    const left = await db.query(
+      `select (select count(*) from social.follows where follower_id = $1 or followee_id = $1)
+            + (select count(*) from social.kudos where user_id = $1 or log_id = $2)
+            + (select count(*) from social.train_invites where host_id = $1 or partner_id = $1)
+            + (select count(*) from social.reports where reporter_id = $1 or reported_id = $1) as n`,
+      [a.id, logId],
+    );
+    expect(Number(left.rows[0].n)).toBe(0);
+    expect((await call(b, "GET", "/v1/me/followers")).body.people).toEqual([]);
+    expect((await call(b, "GET", "/v1/feed")).body.items.find((i: { id: string }) => i.id === theirLog).kudos_count).toBe(0);
+  });
+});
+
 describe("OpenAPI", () => {
   it("documents every route the app serves", () => {
     const spec = readFileSync(new URL("../openapi.yaml", import.meta.url), "utf8");

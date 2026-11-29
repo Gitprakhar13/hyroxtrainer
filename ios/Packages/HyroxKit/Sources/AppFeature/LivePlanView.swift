@@ -129,7 +129,8 @@ struct LivePlanView: View {
                             show(Banner(text: "Skipped \(session.title)", session: session, undoTo: nil))
                         }
                     },
-                    onClose: { open = nil })
+                    onClose: { open = nil },
+                    trainTogether: app.social.canInvite(to: session) ? session : nil)
             }
         }
         .workoutCover(item: $workout) { running in

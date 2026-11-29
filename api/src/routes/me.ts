@@ -8,7 +8,8 @@ export function meRoutes(db: Db) {
   const app = new Hono();
 
   const profileQuery = `select u.id, u.is_guest, u.email, u.created_at, p.username, p.display_name, p.name_source,
-            p.units, p.tier, p.division, p.active_plan_id, a.updated_at as photo_updated_at
+            p.units, p.tier, p.division, p.active_plan_id, a.updated_at as photo_updated_at,
+            p.is_private, p.privacy
        from identity.users u
        left join profile.profiles p on p.user_id = u.id
        left join profile.avatars a on a.user_id = u.id
@@ -22,16 +23,29 @@ export function meRoutes(db: Db) {
 
   // Edit the profile. Email is never editable (it comes from Apple or
   // Google), so a body that sends one is refused.
+  const Shared = z.enum(["friends", "nobody"]);
   const ProfilePatch = z
     .object({
       username: z.string().trim().regex(/^[A-Za-z0-9_]{3,20}$/, "3 to 20 letters, numbers or _").nullable(),
       display_name: z.string().trim().min(1).max(50).nullable(),
       name_source: z.enum(["provider", "username", "device", "custom"]),
       units: z.enum(["imperial", "metric"]),
+      // Social: private accounts approve each follower; privacy says what
+      // followers see ("friends" = followers).
+      is_private: z.boolean(),
+      privacy: z
+        .object({
+          goal: Shared,
+          predicted_time: Shared,
+          adherence: Shared,
+          workouts: Shared,
+        })
+        .partial()
+        .strict(),
     })
     .partial()
     .strict();
-  const editable = ["username", "display_name", "name_source", "units"] as const;
+  const editable = ["username", "display_name", "name_source", "units", "is_private"] as const;
 
   app.patch("/me", async (c) => {
     const { userId } = c.get("caller");
@@ -41,11 +55,19 @@ export function meRoutes(db: Db) {
     }
     const body = ProfilePatch.parse(raw);
     const fields = editable.filter((k) => body[k] !== undefined);
-    if (fields.length) {
-      const sets = fields.map((k, i) => `${k} = $${i + 2}`).join(", ");
+    const privacy = body.privacy && Object.keys(body.privacy).length ? body.privacy : undefined;
+    if (fields.length || privacy) {
+      const sets = [
+        ...fields.map((k, i) => `${k} = $${i + 2}`),
+        ...(privacy ? [`privacy = privacy || $${fields.length + 2}::jsonb`] : []),
+      ].join(", ");
       try {
         await db.query("insert into profile.profiles (user_id) values ($1) on conflict (user_id) do nothing", [userId]);
-        await db.query(`update profile.profiles set ${sets} where user_id = $1`, [userId, ...fields.map((k) => body[k])]);
+        await db.query(`update profile.profiles set ${sets} where user_id = $1`, [
+          userId,
+          ...fields.map((k) => body[k]),
+          ...(privacy ? [JSON.stringify(privacy)] : []),
+        ]);
       } catch (err) {
         if ((err as { code?: string }).code === "23505") {
           throw new ApiError(409, "username_taken", "That username is taken");

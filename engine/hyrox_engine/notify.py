@@ -267,9 +267,14 @@ def default_sender() -> "APNs | None":
     return _apns
 
 
+# Keys a push may carry to the app: which suggestion, or for social pushes
+# which screen and person or invite to open. Nothing else leaves the server.
+PAYLOAD_KEYS = {"suggestion_id", "screen", "user_id", "invite_id", "log_id"}
+
+
 def payload(kind: str, title: str, body: str, data: dict) -> dict:
     return {"aps": {"alert": {"title": title, "body": body}, "sound": "default", "thread-id": kind},
-            "kind": kind, **{k: v for k, v in data.items() if k == "suggestion_id"}}
+            "kind": kind, **{k: v for k, v in data.items() if k in PAYLOAD_KEYS}}
 
 
 _DEFAULT = object()
@@ -306,7 +311,9 @@ def send_due(conn, sender=_DEFAULT, limit: int = 50, now: datetime | None = None
                 try:
                     status, reason = sender.send(token, env, payload(kind, title, body, data or {}),
                                                  priority=5 if kind in MOTIVATION_KINDS else 10,
-                                                 collapse_id=kind)
+                                                 # Social pushes are each their own
+                                                 # (two kudos are two notes).
+                                                 collapse_id=None if kind == "social" else kind)
                 except Exception as exc:  # network: leave the token, note the error
                     status, reason = 0, f"{type(exc).__name__}"
                 if status == 200:

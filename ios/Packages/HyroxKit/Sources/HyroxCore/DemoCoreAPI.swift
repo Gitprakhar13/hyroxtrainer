@@ -12,7 +12,10 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     private var logsByID: [UUID: WorkoutLog] = [:]
     private var logKeys: [String: UUID] = [:]
     private var activeID: UUID?
-    private var profile = Me(id: UUID(), isGuest: false, email: "alex.lee@example.com")
+    private var profile = Me(id: UUID(), isGuest: false, email: "alex.lee@example.com", isPrivate: true,
+                             privacy: PrivacySettings(goal: "friends", predictedTime: "friends", adherence: "friends", workouts: "friends"))
+    /// Sample people, made on first use (see the Social extension).
+    private var social: DemoSocial?
     private let today: LocalDay
 
     /// `plans`: how many plans the person already has (the first is active).
@@ -44,6 +47,15 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
             if let name = patch.displayName { profile.displayName = name }
             if let source = patch.nameSource { profile.nameSource = source }
+            if let isPrivate = patch.isPrivate { profile.isPrivate = isPrivate }
+            if let p = patch.privacy {
+                var merged = profile.privacy ?? PrivacySettings()
+                merged.goal = p.goal ?? merged.goal
+                merged.predictedTime = p.predictedTime ?? merged.predictedTime
+                merged.adherence = p.adherence ?? merged.adherence
+                merged.workouts = p.workouts ?? merged.workouts
+                profile.privacy = merged
+            }
             return profile
         }
     }
@@ -252,5 +264,172 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
                                    type: race == nil ? "finish" : "target", targetSeconds: race == nil ? nil : 90 * 60),
                         targets: nil, prediction: nil, phases: phases)
     }
+}
+// MARK: - Social (sample people for UI tests and previews)
+
+extension DemoCoreAPI {
+    /// Sam and Priya follow you back (training partners), Dan is private
+    /// and not followed yet, Maya asked to follow you.
+    static func sampleSocial(today: LocalDay) -> DemoSocial {
+        func person(_ name: String, _ tag: String, following: FollowState, followsMe: FollowState, isPrivate: Bool = true) -> Person {
+            Person(id: UUID(), username: tag, displayName: name, isPrivate: isPrivate, following: following, followsMe: followsMe)
+        }
+        let sam = person("Sam Rivera", "sam_rivera", following: .accepted, followsMe: .accepted)
+        let priya = person("Priya Mehta", "priya_m", following: .accepted, followsMe: .accepted, isPrivate: false)
+        let dan = person("Dan Torres", "dan_t", following: .none, followsMe: .none)
+        let maya = person("Maya Okafor", "maya_o", following: .none, followsMe: .pending)
+        let now = Date()
+        let feed = [
+            FeedItem(id: UUID(), user: sam, completedAt: now.addingTimeInterval(-2 * 3600), kind: "stations",
+                     durationMinutes: 48, sessionTitle: "Sled push and wall balls", kudosCount: 3),
+            FeedItem(id: UUID(), user: priya, completedAt: now.addingTimeInterval(-26 * 3600), kind: "run",
+                     durationMinutes: 42, distanceM: 8000, sessionTitle: "Tempo run", kudosCount: 5),
+            FeedItem(id: UUID(), user: sam, completedAt: now.addingTimeInterval(-50 * 3600), kind: "strength",
+                     durationMinutes: 55, sessionTitle: "Lower body strength", kudosCount: 1),
+        ]
+        let invite = TrainInvite(id: UUID(), role: .partner, with: priya, title: "Compromised run",
+                                 startsAt: Calendar.current.date(bySettingHour: 18, minute: 0, second: 0,
+                                                                 of: today.adding(days: 2).date()) ?? now,
+                                 place: "Gym on 5th")
+        return DemoSocial(people: [sam, priya, dan, maya], feed: feed, invites: [invite],
+                          weeks: [sam.id: .init(planned: 5, done: 4), priya.id: .init(planned: 4, done: 2)])
+    }
+
+    private func socialState<T>(_ body: (inout DemoSocial) throws -> T) rethrows -> T {
+        try locked {
+            if social == nil { social = Self.sampleSocial(today: today) }
+            return try body(&social!)
+        }
+    }
+
+    public func searchPeople(_ query: String) async throws -> [Person] {
+        let q = query.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        return socialState { s in
+            s.people.filter { ($0.displayName ?? "").lowercased().contains(q) || ($0.username ?? "").lowercased().hasPrefix(q) }
+        }
+    }
+
+    public func person(_ id: UUID) async throws -> PersonProfile {
+        try socialState { s in
+            guard let p = s.people.first(where: { $0.id == id }) else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Person not found")
+            }
+            let sees = p.following == .accepted
+            return PersonProfile(person: p, followersCount: 12, followingCount: 9, canTrainTogether: p.isPartner,
+                                 goal: sees ? .init(type: "target", targetSeconds: 85 * 60, raceDate: today.adding(days: 60),
+                                                    format: "doubles", division: "open", planName: "Race plan") : nil,
+                                 week: sees ? s.weeks[id] : nil,
+                                 workouts: sees ? s.feed.filter { $0.user.id == id } : nil,
+                                 visible: .init(goal: sees, adherence: sees, workouts: sees))
+        }
+    }
+
+    public func follow(_ id: UUID) async throws -> Person {
+        socialState { s in
+            guard let i = s.people.firstIndex(where: { $0.id == id }) else { return Person(id: id) }
+            s.people[i].following = s.people[i].isPrivate ? .pending : .accepted
+            return s.people[i]
+        }
+    }
+
+    public func unfollow(_ id: UUID) async throws {
+        socialState { s in
+            if let i = s.people.firstIndex(where: { $0.id == id }) { s.people[i].following = .none }
+        }
+    }
+
+    public func followRequests() async throws -> [Person] { socialState { s in s.people.filter { $0.followsMe == .pending } } }
+
+    public func answerFollowRequest(_ id: UUID, accept: Bool) async throws {
+        socialState { s in
+            if let i = s.people.firstIndex(where: { $0.id == id }) { s.people[i].followsMe = accept ? .accepted : .none }
+        }
+    }
+
+    public func followers() async throws -> [Person] { socialState { s in s.people.filter { $0.followsMe == .accepted } } }
+    public func following() async throws -> [Person] { socialState { s in s.people.filter { $0.following == .accepted } } }
+    public func partners() async throws -> [Person] { socialState { s in s.people.filter(\.isPartner) } }
+
+    public func removeFollower(_ id: UUID) async throws {
+        socialState { s in
+            if let i = s.people.firstIndex(where: { $0.id == id }) { s.people[i].followsMe = .none }
+        }
+    }
+
+    public func block(_ id: UUID) async throws {
+        socialState { s in
+            if let p = s.people.first(where: { $0.id == id }) { s.blocked.append(p) }
+            s.people.removeAll { $0.id == id }
+            s.feed.removeAll { $0.user.id == id }
+            s.invites.removeAll { $0.with?.id == id }
+        }
+    }
+
+    public func unblock(_ id: UUID) async throws {
+        socialState { s in
+            if let p = s.blocked.first(where: { $0.id == id }) {
+                var back = p
+                back.following = .none
+                back.followsMe = .none
+                s.people.append(back)
+            }
+            s.blocked.removeAll { $0.id == id }
+        }
+    }
+
+    public func blocked() async throws -> [Person] { socialState { s in s.blocked } }
+
+    public func report(_ id: UUID, reason: ReportReason, details: String?) async throws {}
+
+    public func feed(before: Date?) async throws -> FeedPage {
+        socialState { s in
+            let visible = Set(s.people.filter { $0.following == .accepted }.map(\.id))
+            return FeedPage(items: s.feed.filter { visible.contains($0.user.id) })
+        }
+    }
+
+    public func kudos(_ logID: UUID, on: Bool) async throws -> KudosState {
+        socialState { s in
+            guard let i = s.feed.firstIndex(where: { $0.id == logID }) else { return KudosState(kudosCount: 0, kudosByMe: false) }
+            if s.feed[i].kudosByMe != on {
+                s.feed[i].kudosByMe = on
+                s.feed[i].kudosCount += on ? 1 : -1
+            }
+            return KudosState(kudosCount: s.feed[i].kudosCount, kudosByMe: on)
+        }
+    }
+
+    public func trainInvites() async throws -> [TrainInvite] {
+        socialState { s in s.invites.filter { $0.status == .pending || $0.status == .accepted } }
+    }
+
+    public func sendTrainInvite(_ invite: NewTrainInvite) async throws -> TrainInvite {
+        socialState { s in
+            let sent = TrainInvite(id: UUID(), role: .host, with: s.people.first { $0.id == invite.partnerId },
+                                   title: invite.title ?? "Train together", startsAt: invite.startsAt,
+                                   place: invite.place, note: invite.note, sessionId: invite.sessionId)
+            s.invites.append(sent)
+            return sent
+        }
+    }
+
+    public func answer(invite id: UUID, _ answer: InviteAnswer) async throws -> TrainInvite {
+        try socialState { s in
+            guard let i = s.invites.firstIndex(where: { $0.id == id }) else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Invite not found")
+            }
+            s.invites[i].status = switch answer { case .accept: .accepted; case .decline: .declined; case .cancel: .cancelled }
+            return s.invites[i]
+        }
+    }
+}
+
+/// The demo's people, feed and invites.
+struct DemoSocial {
+    var people: [Person]
+    var feed: [FeedItem]
+    var invites: [TrainInvite]
+    var weeks: [UUID: PersonProfile.Week]
+    var blocked: [Person] = []
 }
 #endif

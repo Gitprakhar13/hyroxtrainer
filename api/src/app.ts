@@ -8,6 +8,7 @@ import { meRoutes } from "./routes/me.js";
 import { notifyRoutes } from "./routes/notify.js";
 import { plansRoutes } from "./routes/plans.js";
 import { sessionsRoutes } from "./routes/sessions.js";
+import { socialRoutes } from "./routes/social.js";
 import { todayRoutes } from "./routes/today.js";
 import type { WakeWorker } from "./worker.js";
 
@@ -42,7 +43,7 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
   v1.route("/", plansRoutes(deps.db, wake));
   v1.route("/", logsRoutes(deps.db, wake));
   v1.route("/", feedbackRoutes(deps.db, wake));
-  for (const routes of [sessionsRoutes, todayRoutes, notifyRoutes]) {
+  for (const routes of [sessionsRoutes, todayRoutes, notifyRoutes, socialRoutes]) {
     v1.route("/", routes(deps.db));
   }
   app.route("/v1", v1);

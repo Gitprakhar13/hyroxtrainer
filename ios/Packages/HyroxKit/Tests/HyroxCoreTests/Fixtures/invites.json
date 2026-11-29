@@ -1,0 +1,26 @@
+{
+ "invites": [
+  {
+   "id": "1f939978-2289-477a-a2e0-1d6a9073bfa6",
+   "title": "Train together",
+   "starts_at": "2026-11-30T23:40:48.032Z",
+   "place": "Gym on 5th",
+   "note": "Bring chalk",
+   "status": "pending",
+   "session_id": null,
+   "session_type": null,
+   "session_minutes": null,
+   "created_at": "2026-11-28T23:40:48.033Z",
+   "role": "partner",
+   "with": {
+    "id": "d2b05644-ac54-455c-ad41-a3e8dab93258",
+    "username": "alex_lee",
+    "display_name": "Alex Lee",
+    "is_private": true,
+    "photo_updated_at": null,
+    "following": "accepted",
+    "follows_me": "accepted"
+   }
+  }
+ ]
+}

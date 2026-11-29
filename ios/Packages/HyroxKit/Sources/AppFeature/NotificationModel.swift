@@ -155,14 +155,21 @@ public final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
 
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                                    didReceive response: UNNotificationResponse) async {
-        await openToday()
+        let kind = response.notification.request.content.userInfo["kind"] as? String
+        await open(kind: kind)
     }
 
-    /// Coach suggestions and notes all live on Today.
-    private func openToday() async {
+    /// Coach suggestions and notes live on Today; follows, kudos and
+    /// train-together invites on Friends.
+    private func open(kind: String?) async {
         guard let app else { return }
-        app.tab = .today
-        await app.coach.refresh()
+        if kind == "social" {
+            app.tab = .friends
+            await app.social.refresh()
+        } else {
+            app.tab = .today
+            await app.coach.refresh()
+        }
     }
 }
 #endif

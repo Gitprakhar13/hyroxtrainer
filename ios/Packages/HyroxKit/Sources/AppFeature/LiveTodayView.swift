@@ -34,6 +34,11 @@ struct LiveTodayView: View {
                 daysToGo: today?.plan?.daysToRace
             )
 
+            // Train together: today's joint sessions and invites to answer.
+            ForEach(Array(app.social.forToday(day).enumerated()), id: \.element.id) { i, invite in
+                InviteCard(invite: invite).riseIn(i, delay: 0.36)
+            }
+
             if let first = Self.upcomingStart(plan, today: day) {
                 // The plan hasn't begun: show the real day, not week 1's Monday.
                 PrePlanCard(today: day, start: first,
@@ -91,7 +96,8 @@ struct LiveTodayView: View {
                         open = nil
                         Task { await app.plans.skip(session, reason: reason.rawValue) }
                     },
-                    onClose: { open = nil })
+                    onClose: { open = nil },
+                    trainTogether: app.social.canInvite(to: session) ? session : nil)
             }
         }
         .workoutCover(item: $workout) { running in

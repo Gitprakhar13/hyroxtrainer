@@ -82,9 +82,16 @@ public struct Me: Decodable, Equatable, Sendable {
     /// Set when the person picked an account photo (GET /v1/me/photo).
     public var photoUpdatedAt: Date?
     public var activePlanId: UUID?
+    /// Social: followers need approval (the default). Older servers leave it out.
+    public var isPrivate: Bool?
+    /// What followers see (goal, predicted_time, adherence, workouts).
+    public var privacy: PrivacySettings?
 
     public init(id: UUID, isGuest: Bool, email: String? = nil, username: String? = nil, displayName: String? = nil,
-                nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil) {
+                nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil,
+                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) {
+        self.isPrivate = isPrivate
+        self.privacy = privacy
         self.id = id
         self.isGuest = isGuest
         self.email = email
@@ -103,21 +110,29 @@ public struct ProfilePatch: Encodable, Equatable, Sendable {
     public var clearUsername = false
     public var displayName: String?
     public var nameSource: String?
+    /// Social privacy; nil fields are left as they are.
+    public var isPrivate: Bool?
+    public var privacy: PrivacySettings?
 
-    public init(username: String? = nil, clearUsername: Bool = false, displayName: String? = nil, nameSource: String? = nil) {
+    public init(username: String? = nil, clearUsername: Bool = false, displayName: String? = nil, nameSource: String? = nil,
+                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) {
+        self.isPrivate = isPrivate
+        self.privacy = privacy
         self.username = username
         self.clearUsername = clearUsername
         self.displayName = displayName
         self.nameSource = nameSource
     }
 
-    enum CodingKeys: String, CodingKey { case username, displayName, nameSource }
+    enum CodingKeys: String, CodingKey { case username, displayName, nameSource, isPrivate, privacy }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         if clearUsername { try c.encodeNil(forKey: .username) } else { try c.encodeIfPresent(username, forKey: .username) }
         try c.encodeIfPresent(displayName, forKey: .displayName)
         try c.encodeIfPresent(nameSource, forKey: .nameSource)
+        try c.encodeIfPresent(isPrivate, forKey: .isPrivate)
+        try c.encodeIfPresent(privacy, forKey: .privacy)
     }
 }
 

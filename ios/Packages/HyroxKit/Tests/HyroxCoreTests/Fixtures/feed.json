@@ -1,0 +1,26 @@
+{
+ "items": [
+  {
+   "id": "c12250aa-db08-44f8-8816-3665fee2d677",
+   "completed_at": "2026-11-28T18:00:00.000Z",
+   "kind": "run",
+   "status": "completed",
+   "duration_minutes": 42,
+   "distance_m": 8000,
+   "session_title": null,
+   "session_type": null,
+   "kudos_count": 1,
+   "kudos_by_me": true,
+   "user": {
+    "id": "856e0de0-1ba2-46f4-a805-3e3f2b5eb4cd",
+    "username": "sam_rivera",
+    "display_name": "Sam Rivera",
+    "is_private": true,
+    "photo_updated_at": null,
+    "following": "accepted",
+    "follows_me": "accepted"
+   }
+  }
+ ],
+ "next_before": null
+}

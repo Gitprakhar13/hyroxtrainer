@@ -71,8 +71,12 @@ struct SessionSheet: View {
     var onMove: (LocalDay) -> Void
     var onSkip: (SkipReason) -> Void
     var onClose: () -> Void
+    /// Your own upcoming session, when you have a training partner: shows
+    /// Train Together, which invites them to it.
+    var trainTogether: PlannedSession? = nil
 
     private enum Mode { case actions, move, skip }
+    @State private var inviting = false
     @State private var mode: Mode = .actions
     @State private var chosenDay: LocalDay?
     @State private var reason: SkipReason?
@@ -106,6 +110,9 @@ struct SessionSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        .sheet(isPresented: $inviting) {
+            if let trainTogether { TrainInviteSheet(session: trainTogether) }
+        }
     }
 
     private var slide: AnyTransition {
@@ -238,6 +245,12 @@ struct SessionSheet: View {
                         .disabled(model.moveOptions.isEmpty)
                     Button { mode = .skip } label: { Label("Skip", systemImage: "forward.fill") }
                         .buttonStyle(TintButtonStyle(foreground: Palette.textPrimary, background: Palette.fill))
+                    if trainTogether != nil {
+                        Button { inviting = true } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
+                            .buttonStyle(TintButtonStyle(foreground: Palette.tealText, background: Palette.tealTint))
+                            .accessibilityLabel("Train together")
+                            .accessibilityHint("Invite a training partner to this session")
+                    }
                 }
             } else {
                 Text("Make the plan yours to move or skip sessions.")
