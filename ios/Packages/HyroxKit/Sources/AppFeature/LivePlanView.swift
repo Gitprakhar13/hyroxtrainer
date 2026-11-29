@@ -69,7 +69,7 @@ struct LivePlanView: View {
                     ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
                         let done = app.plans.isLogged(session.id)
                         Button { open = session } label: {
-                            PlannedSessionRow(session: session, isDone: done, isToday: session.scheduledOn == .today)
+                            PlannedSessionRow(session: session, week: week, isDone: done, isToday: session.scheduledOn == .today)
                         }
                         .buttonStyle(.plain)
                         .contextMenu { menu(for: session, in: week, done: done) }

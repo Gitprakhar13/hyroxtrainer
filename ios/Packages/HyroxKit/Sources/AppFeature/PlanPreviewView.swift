@@ -88,7 +88,7 @@ struct PlanPreviewView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             ForEach(week.sessions) { session in
-                                PlannedSessionRow(session: session)
+                                PlannedSessionRow(session: session, week: week)
                             }
                         }
                         .containerRelativeFrame(.horizontal)
@@ -270,6 +270,8 @@ struct TargetsCard: View {
 /// One planned session as a list row card.
 struct PlannedSessionRow: View {
     let session: PlannedSession
+    /// The session's week, for the "Day 1 of 4" badge.
+    var week: PlanWeek? = nil
     var isDone = false
     var isToday = false
 
@@ -279,6 +281,7 @@ struct PlannedSessionRow: View {
             title: session.title,
             subtitle: Self.meta(session),
             lines: session.status == .skipped ? [] : Self.lines(session),
+            badge: week.flatMap { Self.dayBadge(session, in: $0) },
             isDone: isDone,
             isToday: isToday,
             isKey: session.isKey,
@@ -293,6 +296,19 @@ struct PlannedSessionRow: View {
         if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) min") }
         if let rpe = session.targetRpe { parts.append("RPE \(rpe)") }
         return parts.joined(separator: " · ")
+    }
+
+    /// "Day 2 of 4": where the session falls among the week's training
+    /// sessions. Warm-up days before week 1's Monday read "Warm-up"; rest
+    /// days and skipped or removed sessions get no badge and aren't counted.
+    static func dayBadge(_ session: PlannedSession, in week: PlanWeek) -> String? {
+        if session.scheduledOn < week.startDate { return "Warm-up" }
+        guard session.status == .planned, session.kind != .rest else { return nil }
+        let counted = week.sessions
+            .filter { $0.status == .planned && $0.kind != .rest && $0.scheduledOn >= week.startDate }
+            .sorted { ($0.scheduledOn, $0.title) < ($1.scheduledOn, $1.title) }
+        guard let i = counted.firstIndex(where: { $0.id == session.id }) else { return nil }
+        return "Day \(i + 1) of \(counted.count)"
     }
 
     /// One line per exercise, up to four, then "+ 2 more".
@@ -317,6 +333,8 @@ struct SessionRowView: View {
     let title: String
     let subtitle: String
     var lines: [SessionRowLine] = []
+    /// Top-right badge, such as "Day 1 of 4".
+    var badge: String? = nil
     var isDone = false
     var isToday = false
     var isKey = false
@@ -348,18 +366,31 @@ struct SessionRowView: View {
                 }
             }
             Spacer(minLength: 4)
-            if isDone {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 24))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Palette.green)
-                    .popIn(delay: 0.3)
-                    .accessibilityLabel("Done")
-            } else if isToday {
-                Pill("Today", foreground: Palette.onAccent, background: Palette.accent)
-            } else if isKey {
-                Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Palette.accent)
-                    .accessibilityLabel("Key session")
+            VStack(alignment: .trailing, spacing: 8) {
+                if badge != nil || (isKey && (isDone || isToday)) {
+                    // Top-right corner: the star sits just left of the day badge.
+                    HStack(spacing: 6) {
+                        if isKey { star }
+                        if let badge {
+                            Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
+                                 background: isDone ? Palette.greenTint : Palette.blueTint)
+                                .fixedSize()
+                                .accessibilitySortPriority(1)  // read before the title
+                        }
+                    }
+                }
+                if isDone {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 24))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Palette.green)
+                        .popIn(delay: 0.3)
+                        .accessibilityLabel("Done")
+                } else if isToday {
+                    Pill("Today", foreground: Palette.onAccent, background: Palette.accent)
+                } else if isKey, badge == nil {
+                    star
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -369,6 +400,11 @@ struct SessionRowView: View {
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
             .stroke(isToday ? Palette.accent : .clear, lineWidth: 2))
         .accessibilityElement(children: .combine)
+    }
+
+    private var star: some View {
+        Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Palette.accent)
+            .accessibilityLabel("Key session")
     }
 }
 

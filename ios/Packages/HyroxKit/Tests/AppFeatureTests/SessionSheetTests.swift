@@ -25,6 +25,31 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(sunday.map(\.day.iso), ["2026-12-06"])
     }
 
+    func testDayBadgeCountsTheWeeksTrainingSessions() {
+        var week = FakeAPI().draft.weeks[0] // Mon 30 Nov to Sun 6 Dec
+        let base = week.sessions[0]
+        func session(_ iso: String, status: SessionStatus = .planned, kind: TrainingKind? = nil) -> PlannedSession {
+            var s = base
+            s.id = UUID()
+            s.scheduledOn = LocalDay(iso: iso)!
+            s.status = status
+            if let kind { s.kind = kind }
+            return s
+        }
+        let warmup = session("2026-11-28")
+        let thu = session("2026-12-03")
+        let tue = session("2026-12-01")
+        let skipped = session("2026-12-04", status: .skipped)
+        let rest = session("2026-12-06", kind: .rest)
+        week.sessions = [warmup, thu, base, tue, skipped, rest]
+        XCTAssertEqual(PlannedSessionRow.dayBadge(warmup, in: week), "Warm-up")
+        XCTAssertEqual(PlannedSessionRow.dayBadge(base, in: week), "Day 1 of 3")
+        XCTAssertEqual(PlannedSessionRow.dayBadge(tue, in: week), "Day 2 of 3")
+        XCTAssertEqual(PlannedSessionRow.dayBadge(thu, in: week), "Day 3 of 3")
+        XCTAssertNil(PlannedSessionRow.dayBadge(skipped, in: week))
+        XCTAssertNil(PlannedSessionRow.dayBadge(rest, in: week))
+    }
+
     func testBlockAmountsReadLikeTheDesign() {
         func block(sets: Int? = nil, reps: Int? = nil, m: Int? = nil, s: Int? = nil, kg: Double? = nil) -> PlanBlock {
             PlanBlock(id: UUID(), position: 1, exerciseId: "x", label: "X", sets: sets, reps: reps, distanceM: m,
