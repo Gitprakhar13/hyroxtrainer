@@ -12,7 +12,7 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     private var logsByID: [UUID: WorkoutLog] = [:]
     private var logKeys: [String: UUID] = [:]
     private var activeID: UUID?
-    private var profile = Me(id: UUID(), isGuest: false, email: "alex.lee@example.com", isPrivate: true,
+    private var profile = Me(id: UUID(), isGuest: false, email: "alex.lee@example.com", isPrivate: false,
                              privacy: PrivacySettings(goal: "friends", predictedTime: "friends", adherence: "friends", workouts: "friends"))
     /// Sample people, made on first use (see the Social extension).
     private var social: DemoSocial?

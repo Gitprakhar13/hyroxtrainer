@@ -106,8 +106,8 @@ public final class ProfileModel {
         }
     }
 
-    /// Private account (followers need approval), on unless turned off.
-    public var isPrivate: Bool { me?.isPrivate ?? true }
+    /// Private account (followers need approval). Off by default: profiles are public.
+    public var isPrivate: Bool { me?.isPrivate ?? false }
 
     /// Whether followers see this (goal, predictedTime, adherence, workouts).
     public func shares(_ field: KeyPath<PrivacySettings, String?>) -> Bool {

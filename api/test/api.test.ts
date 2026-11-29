@@ -696,7 +696,7 @@ describe("social", () => {
     const byName = (await call(me, "GET", "/v1/users/search?q=QUOK")).body.people;
     expect(byName.map((p: { id: string }) => p.id)).toContain(sam.id);
     const byTag = (await call(me, "GET", `/v1/users/search?q=@${sam.tag}`)).body.people;
-    expect(byTag[0]).toMatchObject({ id: sam.id, username: sam.tag, display_name: "Samira Quokka", is_private: true, following: "none", follows_me: "none" });
+    expect(byTag[0]).toMatchObject({ id: sam.id, username: sam.tag, display_name: "Samira Quokka", is_private: false, following: "none", follows_me: "none" });
     expect(byTag[0]).not.toHaveProperty("email");
     expect((await call(me, "GET", "/v1/users/search?q=Searcher")).body.people.map((p: { id: string }) => p.id)).not.toContain(me.id);
     expect((await call(me, "GET", "/v1/users/search?q=a")).status).toBe(400);
@@ -707,6 +707,7 @@ describe("social", () => {
   it("asks a private account to approve, then shows their workouts without anything private", async () => {
     const fan = await member("Fan Private");
     const star = await member("Star Private");
+    expect((await call(star, "PATCH", "/v1/me", { is_private: true })).body.is_private).toBe(true);
     await phone(star);
     await phone(fan);
     const logId = await workout(star);
@@ -749,6 +750,7 @@ describe("social", () => {
   it("follows a public account at once, and respects 'nobody' for workouts", async () => {
     const a = await member("Avery Public");
     const b = await member("Blake Public");
+    expect((await call(b, "GET", "/v1/me")).body.is_private).toBe(false);
     const me = await call(b, "PATCH", "/v1/me", { is_private: false, privacy: { workouts: "nobody" } });
     expect(me.status).toBe(200);
     expect(me.body).toMatchObject({ is_private: false, privacy: { goal: "friends", workouts: "nobody" } });
@@ -766,6 +768,16 @@ describe("social", () => {
     const own = (await call(b, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id);
     expect(own).toContain(logId);
     expect(own).not.toContain(skipped);
+  });
+
+  it("accepts waiting follow requests when an account goes public", async () => {
+    const fan = await member("Fan Waiting");
+    const star = await member("Star Opens");
+    await call(star, "PATCH", "/v1/me", { is_private: true });
+    expect((await call(fan, "POST", `/v1/users/${star.id}/follow`)).body.following).toBe("pending");
+    await call(star, "PATCH", "/v1/me", { is_private: false });
+    expect((await call(star, "GET", "/v1/me/follow-requests")).body.people).toEqual([]);
+    expect((await call(fan, "GET", `/v1/users/${star.id}`)).body.following).toBe("accepted");
   });
 
   it("lists followers, following and partners, and removes a follower", async () => {
