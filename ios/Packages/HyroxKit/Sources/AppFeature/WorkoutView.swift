@@ -2,69 +2,10 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// What "Start Workout" runs: the session's blocks as steps, in order.
-struct WorkoutPlan: Identifiable {
-    struct Step: Identifiable, Hashable {
-        var id: Int
-        /// Small tag above the ring ("Round 2 of 4", "Warm-up").
-        var tag: String
-        var title: String
-        var detail: String
-        /// Planned length, if known. Fills the ring.
-        var seconds: Int?
-        var isEasy: Bool
-    }
-
-    var id: String
-    var title: String
-    var kind: TrainingKind
-    var targetMinutes: Int
-    var steps: [Step]
-    /// The planned session the workout is logged against. Nil for the sample plan.
-    var session: PlannedSession?
-
-    init(session: PlannedSession) {
-        id = session.id.uuidString
-        title = session.title
-        kind = session.kind
-        targetMinutes = session.targetMinutes
-        self.session = session
-        let blocks = session.blocks.sorted { $0.position < $1.position }
-        steps = blocks.enumerated().map { i, b in
-            let easy = Self.isEasy(b.label)
-            return Step(id: i, tag: "Block \(i + 1) of \(blocks.count)", title: b.label,
-                        detail: [b.detail, b.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". "),
-                        seconds: b.durationS, isEasy: easy)
-        }
-        if steps.isEmpty {
-            steps = [Step(id: 0, tag: session.kind.label, title: session.title, detail: "\(session.targetMinutes) min",
-                          seconds: session.targetMinutes * 60, isEasy: false)]
-        }
-    }
-
-    init(sample: SamplePlan.Session) {
-        id = "sample-\(sample.id)"
-        title = sample.title
-        kind = sample.kind
-        targetMinutes = sample.minutes
-        session = nil
-        steps = [
-            Step(id: 0, tag: "Step 1 of 3", title: "Warm-up", detail: "Easy jog, leg swings, 2 build-ups", seconds: 600, isEasy: true),
-            Step(id: 1, tag: "Main set · step 2 of 3", title: sample.title, detail: sample.detail,
-                 seconds: max(sample.minutes - 20, 10) * 60, isEasy: false),
-            Step(id: 2, tag: "Step 3 of 3", title: "Cool-down", detail: "Walk, then stretch hips and calves", seconds: 600, isEasy: true),
-        ]
-    }
-
-    private static func isEasy(_ label: String) -> Bool {
-        let l = label.lowercased()
-        return l.contains("warm") || l.contains("cool") || l.contains("mobility")
-    }
-}
-
-/// The live workout (V4): one block at a time on a gradient, a ring that
-/// fills over the block's planned time, what's up next, Pause and Next.
-/// Finish opens a summary that saves the log.
+/// The live workout (V4): one step at a time on a gradient (each rep, each
+/// recovery and the rests between exercises), a ring that fills over the
+/// step's planned time, what's up next, Pause and Next. Timed steps move on
+/// by themselves at 0. Finish opens a summary that saves the log.
 struct WorkoutView: View {
     let plan: WorkoutPlan
     var onClose: () -> Void
@@ -112,10 +53,8 @@ struct WorkoutView: View {
                 }
 
                 HStack(spacing: 4) {
-                    ForEach(plan.steps) { s in
-                        Capsule()
-                            .fill(.white.opacity(s.id < current ? 1 : s.id == current ? 0.7 : 0.22))
-                            .frame(height: 6)
+                    ForEach(plan.parts.indices, id: \.self) { i in
+                        PartBar(fill: fill(ofPart: i, at: context.date), isCurrent: i == step.part)
                     }
                 }
                 .animation(.easeOut(duration: 0.3), value: current)
@@ -125,6 +64,9 @@ struct WorkoutView: View {
                 Spacer(minLength: 12)
                 BlockFace(step: step, progress: progress(of: step, at: context.date),
                           remaining: remaining(of: step, at: context.date))
+                    .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
+                        new > 0
+                    }
                     .id(step.id)
                     .transition(reduceMotion ? .opacity : .asymmetric(
                         insertion: .offset(x: 24).combined(with: .opacity),
@@ -133,7 +75,7 @@ struct WorkoutView: View {
 
                 HStack(spacing: 12) {
                     Text("Up next").font(.system(.footnote, weight: .bold)).foregroundStyle(.white.opacity(0.75))
-                    Text(current + 1 < plan.steps.count ? plan.steps[current + 1].title : "Finish and log")
+                    Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
                         .font(.system(.subheadline, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -152,7 +94,7 @@ struct WorkoutView: View {
                     .accessibilityLabel(pausedAt == nil ? "Pause" : "Resume")
                     Button(action: advance) {
                         HStack(spacing: 8) {
-                            Text(isLast ? "Finish" : "Next")
+                            Text(nextLabel(step))
                             Image(systemName: isLast ? "checkmark" : "arrow.right").font(.system(size: 17, weight: .heavy))
                         }
                         .font(.system(size: 19, weight: .heavy))
@@ -168,8 +110,9 @@ struct WorkoutView: View {
             .padding(.bottom, 20)
             .background(background(for: step).ignoresSafeArea())
             .animation(.easeOut(duration: 0.4), value: current)
+            .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
-        .sensoryFeedback(.selection, trigger: current)
+        .sensoryFeedback(.impact(weight: .medium), trigger: current)
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and Log It") { finish() }
             Button("Discard Workout", role: .destructive) { onClose() }
@@ -181,11 +124,59 @@ struct WorkoutView: View {
 
     private var isLast: Bool { current == plan.steps.count - 1 }
 
+    private func nextLabel(_ step: WorkoutPlan.Step) -> String {
+        if isLast { return "Finish" }
+        if step.isBreak { return "Skip rest" }
+        return step.seconds == nil ? "Done" : "Next"
+    }
+
+    /// "Walk · 1:30", "Goblet squat · 10 reps", "Breathe · 0:30".
+    static func upNext(_ step: WorkoutPlan.Step) -> String {
+        let how = step.seconds.map { clock(TimeInterval($0)) }
+            ?? step.amount.map { a in step.amountCaption.map { "\(a) \($0)" } ?? a }
+        return [step.title, how].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Moves past every timed step whose clock has run out, carrying the
+    /// overshoot into the next one so the timer stays true after the app
+    /// was in the background. Stops on a step without a clock, and on the
+    /// last step (Finish stays the person's call).
+    private func catchUp(to now: Date) {
+        guard pausedAt == nil else { return }
+        var next = current
+        var start = stepStartedAt
+        while next < plan.steps.count - 1, let seconds = plan.steps[next].seconds {
+            let end = start.addingTimeInterval(TimeInterval(seconds))
+            guard now >= end else { break }
+            next += 1
+            start = end
+        }
+        guard next != current else { return }
+        stepStartedAt = start
+        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { current = next }
+    }
+
+    /// 3, 2, 1 in the last seconds of a timed step (0 otherwise), for a tick.
+    private func countdownTick(of step: WorkoutPlan.Step, at date: Date) -> Int {
+        guard let left = remaining(of: step, at: date), left > 0, left <= 3 else { return 0 }
+        return Int(left.rounded(.up))
+    }
+
+    /// How far through an exercise's own steps the workout is (0 to 1).
+    private func fill(ofPart part: Int, at date: Date) -> Double {
+        let mine = plan.steps.filter { $0.part == part && $0.kind != .rest }
+        guard !mine.isEmpty else { return 0 }
+        var done = Double(mine.filter { $0.id < current }.count)
+        let step = plan.steps[current]
+        if step.part == part, step.kind != .rest { done += progress(of: step, at: date) }
+        return min(1, done / Double(mine.count))
+    }
+
     private func advance() {
         if isLast { finish(); return }
+        if pausedAt != nil { togglePause() }
         withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { current += 1 }
         stepStartedAt = .now
-        if pausedAt != nil { togglePause() }
     }
 
     private func togglePause() {
@@ -221,8 +212,9 @@ struct WorkoutView: View {
     }
 
     private func background(for step: WorkoutPlan.Step) -> LinearGradient {
-        let (a, b): (UInt32, UInt32) = step.isEasy ? (0x0A4FB8, 0x0A66D8)
-            : step.id.isMultiple(of: 2) ? (0x0A66D8, 0x0E8FC9) : (0x0B8478, 0x0FA89A)
+        let (a, b): (UInt32, UInt32) = step.isBreak ? (0x0A4A6E, 0x0B6F8F)
+            : step.isEasy ? (0x0A4FB8, 0x0A66D8)
+            : step.part.isMultiple(of: 2) ? (0x0A66D8, 0x0E8FC9) : (0x0B8478, 0x0FA89A)
         return LinearGradient(colors: [Color(hex: a), Color(hex: b)],
                               startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1))
     }
@@ -234,7 +226,24 @@ struct WorkoutView: View {
     }
 }
 
-/// The current block: tag, a ring filling over its planned time, and what to do.
+/// One exercise's segment of the top bar, filling as its reps go by.
+private struct PartBar: View {
+    let fill: Double
+    let isCurrent: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(isCurrent ? 0.35 : 0.22))
+                Capsule().fill(.white).frame(width: geo.size.width * fill)
+                    .animation(.linear(duration: 1), value: fill)
+            }
+        }
+        .frame(height: 6)
+    }
+}
+
+/// The current step: tag, a ring filling over its planned time, and what to do.
 private struct BlockFace: View {
     let step: WorkoutPlan.Step
     let progress: Double
@@ -254,12 +263,14 @@ private struct BlockFace: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 1), value: progress)
                 VStack(spacing: 2) {
-                    Text(remaining.map(WorkoutView.clock) ?? "Go")
+                    Text(remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
                         .font(.system(size: 44, weight: .heavy)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
-                    Text(remaining == nil ? "at your pace" : "left")
+                    Text(remaining != nil ? "left" : step.amountCaption ?? "at your pace")
                         .font(Typo.subhead).foregroundStyle(.white.opacity(0.8))
                 }
+                .padding(.horizontal, 24)
             }
             .frame(width: 230, height: 230)
             .accessibilityElement(children: .combine)
@@ -318,7 +329,7 @@ private struct WorkoutSummary: View {
 
             HStack(spacing: 8) {
                 stat("\(minutes)", "minutes", Palette.accent, delay: 0.52)
-                stat("\(plan.steps.count)", "blocks done", Palette.teal, delay: 0.57)
+                stat("\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises", Palette.teal, delay: 0.57)
                 stat(minutes <= plan.targetMinutes + 5 ? "On plan" : "+\(minutes - plan.targetMinutes)", "vs \(plan.targetMinutes) min planned",
                      Palette.greenText, delay: 0.62)
             }
