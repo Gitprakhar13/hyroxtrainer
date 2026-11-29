@@ -18,6 +18,7 @@ public final class AppModel {
     public let notifications: NotificationModel
     public let profile: ProfileModel
     public let social: SocialModel
+    public let reminders: ReminderModel
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -28,7 +29,8 @@ public final class AppModel {
 
     public init(config: AppConfig?, configProblem: String?, store: LocalStore, backend: any AuthBackend,
                 api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer(),
-                health: HealthModel? = nil, notifications: NotificationModel? = nil) {
+                health: HealthModel? = nil, notifications: NotificationModel? = nil,
+                reminderScheduler: (any ReminderScheduler)? = nil, reminderDefaults: UserDefaults = .standard) {
         self.config = config
         self.configProblem = configProblem
         self.store = store
@@ -44,6 +46,8 @@ public final class AppModel {
         self.profile = profile
         let social = SocialModel(api: api)
         self.social = social
+        let reminders = ReminderModel(plans: plans, scheduler: reminderScheduler, defaults: reminderDefaults)
+        self.reminders = reminders
         self.auth = AuthModel(backend: backend) { user in
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
@@ -57,6 +61,7 @@ public final class AppModel {
                 plans.reset()
                 profile.reset()
                 social.reset()
+                Task { await reminders.clear() }
             }
         }
     }
@@ -104,7 +109,7 @@ public final class AppModel {
                 CoreAPIClient(baseURL: url, token: { await backend.accessToken() })
             }
             return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live(),
-                            notifications: .live(api: api))
+                            notifications: .live(api: api), reminderScheduler: ReminderModel.liveScheduler)
         } catch {
             let problem = String(describing: error)
             return AppModel(config: nil, configProblem: problem, store: store, backend: UnconfiguredBackend(reason: problem))

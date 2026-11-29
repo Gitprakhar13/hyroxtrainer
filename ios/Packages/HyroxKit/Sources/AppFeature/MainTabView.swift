@@ -33,6 +33,9 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshAll() } }
         }
+        // Workout reminders follow the plan: rescheduled whenever a session
+        // is logged, moved or skipped, the plan changes, or settings change.
+        .task(id: app.reminders.signature) { await app.reminders.reschedule() }
     }
 
     private func refreshAll() async {
@@ -44,6 +47,8 @@ struct MainTabView: View {
         await app.health.refresh()
         await app.coach.refresh()
         if case .signedIn = app.auth.state { await app.social.refresh() }
+        // A new day since the last open: the next 7 days move on by one.
+        await app.reminders.reschedule()
     }
 }
 
