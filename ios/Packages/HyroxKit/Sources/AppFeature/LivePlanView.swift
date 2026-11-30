@@ -1,3 +1,4 @@
+import Combine
 import DesignSystem
 import HyroxCore
 import SwiftUI
@@ -13,6 +14,11 @@ struct LivePlanView: View {
     @State private var open: PlannedSession?
     @State private var workout: WorkoutPlan?
     @State private var banner: Banner?
+    /// Today, kept in state so the list moves on at midnight or when the
+    /// app comes back to the foreground on a new day.
+    @State private var today: LocalDay = .today
+    @State private var showEarlier = false
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The undo banner after a move or skip.
     struct Banner: Equatable {
@@ -22,7 +28,7 @@ struct LivePlanView: View {
     }
 
     var body: some View {
-        let todayWeek = plan.week(for: .today)?.number ?? 1
+        let todayWeek = plan.week(for: today)?.number ?? 1
         let number = weekNumber ?? todayWeek
         let week = plan.weeks.first { $0.number == number }
         Screen(title: "Plan", eyebrow: plan.name) {
@@ -65,16 +71,24 @@ struct LivePlanView: View {
             .foregroundStyle(Palette.accentText)
 
             if let week {
+                let split = Self.split(week.sessions, today: today, isCurrentWeek: number == todayWeek)
                 VStack(spacing: 10) {
-                    ForEach(Array(week.sessions.enumerated()), id: \.element.id) { i, session in
-                        let done = app.plans.isLogged(session.id)
-                        Button { open = session } label: {
-                            PlannedSessionRow(session: session, week: week, isDone: done, isToday: session.scheduledOn == .today)
+                    if !split.earlier.isEmpty {
+                        EarlierRow(count: split.earlier.count,
+                                   done: split.earlier.filter { app.plans.isLogged($0.id) }.count,
+                                   expanded: showEarlier) {
+                            withAnimation(Motion.slide) { showEarlier.toggle() }
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu { menu(for: session, in: week, done: done) }
-                        .accessibilityHint("Opens the session")
-                        .riseIn(i)
+                        if showEarlier {
+                            ForEach(split.earlier) { session in
+                                row(session, in: week, isToday: false)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+                        }
+                    }
+                    ForEach(Array(split.upcoming.enumerated()), id: \.element.id) { i, session in
+                        row(session, in: week, isToday: session.scheduledOn == today)
+                            .riseIn(i)
                     }
                 }
                 .id(number)
@@ -89,7 +103,14 @@ struct LivePlanView: View {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { rollDay() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            rollDay()
+        }
         .refreshable {
+            rollDay()
             await app.plans.refresh()
             await app.plans.refreshHistory()
         }
@@ -147,6 +168,39 @@ struct LivePlanView: View {
         .animation(Motion.pop, value: banner)
     }
 
+    private func row(_ session: PlannedSession, in week: PlanWeek, isToday: Bool) -> some View {
+        let done = app.plans.isLogged(session.id)
+        return Button { open = session } label: {
+            PlannedSessionRow(session: session, week: week, isDone: done, isToday: isToday)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(for: session, in: week, done: done) }
+        .accessibilityHint("Opens the session")
+    }
+
+    /// On a new day, follow it: fold the days now gone and show the week
+    /// that holds today (unless the person is looking at another week).
+    private func rollDay() {
+        let now = LocalDay.today
+        guard now != today else { return }
+        let oldWeek = plan.week(for: today)?.number
+        today = now
+        showEarlier = false
+        if weekNumber == oldWeek { weekNumber = nil }
+    }
+
+    /// Splits a week's sessions so the list leads with today. On the week
+    /// that holds today, days already gone go to `earlier` (folded above
+    /// today's card); other weeks keep every day in `upcoming`. If nothing
+    /// is left this week (the plan has ended), nothing is folded.
+    static func split(_ sessions: [PlannedSession], today: LocalDay, isCurrentWeek: Bool)
+        -> (earlier: [PlannedSession], upcoming: [PlannedSession]) {
+        guard isCurrentWeek else { return ([], sessions) }
+        let earlier = sessions.filter { $0.scheduledOn < today }
+        let upcoming = sessions.filter { $0.scheduledOn >= today }
+        return upcoming.isEmpty ? ([], sessions) : (earlier, upcoming)
+    }
+
     private func show(_ b: Banner) {
         banner = b
         Task {
@@ -197,6 +251,49 @@ struct LivePlanView: View {
         return (0..<7).map { week.startDate.adding(days: $0) }.filter { day in
             day != session.scheduledOn && !taken.contains(day) && day >= .today && (race.map { day < $0 } ?? true)
         }
+    }
+}
+
+/// The folded row for this week's days already gone: "Earlier this week".
+/// Tapping it opens those sessions in place above today's card.
+private struct EarlierRow: View {
+    let count: Int
+    let done: Int
+    let expanded: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 30, height: 30)
+                    .background(Palette.blueTint, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Earlier this week").font(Typo.headline).foregroundStyle(Palette.textPrimary)
+                    Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Earlier this week, \(detail)")
+        .accessibilityHint(expanded ? "Hides past sessions" : "Shows past sessions")
+    }
+
+    private var detail: String {
+        let sessions = count == 1 ? "1 session" : "\(count) sessions"
+        return done > 0 ? "\(sessions) · \(done) done" : sessions
     }
 }
 
