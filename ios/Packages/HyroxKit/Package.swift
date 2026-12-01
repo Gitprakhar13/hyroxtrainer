@@ -12,6 +12,8 @@ let package = Package(
         .library(name: "AuthKit", targets: ["AuthKit"]),
         .library(name: "HyroxCore", targets: ["HyroxCore"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
+        // Shared with the widget extension: the Live Activity's data and commands.
+        .library(name: "WorkoutActivity", targets: ["WorkoutActivity"]),
     ],
     dependencies: [
         .package(url: "https://github.com/supabase/supabase-swift.git", from: "2.55.8"),
@@ -32,7 +34,10 @@ let package = Package(
             ]
         ),
         // App shell: welcome, sample plan tabs, sign-in sheet.
-        .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem"]),
+        .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem", "WorkoutActivity"]),
+        // The lock screen workout (Live Activity): no other dependencies, so
+        // the widget extension stays small.
+        .target(name: "WorkoutActivity"),
         // Fixtures are real Core API responses (api/test/dump-fixtures.ts).
         .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "AuthKitTests", dependencies: ["AuthKit"]),
