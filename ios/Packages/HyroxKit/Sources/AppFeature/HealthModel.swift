@@ -11,18 +11,29 @@ public protocol HealthSource: Sendable {
     var isAvailable: Bool { get }
     func requestAccess() async throws
     func snapshot(weeks: Int) async throws -> FitnessSnapshot
+    /// Workouts without their effort score (that takes extra reads; ask
+    /// `effort(for:)` only for the ones being logged).
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout]
+    /// Apple's effort score for one workout from the last `workouts` call.
+    func effort(for workout: HealthWorkout) async -> Int?
     /// One summary per day for the coach upload, oldest first.
     func dailyMetrics(days: Int) async throws -> [DailyMetrics]
 }
 
 public extension HealthSource {
+    func effort(for workout: HealthWorkout) async -> Int? { workout.effort }
     func dailyMetrics(days: Int) async throws -> [DailyMetrics] { [] }
 }
 
 /// Apple Health in the app: connect once, then Progress shows cardio
 /// trends, and Watch workouts count toward the plan. Health data stays on
 /// this phone; only the matched workout's minutes go into a log.
+///
+/// Reads are rationed (iOS shows people how often an app reads Health):
+/// the 12-week trends at most every 6 hours, new Watch workouts at most
+/// every 15 minutes, and the coach's daily summary at most hourly. A pull
+/// to refresh shortens those to 5 minutes. Effort scores are read only for
+/// workouts being logged, and a workout is handled only once.
 @MainActor
 @Observable
 public final class HealthModel {
@@ -36,12 +47,30 @@ public final class HealthModel {
     private let source: (any HealthSource)?
     private let cache: PlanCache
     private let defaults: UserDefaults
+    private let now: () -> Date
     private static let connectedKey = "healthConnected"
+    private static let handledKey = "healthHandledWorkouts"
+    private static let workoutsCheckedKey = "healthWorkoutsCheckedAt"
 
-    public init(source: (any HealthSource)?, cache: PlanCache = PlanCache(), defaults: UserDefaults = .standard) {
+    static let snapshotMaxAge: TimeInterval = 6 * 3600
+    static let workoutCheckEvery: TimeInterval = 15 * 60
+    static let dailyMaxAge: TimeInterval = 3600
+    /// A pull to refresh still waits this long between reads.
+    static let forcedMinGap: TimeInterval = 5 * 60
+    /// The coach asks for up to 60 days; one read covers every caller.
+    static let dailyWindow = 60
+
+    private var daily: (days: [DailyMetrics], at: Date)?
+    /// New workouts were logged: the trends are worth reading again.
+    private var trendsStale = false
+    private var lastSnapshotTry: Date?
+
+    public init(source: (any HealthSource)?, cache: PlanCache = PlanCache(), defaults: UserDefaults = .standard,
+                now: @escaping () -> Date = { .now }) {
         self.source = source
         self.cache = cache
         self.defaults = defaults
+        self.now = now
         if source?.isAvailable != true {
             state = .unavailable
         } else if defaults.bool(forKey: Self.connectedKey) {
@@ -71,16 +100,31 @@ public final class HealthModel {
             try await source.requestAccess()
             defaults.set(true, forKey: Self.connectedKey)
             state = .loading
-            await refresh()
+            daily = nil
+            lastSnapshotTry = nil
+            await refresh(force: true)
         } catch {
             state = .failed("Couldn't connect to Apple Health. \(error.localizedDescription)")
         }
     }
 
-    public func refresh() async {
+    /// Reads the 12-week trends when they're older than 6 hours, or when
+    /// new workouts came in. `force` (pull to refresh) allows a read after
+    /// 5 minutes.
+    public func refresh(force: Bool = false) async {
         guard let source, isConnected else { return }
+        if let current = snapshot {
+            let age = now().timeIntervalSince(current.updatedAt)
+            let due = age >= Self.snapshotMaxAge || ((force || trendsStale) && age >= Self.forcedMinGap)
+            guard due else { return }
+        } else if let tried = lastSnapshotTry, now().timeIntervalSince(tried) < Self.forcedMinGap {
+            return
+        }
+        lastSnapshotTry = now()
         do {
-            let snapshot = try await source.snapshot(weeks: 12)
+            var snapshot = try await source.snapshot(weeks: 12)
+            snapshot.updatedAt = now()
+            trendsStale = false
             cache.save(snapshot, "fitness")
             state = .ready(snapshot)
         } catch {
@@ -92,27 +136,61 @@ public final class HealthModel {
     /// covers (same kind and day, at least half the time), then any other
     /// Health workouts this week as extra training, so the coach sees the
     /// real load. Apple's effort score, when there is one, becomes the RPE.
-    public func logMatchedWorkouts(_ plans: PlanStore, today: LocalDay = .today, calendar: Calendar = .current) async {
+    ///
+    /// Checks at most every 15 minutes (5 with `force`), and skips
+    /// workouts it already handled, so their effort isn't read again.
+    public func logMatchedWorkouts(_ plans: PlanStore, today: LocalDay = .today, calendar: Calendar = .current,
+                                   force: Bool = false) async {
         guard let source, isConnected, let week = plans.activePlan?.week(for: today) else { return }
+        let checked = defaults.object(forKey: Self.workoutsCheckedKey) as? Date
+        if let checked {
+            let gap = now().timeIntervalSince(checked)
+            guard gap >= (force ? Self.forcedMinGap : Self.workoutCheckEvery) || gap < 0 else { return }
+        }
         let open = week.sessions.filter { $0.status == .planned && $0.scheduledOn <= today && !plans.isLogged($0.id) }
         let from = week.startDate.date(calendar: calendar)
         let to = today.adding(days: 1, calendar: calendar).date(calendar: calendar)
-        guard let workouts = try? await source.workouts(from: from, to: to), !workouts.isEmpty else { return }
+        guard let fetched = try? await source.workouts(from: from, to: to) else { return }
+        defaults.set(now(), forKey: Self.workoutsCheckedKey)
+        var handled = handledWorkouts
+        let workouts = fetched.filter { $0.id.map { !handled.contains($0) } ?? true }
+        guard !workouts.isEmpty else { return }
         var matched: [HealthWorkout] = []
         for session in open {
             guard let workout = FitnessMath.match(kind: session.kind, targetMinutes: session.targetMinutes,
                                                   on: session.scheduledOn, in: workouts.filter { !matched.contains($0) },
                                                   calendar: calendar) else { continue }
             matched.append(workout)
-            _ = await plans.log(request(for: workout, sessionId: session.id, kind: session.kind.rawValue),
-                                idempotencyKey: workout.id.map { "hk-\($0)" })
+            if await log(workout, sessionId: session.id, kind: session.kind.rawValue, in: plans), let id = workout.id {
+                handled.append(id)
+            }
         }
         let extra = FitnessMath.unplanned(workouts, matched: matched, loggedAt: plans.weekLogs.map(\.completedAt))
-        for workout in extra {
-            guard let kind = workout.trainingKind else { continue }
-            _ = await plans.log(request(for: workout, sessionId: nil, kind: kind.rawValue),
-                                idempotencyKey: workout.id.map { "hk-\($0)" })
+        for workout in workouts where !matched.contains(workout) {
+            if extra.contains(workout), let kind = workout.trainingKind {
+                if await log(workout, sessionId: nil, kind: kind.rawValue, in: plans), let id = workout.id { handled.append(id) }
+            } else if let id = workout.id, workout.end < now().addingTimeInterval(-24 * 3600) {
+                // Not training, or already logged by hand: no need to look again.
+                // (A workout from today may still match a session moved onto today.)
+                handled.append(id)
+            }
         }
+        handledWorkouts = handled
+        if !matched.isEmpty || !extra.isEmpty { trendsStale = true }
+    }
+
+    /// Health workout ids already logged or passed over, newest last.
+    private var handledWorkouts: [String] {
+        get { defaults.stringArray(forKey: Self.handledKey) ?? [] }
+        set { defaults.set(Array(newValue.suffix(300)), forKey: Self.handledKey) }
+    }
+
+    private func log(_ workout: HealthWorkout, sessionId: UUID?, kind: String, in plans: PlanStore) async -> Bool {
+        guard let source else { return false }
+        var workout = workout
+        if workout.effort == nil { workout.effort = await source.effort(for: workout) }
+        return await plans.log(request(for: workout, sessionId: sessionId, kind: kind),
+                               idempotencyKey: workout.id.map { "hk-\($0)" })
     }
 
     private func request(for workout: HealthWorkout, sessionId: UUID?, kind: String) -> CreateLogRequest {
@@ -126,9 +204,19 @@ public final class HealthModel {
 
     /// The last `days` of daily summaries, for the coach upload and the
     /// on-phone readiness. Empty when Health isn't connected.
-    public func dailyMetrics(days: Int) async -> [DailyMetrics] {
+    /// One 60-day read serves every caller for an hour.
+    public func dailyMetrics(days: Int, today: LocalDay = .today) async -> [DailyMetrics] {
         guard let source, isConnected else { return [] }
-        return (try? await source.dailyMetrics(days: days)) ?? []
+        let all: [DailyMetrics]
+        if let daily, now().timeIntervalSince(daily.at) < Self.dailyMaxAge, now() >= daily.at {
+            all = daily.days
+        } else {
+            guard let fresh = try? await source.dailyMetrics(days: max(days, Self.dailyWindow)) else { return [] }
+            daily = (fresh, now())
+            all = fresh
+        }
+        let from = today.adding(days: -(days - 1))
+        return all.filter { $0.date >= from }
     }
 
     /// Asks again so Apple's sheet offers anything added since the first
@@ -136,6 +224,7 @@ public final class HealthModel {
     public func requestCoachAccess() async {
         guard let source, isConnected else { return }
         try? await source.requestAccess()
+        daily = nil
     }
 
     public static func live() -> HealthModel {
@@ -152,6 +241,10 @@ public final class HealthModel {
 /// workouts, and workouts with their distance and average heart rate.
 final class HealthKitSource: HealthSource, @unchecked Sendable {
     private let store = HKHealthStore()
+    /// The last `workouts` call's workouts by id, so `effort(for:)` needn't
+    /// look the workout up again.
+    private var recent: [String: HKWorkout] = [:]
+    private let lock = NSLock()
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -190,11 +283,13 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
 
         let all = try await workouts(from: start, to: end)
         s.paceAtReferenceHR = FitnessMath.paceAtHeartRate(all, referenceHR: s.referenceHeartRate)
-        // Zones from heart rate during the last 8 weeks of workouts.
+        // Zones from heart rate during the last 8 weeks of workouts, in one read.
         let zoneStart = Calendar.current.date(byAdding: .weekOfYear, value: -8, to: end) ?? start
+        let windows = all.filter { $0.start >= zoneStart && $0.kind != .other }
+            .map { HKQuery.predicateForSamples(withStart: $0.start, end: $0.end) }
         var heart: [(Date, Double)] = []
-        for w in all where w.start >= zoneStart && w.kind != .other {
-            heart += try await samples(.heartRate, bpm, w.start, w.end)
+        if !windows.isEmpty {
+            heart = try await samples(.heartRate, bpm, NSCompoundPredicate(orPredicateWithSubpredicates: windows))
         }
         s.zones = FitnessMath.zoneWeeks(heart, maxHR: s.maxHeartRate)
         s.updatedAt = .now
@@ -205,15 +300,20 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)])
         let bpm = HKUnit.count().unitDivided(by: .minute())
-        var out: [HealthWorkout] = []
-        for w in try await query.result(for: store) {
-            out.append(HealthWorkout(
+        let found = try await query.result(for: store)
+        lock.withLock { for w in found { recent[w.uuid.uuidString.lowercased()] = w } }
+        return found.map { w in
+            HealthWorkout(
                 start: w.startDate, end: w.endDate, kind: Self.kind(w.workoutActivityType),
                 distanceMeters: w.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()),
                 averageHeartRate: w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm),
-                id: w.uuid.uuidString.lowercased(), effort: await effort(for: w)))
+                id: w.uuid.uuidString.lowercased())
         }
-        return out
+    }
+
+    func effort(for workout: HealthWorkout) async -> Int? {
+        guard let id = workout.id, let hk = lock.withLock({ recent[id] }) else { return nil }
+        return await effort(for: hk)
     }
 
     /// Apple's effort score for a workout (1 to 10): the athlete's own
@@ -260,7 +360,10 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     }
 
     private func samples(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ from: Date, _ to: Date) async throws -> [(Date, Double)] {
-        let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
+        try await samples(id, unit, HKQuery.predicateForSamples(withStart: from, end: to))
+    }
+
+    private func samples(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ predicate: NSPredicate) async throws -> [(Date, Double)] {
         let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(id), predicate: predicate)],
                                             sortDescriptors: [SortDescriptor(\.startDate)])
         return try await query.result(for: store).map { ($0.startDate, $0.quantity.doubleValue(for: unit)) }

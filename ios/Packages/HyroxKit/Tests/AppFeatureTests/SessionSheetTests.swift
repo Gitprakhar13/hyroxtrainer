@@ -71,11 +71,26 @@ final class SessionSheetTests: XCTestCase {
 final class FakeHealth: HealthSource, @unchecked Sendable {
     var workoutsToReturn: [HealthWorkout] = []
     var isAvailable: Bool { true }
+    /// How many reads of each kind the model made.
+    var snapshotReads = 0, workoutReads = 0, effortReads = 0, dailyReads = 0
     func requestAccess() async throws {}
-    func snapshot(weeks: Int) async throws -> FitnessSnapshot { FitnessSnapshot() }
-    func workouts(from: Date, to: Date) async throws -> [HealthWorkout] { workoutsToReturn }
+    func snapshot(weeks: Int) async throws -> FitnessSnapshot { snapshotReads += 1; return FitnessSnapshot() }
+    func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        workoutReads += 1
+        return workoutsToReturn.map { var w = $0; w.effort = nil; return w }
+    }
+    func effort(for workout: HealthWorkout) async -> Int? {
+        effortReads += 1
+        return workoutsToReturn.first { $0.id == workout.id }?.effort
+    }
     var dailyToReturn: [DailyMetrics] = []
-    func dailyMetrics(days: Int) async throws -> [DailyMetrics] { dailyToReturn }
+    func dailyMetrics(days: Int) async throws -> [DailyMetrics] { dailyReads += 1; return dailyToReturn }
+}
+
+/// A clock the tests move forward.
+final class TestClock: @unchecked Sendable {
+    var now = Date(timeIntervalSince1970: 1_796_000_000)
+    func advance(minutes: Double) { now += minutes * 60 }
 }
 
 @MainActor
@@ -116,6 +131,67 @@ final class HealthModelTests: XCTestCase {
         XCTAssertEqual(api.logKeys, ["hk-run-1", "hk-lift-1"])
         XCTAssertEqual(api.loggedRequests.map(\.rpe), [5, 8])
         XCTAssertEqual(api.loggedRequests.map(\.sessionId).map { $0 == nil }, [false, true])
+    }
+
+    func testTrendsAreReadAtMostEverySixHours() async {
+        let health = FakeHealth()
+        let clock = TestClock()
+        let model = HealthModel(source: health, cache: .none, defaults: UserDefaults(suiteName: "health-test-\(UUID())")!,
+                                now: { clock.now })
+        await model.connect()
+        XCTAssertEqual(health.snapshotReads, 1)
+        clock.advance(minutes: 60)
+        await model.refresh()
+        XCTAssertEqual(health.snapshotReads, 1, "an hour later the cached trends are used")
+        clock.advance(minutes: 1)
+        await model.refresh(force: true)
+        XCTAssertEqual(health.snapshotReads, 2, "a pull to refresh reads again after 5 minutes")
+        clock.advance(minutes: 2)
+        await model.refresh(force: true)
+        XCTAssertEqual(health.snapshotReads, 2, "but not twice within 5 minutes")
+        clock.advance(minutes: 6 * 60)
+        await model.refresh()
+        XCTAssertEqual(health.snapshotReads, 3)
+    }
+
+    func testWorkoutsAreCheckedEveryFifteenMinutesAndHandledOnce() async {
+        let api = FakeAPI()
+        let plans = PlanStore(api: api, cache: .none)
+        api.activePlanId = api.draft.id
+        await plans.refresh()
+        let day = LocalDay(iso: "2026-11-30")!
+        let morning = day.date().addingTimeInterval(7 * 3600)
+        let health = FakeHealth()
+        health.workoutsToReturn = [HealthWorkout(start: morning, end: morning.addingTimeInterval(40 * 60), kind: .run, id: "run-1", effort: 5)]
+        let clock = TestClock()
+        let model = HealthModel(source: health, cache: .none, defaults: UserDefaults(suiteName: "health-test-\(UUID())")!,
+                                now: { clock.now })
+        await model.connect()
+        await model.logMatchedWorkouts(plans, today: day.adding(days: 1))
+        XCTAssertEqual(health.workoutReads, 1)
+        XCTAssertEqual(health.effortReads, 1)
+        clock.advance(minutes: 5)
+        await model.logMatchedWorkouts(plans, today: day.adding(days: 1))
+        XCTAssertEqual(health.workoutReads, 1, "checked 5 minutes ago")
+        clock.advance(minutes: 15)
+        await model.logMatchedWorkouts(plans, today: day.adding(days: 1))
+        XCTAssertEqual(health.workoutReads, 2)
+        XCTAssertEqual(health.effortReads, 1, "the run was already logged: no second effort read")
+        XCTAssertEqual(api.logKeys, ["hk-run-1"])
+    }
+
+    func testDailySummaryIsReadOnceAnHour() async {
+        let health = FakeHealth()
+        let clock = TestClock()
+        let model = HealthModel(source: health, cache: .none, defaults: UserDefaults(suiteName: "health-test-\(UUID())")!,
+                                now: { clock.now })
+        await model.connect()
+        _ = await model.dailyMetrics(days: 35)
+        _ = await model.dailyMetrics(days: 60)
+        XCTAssertEqual(health.dailyReads, 1)
+        clock.advance(minutes: 61)
+        _ = await model.dailyMetrics(days: 35)
+        XCTAssertEqual(health.dailyReads, 2)
     }
 
     func testNotConnectedDoesNothing() async {

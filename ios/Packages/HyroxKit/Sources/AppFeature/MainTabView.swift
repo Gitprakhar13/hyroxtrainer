@@ -5,6 +5,8 @@ import SwiftUI
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    /// Launch fires both the task and the scene turning active: refresh once.
+    @State private var lastRefresh: Date?
 
     var body: some View {
         @Bindable var app = app
@@ -39,6 +41,8 @@ struct MainTabView: View {
     }
 
     private func refreshAll() async {
+        if let lastRefresh, Date.now.timeIntervalSince(lastRefresh) < 60 { return }
+        lastRefresh = .now
         await app.plans.refresh()
         if app.plans.hasOwnPlan {
             await app.health.logMatchedWorkouts(app.plans)

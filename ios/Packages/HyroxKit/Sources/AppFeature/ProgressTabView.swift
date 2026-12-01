@@ -28,7 +28,7 @@ struct ProgressTabView: View {
             ProgressCards(summary: summary)
             MakeItMineButton(compact: false).frame(maxWidth: .infinity)
         }
-        .refreshable { await app.health.refresh() }
+        .refreshable { await app.health.refresh(force: true) }
     }
 
     // MARK: Live
@@ -44,9 +44,9 @@ struct ProgressTabView: View {
         }
         .refreshable {
             await app.plans.refresh()
-            await app.health.logMatchedWorkouts(app.plans)
+            await app.health.logMatchedWorkouts(app.plans, force: true)
             await app.plans.refreshHistory()
-            await app.health.refresh()
+            await app.health.refresh(force: true)
             await app.social.refresh()
         }
         .task {
