@@ -123,7 +123,7 @@ public enum WorkoutCommand: Equatable, Sendable {
 /// for a button press).
 @MainActor
 public enum WorkoutCommandCenter {
-    public static var handler: ((WorkoutCommand) async -> Void)?
+    public static var handler: (@MainActor (WorkoutCommand) async -> Void)?
 
     public static func send(_ command: WorkoutCommand) async {
         await handler?(command)
