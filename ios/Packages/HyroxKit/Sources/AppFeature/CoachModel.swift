@@ -16,6 +16,9 @@ public final class CoachModel {
     public private(set) var working: UUID?
     public var errorMessage: String?
     public var showConsent = false
+    /// Suggestions the server says are already decided or expired. Today's
+    /// saved copy can still hold one until it reloads, so hide them here.
+    private var gone: Set<UUID> = []
 
     private let api: (any CoreAPI)?
     private let health: HealthModel
@@ -48,11 +51,17 @@ public final class CoachModel {
 
     /// Pending suggestions, the newest first, including the one on Today.
     public var pending: [Suggestion] {
+        let now = Date()
         var all = suggestions.filter { $0.status == .pending }
         if let s = plans.today?.suggestion, s.status == .pending, !suggestions.contains(where: { $0.id == s.id }) {
             all.insert(s, at: 0)
         }
-        return all.sorted { $0.createdAt > $1.createdAt }
+        let planId = plans.activePlan?.id
+        return all
+            .filter { !gone.contains($0.id) }
+            .filter { $0.expiresAt.map { $0 > now } ?? true }
+            .filter { s in s.planId == nil || planId == nil || s.planId == planId }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     /// Offer sharing once Health is connected and there's a plan to coach.
@@ -176,26 +185,37 @@ public final class CoachModel {
             await plans.refresh()
             await loadSuggestions()
         } catch CoreAPIError.server(let status, _, _) where status == 409 {
-            errorMessage = "That suggestion has already been decided or has expired."
-            await loadSuggestions()
+            await dropStale(suggestion)
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
         }
     }
 
+    /// Dismiss (swipe right): the card goes at once, the server catches up.
+    /// If the server can't be reached the card comes back with the error.
     public func decline(_ suggestion: Suggestion, reason: String? = nil) async {
         guard let api, working == nil else { return }
         working = suggestion.id
         errorMessage = nil
+        gone.insert(suggestion.id)
         defer { working = nil }
         do {
             replace(try await api.decline(suggestion: suggestion.id, reason: reason))
             await plans.refresh()
         } catch CoreAPIError.server(let status, _, _) where status == 409 {
-            await loadSuggestions()
+            await dropStale(suggestion)
         } catch {
+            gone.remove(suggestion.id)
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
         }
+    }
+
+    /// Already decided (on another phone) or expired: take the card away
+    /// quietly and reload Today so its saved copy goes too.
+    private func dropStale(_ suggestion: Suggestion) async {
+        gone.insert(suggestion.id)
+        await loadSuggestions()
+        await plans.refresh()
     }
 
     private func replace(_ s: Suggestion) {

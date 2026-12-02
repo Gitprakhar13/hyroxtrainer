@@ -63,6 +63,16 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(today.suggestion?.affectsLine, "Changes today's session")
     }
 
+    func testRebuildWithoutASessionCountSaysYourPlan() {
+        let from = LocalDay(iso: "2026-11-30")!
+        var s = Suggestion(ruleId: "AI-0", group: .adherence, scope: .program, title: "Fewer training days", reason: "",
+                           affects: .init(from: from, sessions: 0))
+        XCTAssertEqual(s.affectsLine?.hasPrefix("Rebuilds your plan from "), true)
+        XCTAssertFalse(s.affectsLine?.contains("0 sessions") ?? true)
+        s.affects?.sessions = 12
+        XCTAssertEqual(s.affectsLine?.hasPrefix("Rebuilds 12 sessions from "), true)
+    }
+
     func testOlderServersWithoutCoachFieldsStillDecode() throws {
         let json = #"{"date":"2026-11-30","plan":null,"week":null,"sessions":[],"next_session":null,"logs":[]}"#
         let today = try CoreAPIClient.decoder.decode(Today.self, from: Data(json.utf8))

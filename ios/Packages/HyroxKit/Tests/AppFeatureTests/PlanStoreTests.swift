@@ -8,6 +8,8 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     var jobFails = false
     var offline = false
     var activePlanId: UUID?
+    /// The suggestion GET /today carries (it can go stale on the phone).
+    var todaySuggestion: Suggestion?
     let draft: PlanTree
     private(set) var logKeys: [String] = []
     private(set) var loggedRequests: [CreateLogRequest] = []
@@ -168,7 +170,8 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     func today(_ day: LocalDay) async throws -> Today {
         try check()
         let plan = activePlanId.map { TodayPlan(id: $0, name: "Race plan", raceDate: nil, targetSeconds: nil, daysToRace: nil) }
-        return Today(date: day, plan: plan, week: nil, sessions: plan == nil ? [] : draft.weeks[0].sessions, nextSession: nil, logs: [])
+        return Today(date: day, plan: plan, week: nil, sessions: plan == nil ? [] : draft.weeks[0].sessions, nextSession: nil, logs: [],
+                     suggestion: todaySuggestion)
     }
 
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog {

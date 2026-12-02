@@ -91,12 +91,41 @@ final class CoachModelTests: XCTestCase {
         XCTAssertTrue(coach.pending.isEmpty)
     }
 
-    func testAcceptingADecidedSuggestionExplains() async {
+    func testAcceptingADecidedSuggestionQuietlyRemovesIt() async {
         let api = FakeAPI()
         let s = Suggestion(ruleId: "P1", group: .progress, scope: .program, title: "Build faster", reason: "Endurance is building.")
+        api.todaySuggestion = s
         let (coach, _) = await setUp(api)
+        XCTAssertEqual(coach.pending.map(\.id), [s.id], "Today's saved copy shows it")
+        // Decided on another phone: the server no longer has it pending.
         await coach.accept(s, pollEvery: .milliseconds(1))
+        XCTAssertNil(coach.errorMessage)
+        XCTAssertTrue(coach.pending.isEmpty, "the stale card goes, even before Today reloads")
+    }
+
+    func testDismissHidesTheCardAtOnceAndBringsItBackWhenOffline() async {
+        let api = FakeAPI()
+        let s = Suggestion(ruleId: "W1", group: .adherence, scope: .week, title: "Lighter week", reason: "Two sessions missed.")
+        api.pendingSuggestions = [s]
+        let (coach, _) = await setUp(api)
+        await coach.refresh()
+        api.offline = true
+        await coach.decline(s)
+        XCTAssertEqual(coach.pending.map(\.id), [s.id], "not dismissed on the server, so it stays")
         XCTAssertNotNil(coach.errorMessage)
+        api.offline = false
+        await coach.decline(s)
+        XCTAssertTrue(coach.pending.isEmpty)
+        XCTAssertTrue(api.calls.contains("declineSuggestion"))
+    }
+
+    func testExpiredSuggestionsAreNotShown() async {
+        let api = FakeAPI()
+        let old = Suggestion(ruleId: "W1", group: .adherence, scope: .week, title: "Lighter week", reason: "Missed.",
+                             expiresAt: .now.addingTimeInterval(-60))
+        api.todaySuggestion = old
+        let (coach, _) = await setUp(api)
+        XCTAssertTrue(coach.pending.isEmpty)
     }
 
     func testLocalReadinessWhenTheServerHasNone() async {

@@ -2,8 +2,8 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Today's coach card: readiness, then the newest suggestion with Accept
-/// and Not Now, or an offer to share health data with the coach.
+/// Today's coach card: readiness, then the newest suggestion (Accept, or
+/// swipe right to dismiss), or an offer to share health data with the coach.
 struct CoachCard: View {
     @Environment(AppModel.self) private var app
 
@@ -15,6 +15,8 @@ struct CoachCard: View {
             }
             if let suggestion = coach.pending.first {
                 SuggestionCard(suggestion: suggestion, more: coach.pending.count - 1)
+                    .id(suggestion.id)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .opacity))
             } else if coach.canOffer {
                 offer
             }
@@ -23,6 +25,7 @@ struct CoachCard: View {
                     .font(Typo.caption).foregroundStyle(Palette.warning)
             }
         }
+        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: coach.pending.first?.id)
     }
 
     private var offer: some View {
@@ -80,39 +83,140 @@ struct ReadinessRow: View {
 
 struct SuggestionCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let suggestion: Suggestion
     var more: Int
 
+    /// How far the card is dragged to the right.
+    @State private var offset: CGFloat = 0
+    /// Decided on the first move of a drag, so scrolling up and down the
+    /// page never drags the card sideways.
+    @State private var horizontal: Bool?
+    @State private var dismissed = false
+    @AppStorage("coachSwipeHintShown") private var hintShown = false
+
+    /// Past this, or flicked fast enough, letting go dismisses.
+    private let threshold: CGFloat = 110
+
     var body: some View {
         let busy = app.coach.working == suggestion.id
+        let progress = min(1, max(0, offset / threshold))
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol).foregroundStyle(tint)
-                    Text("Coach suggests").font(.system(.footnote, weight: .bold)).foregroundStyle(tint)
-                    Spacer(minLength: 0)
-                    if more > 0 {
-                        Text("+\(more) more").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                // One VoiceOver element for the suggestion, carrying Dismiss.
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: symbol).foregroundStyle(tint)
+                        Text("Coach suggests").font(.system(.footnote, weight: .bold)).foregroundStyle(tint)
+                        Spacer(minLength: 0)
+                        if more > 0 {
+                            Text("+\(more) more").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                    Text(suggestion.title).font(.system(.headline, weight: .heavy))
+                    Text(suggestion.reason).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let line = suggestion.affectsLine {
+                        Label(line, systemImage: "calendar").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
-                Text(suggestion.title).font(.system(.headline, weight: .heavy))
-                Text(suggestion.reason).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let line = suggestion.affectsLine {
-                    Label(line, systemImage: "calendar").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityAction(named: "Dismiss") { dismiss() }
+                Button("Accept") { Task { await app.coach.accept(suggestion) } }
+                    .buttonStyle(.primary)
+                    .disabled(busy)
+                    .overlay { if busy { ProgressView() } }
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.draw")
+                    Text("Swipe right to dismiss. Nothing changes unless you accept.")
                 }
-                HStack(spacing: 10) {
-                    Button("Not Now") { Task { await app.coach.decline(suggestion) } }
-                        .buttonStyle(.outline)
-                    Button("Accept") { Task { await app.coach.accept(suggestion) } }
-                        .buttonStyle(.primary)
-                }
-                .disabled(busy)
-                .overlay { if busy { ProgressView() } }
-                Text("Nothing changes unless you accept.").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Nothing changes unless you accept. Dismiss is in actions.")
             }
         }
+        .offset(x: offset)
+        .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset) / 40), anchor: .bottom)
+        .opacity(dismissed ? 0 : 1 - Double(max(0, offset - threshold)) / 300)
+        // Laid out in the card's resting place, so it shows as the card moves away.
+        .background { dismissBadge(progress: progress) }
+        .contentShape(Rectangle())
+        .simultaneousGesture(drag(busy: busy))
+        .sensoryFeedback(.impact(weight: .light), trigger: offset >= threshold) { _, crossed in crossed }
+        .sensoryFeedback(.success, trigger: dismissed) { _, now in now }
         .popIn()
+        .task { await nudgeOnce() }
+    }
+
+    /// Shows behind the card as it moves right.
+    private func dismissBadge(progress: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "xmark.circle.fill").font(.system(size: 20, weight: .bold))
+                .scaleEffect(0.7 + 0.3 * progress)
+            Text("Not now").font(.system(.subheadline, weight: .bold))
+        }
+        .foregroundStyle(Palette.tealText)
+        .padding(.leading, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Palette.tealTint, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .opacity(Double(progress))
+        .accessibilityHidden(true)
+    }
+
+    private func drag(busy: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !busy, !dismissed else { return }
+                if horizontal == nil {
+                    horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
+                }
+                guard horizontal == true else { return }
+                let x = value.translation.width
+                // Rubber band to the left: the card only goes right.
+                offset = x > 0 ? x : x / 5
+            }
+            .onEnded { value in
+                defer { horizontal = nil }
+                guard horizontal == true, !busy, !dismissed else { return }
+                if offset > threshold || value.predictedEndTranslation.width > threshold * 2.2 {
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { offset = 0 }
+                }
+            }
+    }
+
+    /// Fly off to the right with a bounce, then decline (what Not Now did).
+    private func dismiss() {
+        guard !dismissed else { return }
+        hintShown = true
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            offset = 520
+            dismissed = true
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(220))
+            await app.coach.decline(suggestion)
+            // Couldn't reach the server: the card stays, so bounce it back.
+            if app.coach.pending.contains(where: { $0.id == suggestion.id }) {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                    offset = 0
+                    dismissed = false
+                }
+            }
+        }
+    }
+
+    /// The first card ever shown peeks right and bounces back, once.
+    private func nudgeOnce() async {
+        guard !hintShown, !reduceMotion else { return }
+        try? await Task.sleep(for: .seconds(1.2))
+        guard !hintShown, offset == 0, horizontal == nil else { return }
+        hintShown = true
+        withAnimation(.easeOut(duration: 0.25)) { offset = 44 }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard horizontal == nil, !dismissed else { return }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { offset = 0 }
     }
 
     private var symbol: String {

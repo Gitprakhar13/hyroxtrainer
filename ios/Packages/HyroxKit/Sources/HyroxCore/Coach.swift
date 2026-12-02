@@ -113,7 +113,9 @@ public struct Suggestion: Codable, Equatable, Identifiable, Sendable {
         switch scope {
         case .today: return "Changes today's session"
         case .week: return "Changes \(count) this week"
-        case .program: return "Rebuilds \(count) from \(from)"
+        // A rebuild replaces every session from that day on; the server
+        // doesn't count them, so don't show "0 sessions".
+        case .program: return affects.sessions > 0 ? "Rebuilds \(count) from \(from)" : "Rebuilds your plan from \(from)"
         }
     }
 }

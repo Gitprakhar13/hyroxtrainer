@@ -34,6 +34,10 @@ struct LiveTodayView: View {
                 daysToGo: today?.plan?.daysToRace
             )
 
+            // The coach right under the race plan, so a suggestion opened
+            // from a notification is the first thing on screen.
+            CoachCard().riseIn(delay: 0.3)
+
             // Train together: today's joint sessions and invites to answer.
             ForEach(Array(app.social.forToday(day).enumerated()), id: \.element.id) { i, invite in
                 InviteCard(invite: invite).riseIn(i, delay: 0.36)
@@ -49,7 +53,6 @@ struct LiveTodayView: View {
                             onLog: { logging = LogTarget(session: $0) },
                             onOpen: { open = $0 })
                     .riseIn(delay: 0.42)
-                CoachCard().riseIn(delay: 0.5)
             } else if let week {
                 WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
@@ -63,7 +66,6 @@ struct LiveTodayView: View {
                     open = week.sessions.first { $0.id.uuidString == id }
                 })
                 .riseIn(delay: 0.42)
-                CoachCard().riseIn(delay: 0.5)
                 if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.56) }
             } else if let next = today?.nextSession {
                 Card(background: Palette.tealTint) {
