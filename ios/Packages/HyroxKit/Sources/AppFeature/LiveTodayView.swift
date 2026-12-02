@@ -21,7 +21,7 @@ struct LiveTodayView: View {
         let today = app.plans.today
         let day = today?.date ?? .today
         let week = plan.week(for: day)
-        let lit = Self.stationsOnPace(plan.prediction)
+        let lit = plan.prediction == nil ? Self.planProgress(week: week, of: plan.weeks.count) : Self.stationsOnPace(plan.prediction)
         Screen(title: "Today", eyebrow: eyebrow(day: day, week: week)) {
             ProfileAvatarButton()
         } content: {
@@ -29,8 +29,8 @@ struct LiveTodayView: View {
                 lit: lit,
                 predicted: plan.prediction?.totalSeconds,
                 goal: plan.goal?.targetSeconds,
-                headline: plan.prediction == nil ? plan.name : "\(lit.filter { $0 }.count) of 8 stations on pace",
-                detail: ringDetail(lit),
+                headline: plan.prediction != nil ? "Predicted race finish" : today?.plan?.daysToRace != nil ? "Race countdown" : plan.name,
+                detail: ringDetail(lit, week: week),
                 daysToGo: today?.plan?.daysToRace
             )
 
@@ -121,7 +121,8 @@ struct LiveTodayView: View {
                 return DaySession(
                     id: session.id.uuidString, title: session.title, kind: session.kind, minutes: session.targetMinutes,
                     chips: session.blocks.prefix(4).map(\.label), rationale: session.rationale, status: state,
-                    canStart: isToday && state == nil, canLog: (isToday || isPast) && state == nil)
+                    canStart: isToday && state == nil, canLog: (isToday || isPast) && state == nil,
+                    steps: DayStep.steps(for: session))
             }
             let first = sessions.first
             let context = Motivation.Context(
@@ -153,10 +154,25 @@ struct LiveTodayView: View {
         return "\(weekday), week \(week.number) of \(plan.weeks.count)"
     }
 
-    private func ringDetail(_ lit: [Bool]) -> String {
-        guard plan.prediction != nil else { return "Add a 5 km time in Profile to see your predicted finish." }
+    /// Without a prediction the card is a countdown: race day and how far
+    /// through the plan you are. With one, how many stations are on pace.
+    private func ringDetail(_ lit: [Bool], week: PlanWeek?) -> String {
+        guard plan.prediction != nil else {
+            let race = plan.goal?.raceDate.map { "Race day is \($0.date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))." }
+            let progress = week.map { "You're in week \($0.number) of \(plan.weeks.count); the ring fills as you go." }
+            return [race, progress].compactMap { $0 }.joined(separator: " ")
+        }
+        let onPace = lit.filter { $0 }.count
         let behind = zip(Stations.names, lit).filter { !$0.1 }.map(\.0)
-        return behind.isEmpty ? "Every station is on goal pace." : "\(ListFormatter.localizedString(byJoining: behind)) need work."
+        return behind.isEmpty ? "All 8 stations are on goal pace."
+            : "\(onPace) of 8 stations on goal pace. \(ListFormatter.localizedString(byJoining: behind)) need work."
+    }
+
+    /// The ring as plan progress: one eighth lights per eighth of the weeks done.
+    static func planProgress(week: PlanWeek?, of total: Int) -> [Bool] {
+        guard let week, total > 0 else { return Array(repeating: false, count: 8) }
+        let lit = Int((Double(week.number - 1) / Double(total) * 8).rounded(.down))
+        return (0..<8).map { $0 < lit }
     }
 
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
@@ -190,7 +206,7 @@ struct LiveTodayView: View {
 }
 
 /// Today before the plan's first week: the real date, today's warm-up
-/// (with Start and Read More) when there is one, when week 1 starts, and a
+/// (every step in full, with Start) when there is one, when week 1 starts, and a
 /// preview of its first session.
 struct PrePlanCard: View {
     let today: LocalDay
@@ -237,19 +253,14 @@ struct PrePlanCard: View {
                     Button { onStart(warmup) } label: { Label("Start Workout", systemImage: "play.fill") }
                         .buttonStyle(.primary)
                 }
-                HStack(spacing: 8) {
-                    Button { onOpen(warmup) } label: {
-                        Label("Read More", systemImage: "text.alignleft").frame(maxWidth: .infinity, minHeight: 44)
+                if !isDone(warmup) {
+                    Button { onLog(warmup) } label: {
+                        Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    if !isDone(warmup) {
-                        Button { onLog(warmup) } label: {
-                            Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                    }
+                    .buttonStyle(.plain)
+                    .font(.system(.subheadline, weight: .semibold))
+                    .foregroundStyle(Palette.accentText)
                 }
-                .buttonStyle(.plain)
-                .font(.system(.subheadline, weight: .semibold))
-                .foregroundStyle(Palette.accentText)
             }
 
             if let session {
@@ -257,9 +268,6 @@ struct PrePlanCard: View {
                 Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
                     .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                 sessionSummary(session)
-                Button { onOpen(session) } label: { Label("Read More", systemImage: "text.alignleft") }
-                    .buttonStyle(.secondary)
-                    .accessibilityHint("Shows why it's in your plan and how to do each move")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -276,11 +284,9 @@ struct PrePlanCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(PlannedSessionRow.meta(session)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
+            Spacer(minLength: 0)
+            OptionsButton { onOpen(session) }
         }
-        ForEach(PlannedSessionRow.lines(session), id: \.self) { line in
-            Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        SessionSteps(steps: DayStep.steps(for: session))
     }
 }

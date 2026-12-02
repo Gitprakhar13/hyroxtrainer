@@ -76,11 +76,22 @@ struct RaceRingCard: View {
             HStack(spacing: 14) {
                 StationRing(lit: lit, lineWidth: 13) {
                     VStack(spacing: 2) {
-                        Text(predicted.map(RaceTime.format) ?? "--")
-                            .font(.system(size: 24, weight: .heavy)).monospacedDigit()
-                            .minimumScaleFactor(0.7).lineLimit(1)
-                        if let goal {
-                            Text("goal \(RaceTime.format(goal))").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                        if let predicted {
+                            Text(RaceTime.format(predicted))
+                                .font(.system(size: 24, weight: .heavy)).monospacedDigit()
+                                .minimumScaleFactor(0.7).lineLimit(1)
+                            if let goal {
+                                Text("goal \(RaceTime.format(goal))").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                            }
+                        } else if let daysToGo {
+                            // No prediction yet: the ring is a race countdown.
+                            Text("\(max(0, daysToGo))")
+                                .font(.system(size: 30, weight: .heavy)).monospacedDigit()
+                                .minimumScaleFactor(0.7).lineLimit(1)
+                            Text(daysToGo == 1 ? "day to race" : "days to race")
+                                .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                        } else {
+                            Text("--").font(.system(size: 24, weight: .heavy))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -89,7 +100,8 @@ struct RaceRingCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(headline).font(.system(.headline, weight: .bold))
                     Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    if let daysToGo {
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let daysToGo, predicted != nil {
                         Pill("\(max(0, daysToGo)) days to go", foreground: Palette.accentText, background: Palette.blueTint)
                             .popIn(delay: 0.7)
                     }
