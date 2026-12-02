@@ -402,4 +402,29 @@ final class PlanStoreTests: XCTestCase {
         await store.build(IntakeAnswers())
         guard case .failed = store.generation else { return XCTFail("expected a not-configured message") }
     }
+
+    func testThePlanWeekLeadsWithToday() {
+        let sat = LocalDay(iso: "2026-11-28")!
+        let sessions = (0..<4).map { offset in
+            PlannedSession(id: UUID(), scheduledOn: sat.adding(days: offset), type: "easy_run", kind: .run, title: "Day \(offset)",
+                           targetMinutes: 30, targetRpe: 3, isKey: false, source: "generated", status: .planned,
+                           rationale: nil, blocks: [])
+        }
+        let sun = sat.adding(days: 1)
+
+        // This week: Saturday folds away, Sunday leads.
+        let now = LivePlanView.split(sessions, today: sun, isCurrentWeek: true)
+        XCTAssertEqual(now.earlier.map(\.title), ["Day 0"])
+        XCTAssertEqual(now.upcoming.first?.title, "Day 1")
+
+        // Another week keeps every day in order.
+        let other = LivePlanView.split(sessions, today: sun, isCurrentWeek: false)
+        XCTAssertTrue(other.earlier.isEmpty)
+        XCTAssertEqual(other.upcoming.count, 4)
+
+        // Once the whole week is gone (plan over), nothing is hidden.
+        let after = LivePlanView.split(sessions, today: sat.adding(days: 10), isCurrentWeek: true)
+        XCTAssertTrue(after.earlier.isEmpty)
+        XCTAssertEqual(after.upcoming.count, 4)
+    }
 }
