@@ -1,24 +1,31 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutActivity
 
 /// The live workout (V4): one step at a time on a gradient (each rep, each
 /// recovery and the rests between exercises), a ring that fills over the
 /// step's planned time, what's up next, Pause and Next. Timed steps move on
-/// by themselves at 0. Finish opens a summary that saves the log.
+/// by themselves at 0. Finish opens a summary that saves the log. The same
+/// clock shows on the lock screen and in the Dynamic Island (WorkoutRun).
 struct WorkoutView: View {
     let plan: WorkoutPlan
     var onClose: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var startedAt = Date.now
-    @State private var pausedAt: Date?
-    @State private var pausedTotal: TimeInterval = 0
-    @State private var stepStartedAt = Date.now
-    @State private var current = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var run: WorkoutRun
     @State private var finishedMinutes: Int?
     @State private var confirmEnd = false
+
+    init(plan: WorkoutPlan, onClose: @escaping () -> Void) {
+        self.plan = plan
+        self.onClose = onClose
+        _run = State(initialValue: WorkoutRun(plan: plan))
+    }
+
+    private var current: Int { run.current }
 
     var body: some View {
         ZStack {
@@ -30,6 +37,17 @@ struct WorkoutView: View {
             }
         }
         .animation(.easeOut(duration: 0.35), value: finishedMinutes)
+        .onAppear {
+            app.activeWorkout = run
+            run.start()
+            run.setBackground(scenePhase == .background)
+        }
+        .onDisappear {
+            run.end()
+            if app.activeWorkout === run { app.activeWorkout = nil }
+        }
+        .onChange(of: scenePhase) { _, phase in run.setBackground(phase == .background) }
+        .onChange(of: run.finishRequested) { _, requested in if requested { finish() } }
     }
 
     private var live: some View {
@@ -86,12 +104,12 @@ struct WorkoutView: View {
 
                 HStack(spacing: 12) {
                     Button(action: togglePause) {
-                        Image(systemName: pausedAt == nil ? "pause.fill" : "play.fill")
+                        Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
                             .font(.system(size: 22, weight: .bold))
                             .frame(width: 64, height: 64)
                             .background(.white.opacity(0.2), in: Circle())
                     }
-                    .accessibilityLabel(pausedAt == nil ? "Pause" : "Resume")
+                    .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
                     Button(action: advance) {
                         HStack(spacing: 8) {
                             Text(nextLabel(step))
@@ -122,7 +140,7 @@ struct WorkoutView: View {
 
     // MARK: Logic
 
-    private var isLast: Bool { current == plan.steps.count - 1 }
+    private var isLast: Bool { run.isLast }
 
     private func nextLabel(_ step: WorkoutPlan.Step) -> String {
         if isLast { return "Finish" }
@@ -137,23 +155,9 @@ struct WorkoutView: View {
         return [step.title, how].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// Moves past every timed step whose clock has run out, carrying the
-    /// overshoot into the next one so the timer stays true after the app
-    /// was in the background. Stops on a step without a clock, and on the
-    /// last step (Finish stays the person's call).
+    /// Timed steps move on by themselves (see WorkoutRun.catchUp).
     private func catchUp(to now: Date) {
-        guard pausedAt == nil else { return }
-        var next = current
-        var start = stepStartedAt
-        while next < plan.steps.count - 1, let seconds = plan.steps[next].seconds {
-            let end = start.addingTimeInterval(TimeInterval(seconds))
-            guard now >= end else { break }
-            next += 1
-            start = end
-        }
-        guard next != current else { return }
-        stepStartedAt = start
-        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { current = next }
+        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { _ = run.catchUp(to: now) }
     }
 
     /// 3, 2, 1 in the last seconds of a timed step (0 otherwise), for a tick.
@@ -173,43 +177,26 @@ struct WorkoutView: View {
     }
 
     private func advance() {
-        if isLast { finish(); return }
-        if pausedAt != nil { togglePause() }
-        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { current += 1 }
-        stepStartedAt = .now
+        var last = false
+        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { last = run.advance() }
+        if last { finish() }
     }
 
     private func togglePause() {
-        if let pausedAt {
-            let paused = Date.now.timeIntervalSince(pausedAt)
-            pausedTotal += paused
-            stepStartedAt = stepStartedAt.addingTimeInterval(paused)
-            self.pausedAt = nil
-        } else {
-            pausedAt = .now
-        }
+        run.togglePause()
     }
 
     private func finish() {
-        finishedMinutes = max(1, Int((elapsed(at: .now) / 60).rounded()))
+        guard finishedMinutes == nil else { return }
+        run.finish()
+        finishedMinutes = max(1, Int((run.elapsed(at: .now) / 60).rounded()))
     }
 
-    private func elapsed(at date: Date) -> TimeInterval {
-        max(0, (pausedAt ?? date).timeIntervalSince(startedAt) - pausedTotal)
-    }
+    private func elapsed(at date: Date) -> TimeInterval { run.elapsed(at: date) }
 
-    private func spent(at date: Date) -> TimeInterval {
-        max(0, (pausedAt ?? date).timeIntervalSince(stepStartedAt))
-    }
+    private func progress(of step: WorkoutPlan.Step, at date: Date) -> Double { run.progress(of: step, at: date) }
 
-    private func progress(of step: WorkoutPlan.Step, at date: Date) -> Double {
-        guard let seconds = step.seconds, seconds > 0 else { return 0 }
-        return min(1, spent(at: date) / Double(seconds))
-    }
-
-    private func remaining(of step: WorkoutPlan.Step, at date: Date) -> TimeInterval? {
-        step.seconds.map { max(0, Double($0) - spent(at: date)) }
-    }
+    private func remaining(of step: WorkoutPlan.Step, at date: Date) -> TimeInterval? { run.remaining(of: step, at: date) }
 
     private func background(for step: WorkoutPlan.Step) -> LinearGradient {
         let (a, b): (UInt32, UInt32) = step.isBreak ? (0x0A4A6E, 0x0B6F8F)
@@ -220,9 +207,7 @@ struct WorkoutView: View {
     }
 
     static func clock(_ seconds: TimeInterval) -> String {
-        let s = Int(seconds)
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
-                         : String(format: "%d:%02d", s / 60, s % 60)
+        WorkoutActivityAttributes.clock(seconds)
     }
 }
 

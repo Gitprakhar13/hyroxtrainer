@@ -8,6 +8,12 @@ options:
     iOS: "17.0"
   createIntermediateGroups: true
   developmentLanguage: en
+# One version and build number for the app and its widget extension, which
+# App Store Connect requires to match.
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 configFiles:
   Debug: Config/Debug.xcconfig
   Release: Config/Release.xcconfig
@@ -20,9 +26,14 @@ targets:
     platform: iOS
     sources:
       - path: HyroxTrainer
+      # Lock screen Pause and Next (also built into WorkoutWidget).
+      - path: Shared
     dependencies:
       - package: HyroxKit
         product: AppFeature
+      - package: HyroxKit
+        product: WorkoutActivity
+      - target: WorkoutWidget
     entitlements:
       path: HyroxTrainer/HyroxTrainer.entitlements
       properties:
@@ -44,6 +55,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
+        # The live workout on the lock screen and in the Dynamic Island.
+        NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV, VO2 max, sleep and active energy to show your fitness trends, count Watch workouts toward your plan and, if you agree, let your coach adapt your training."
         NSHealthUpdateUsageDescription: "HyroxTrainer does not write to Apple Health. It only reads your workouts and heart data to track your training."
         # Read by HyroxCore.AppConfig.
@@ -65,8 +78,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID)"
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: "$(APPLE_TEAM_ID)"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
@@ -74,6 +85,36 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_VERSION: "5.0"
         ENABLE_PREVIEWS: YES
+  # Live Activity for the workout timer: lock screen and Dynamic Island,
+  # with Pause and Next (App Intents in Shared/, run by the app).
+  WorkoutWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WorkoutWidget
+      - path: Shared
+    dependencies:
+      - package: HyroxKit
+        product: WorkoutActivity
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: WorkoutWidget/Info.plist
+      properties:
+        CFBundleDisplayName: HyroxTrainer Workout
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).WorkoutWidget"
+        DEVELOPMENT_TEAM: "$(APPLE_TEAM_ID)"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
   # UI tests drive the app in the simulator with -uiTest launch hooks
   # (AppFeature/UITestSupport.swift): in memory, no network, no sign-in.
   HyroxTrainerUITests:
