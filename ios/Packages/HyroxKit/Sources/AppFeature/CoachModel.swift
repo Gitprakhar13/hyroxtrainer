@@ -101,7 +101,7 @@ public final class CoachModel {
     /// On launch and each return to the app: upload the summary at most
     /// once a day, then fetch suggestions.
     public func refresh(today: LocalDay = .today) async {
-        let days = await health.dailyMetrics(days: 35)
+        let days = await health.dailyMetrics(days: 35, today: today)
         localReadiness = FitnessMath.readiness(days, today: today)
         if isSharing {
             // Sharing from before notifications existed: offer them once.
@@ -115,7 +115,7 @@ public final class CoachModel {
     }
 
     func upload(force: Bool = false, today: LocalDay = .today) async {
-        await upload(days: await health.dailyMetrics(days: 60), today: today, force: force)
+        await upload(days: await health.dailyMetrics(days: 60, today: today), today: today, force: force)
     }
 
     private func upload(days: [DailyMetrics], today: LocalDay, force: Bool = false) async {
