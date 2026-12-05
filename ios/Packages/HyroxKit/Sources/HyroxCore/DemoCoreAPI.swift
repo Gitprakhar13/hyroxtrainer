@@ -283,11 +283,14 @@ extension DemoCoreAPI {
         let now = Date()
         let feed = [
             FeedItem(id: UUID(), user: sam, completedAt: now.addingTimeInterval(-2 * 3600), kind: "stations",
-                     durationMinutes: 48, sessionTitle: "Sled push and wall balls", kudosCount: 3),
+                     durationMinutes: 48, sessionTitle: "Sled push and wall balls",
+                     reactions: ReactionState(reactions: [.init(emoji: .fire, count: 2), .init(emoji: .muscle, count: 1)])),
             FeedItem(id: UUID(), user: priya, completedAt: now.addingTimeInterval(-26 * 3600), kind: "run",
-                     durationMinutes: 42, distanceM: 8000, sessionTitle: "Tempo run", kudosCount: 5),
+                     durationMinutes: 42, distanceM: 8000, sessionTitle: "Tempo run",
+                     reactions: ReactionState(reactions: [.init(emoji: .clap, count: 4), .init(emoji: .party, count: 1)])),
             FeedItem(id: UUID(), user: sam, completedAt: now.addingTimeInterval(-50 * 3600), kind: "strength",
-                     durationMinutes: 55, sessionTitle: "Lower body strength", kudosCount: 1),
+                     durationMinutes: 55, sessionTitle: "Lower body strength",
+                     reactions: ReactionState(reactions: [.init(emoji: .muscle, count: 1)])),
         ]
         let invite = TrainInvite(id: UUID(), role: .partner, with: priya, title: "Compromised run",
                                  startsAt: Calendar.current.date(bySettingHour: 18, minute: 0, second: 0,
@@ -390,14 +393,20 @@ extension DemoCoreAPI {
         }
     }
 
-    public func kudos(_ logID: UUID, on: Bool) async throws -> KudosState {
+    public func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState {
         socialState { s in
-            guard let i = s.feed.firstIndex(where: { $0.id == logID }) else { return KudosState(kudosCount: 0, kudosByMe: false) }
-            if s.feed[i].kudosByMe != on {
-                s.feed[i].kudosByMe = on
-                s.feed[i].kudosCount += on ? 1 : -1
-            }
-            return KudosState(kudosCount: s.feed[i].kudosCount, kudosByMe: on)
+            guard let i = s.feed.firstIndex(where: { $0.id == logID }) else { return ReactionState() }
+            s.feed[i].reactions = s.feed[i].reactions.setting(reaction)
+            return s.feed[i].reactions
+        }
+    }
+
+    public func mute(_ id: UUID, on: Bool) async throws -> Person {
+        socialState { s in
+            guard let i = s.people.firstIndex(where: { $0.id == id }) else { return Person(id: id, muted: on) }
+            s.people[i].muted = on
+            for j in s.feed.indices where s.feed[j].user.id == id { s.feed[j].user.muted = on }
+            return s.people[i]
         }
     }
 

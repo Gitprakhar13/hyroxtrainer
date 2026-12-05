@@ -51,20 +51,37 @@ final class SocialModelTests: XCTestCase {
         XCTAssertNil(social.weeks[sam.id])
     }
 
-    func testKudosPopAtOnceAndGoBackWhenTheCallFails() async throws {
+    func testReactionsShowAtOnceSwapAndGoBackWhenTheCallFails() async throws {
         let social = SocialModel(api: DemoCoreAPI())
         await social.refresh()
+        // Sam's sled session: 🔥 2, 💪 1.
         let item = try XCTUnwrap(social.feed.first)
-        await social.toggleKudos(item)
-        XCTAssertEqual(social.feed.first?.kudosByMe, true)
-        XCTAssertEqual(social.feed.first?.kudosCount, item.kudosCount + 1)
+        await social.react(item, .fire)
+        XCTAssertEqual(social.feed.first?.reactions.myReaction, .fire)
+        XCTAssertEqual(social.feed.first?.reactions.reactions, [.init(emoji: .fire, count: 3), .init(emoji: .muscle, count: 1)])
+        await social.react(try XCTUnwrap(social.feed.first), .muscle)
+        XCTAssertEqual(social.feed.first?.reactions.reactions, [.init(emoji: .fire, count: 2), .init(emoji: .muscle, count: 2)])
+        await social.react(try XCTUnwrap(social.feed.first), nil)
+        XCTAssertEqual(social.feed.first?.reactions, item.reactions)
 
         let failing = SocialModel(api: FailingKudosAPI(item: item))
         await failing.refresh()
-        await failing.toggleKudos(item)
-        XCTAssertEqual(failing.feed.first?.kudosByMe, false)
-        XCTAssertEqual(failing.feed.first?.kudosCount, item.kudosCount)
+        await failing.react(item, .party)
+        XCTAssertEqual(failing.feed.first?.reactions, item.reactions)
         XCTAssertNotNil(failing.errorMessage)
+    }
+
+    func testMutesWorkoutAlertsPerPerson() async throws {
+        let social = SocialModel(api: DemoCoreAPI())
+        await social.refresh()
+        let sam = try XCTUnwrap(social.following.first { $0.name == "Sam Rivera" })
+        XCTAssertFalse(sam.muted)
+        await social.setMuted(sam, true)
+        XCTAssertEqual(social.following.first { $0.id == sam.id }?.muted, true)
+        XCTAssertEqual(social.partners.first { $0.id == sam.id }?.muted, true)
+        XCTAssertTrue(social.feed.contains { $0.user.id == sam.id }, "muting keeps their workouts in the feed")
+        await social.setMuted(try XCTUnwrap(social.following.first { $0.id == sam.id }), false)
+        XCTAssertEqual(social.following.first { $0.id == sam.id }?.muted, false)
     }
 
     func testSendsAndAnswersTrainInvites() async throws {
@@ -122,13 +139,13 @@ final class SocialModelTests: XCTestCase {
     }
 }
 
-/// Serves one feed item and fails every kudos call.
+/// Serves one feed item and fails every reaction call.
 private final class FailingKudosAPI: CoreAPI, @unchecked Sendable {
     let item: FeedItem
     init(item: FeedItem) { self.item = item }
 
     func feed(before: Date?) async throws -> FeedPage { FeedPage(items: [item]) }
-    func kudos(_ logID: UUID, on: Bool) async throws -> KudosState { throw CoreAPIError.offline }
+    func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState { throw CoreAPIError.offline }
 
     func me() async throws -> Me { Me(id: UUID(), isGuest: false) }
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse { throw CoreAPIError.offline }

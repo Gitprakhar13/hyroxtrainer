@@ -34,7 +34,8 @@ await sam.call("POST", `/v1/users/${me.id}/follow`);
 await me.call("POST", `/v1/me/follow-requests/${sam.id}/accept`);
 await sam.call("POST", "/v1/logs", { completed_at: "2026-11-28T18:00:00.000Z", status: "completed", kind: "run", duration_minutes: 42, rpe: 7, distance_m: 8000 }, { "idempotency-key": "s1" });
 const feed = JSON.parse(await me.call("GET", "/v1/feed"));
-await me.call("POST", `/v1/workouts/${feed.items[0].id}/kudos`);
+await me.call("PUT", `/v1/workouts/${feed.items[0].id}/reaction`, { emoji: "fire" });
+await me.call("PUT", `/v1/users/${sam.id}/mute`);
 await me.call("POST", "/v1/train-invites", { partner_id: sam.id, starts_at: new Date(Date.now() + 2 * 86400_000).toISOString(), place: "Gym on 5th", note: "Bring chalk" });
 
 const pretty = (s: string) => JSON.stringify(JSON.parse(s), null, 1);

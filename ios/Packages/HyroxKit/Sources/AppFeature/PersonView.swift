@@ -86,6 +86,15 @@ struct PersonView: View {
 
     private var menu: some View {
         Menu {
+            if shown.following == .accepted {
+                Button(shown.muted ? "Unmute Workout Alerts" : "Mute Workout Alerts",
+                       systemImage: shown.muted ? "bell" : "bell.slash") {
+                    Task {
+                        await app.social.setMuted(shown, !shown.muted)
+                        profile = await app.social.profile(person.id)
+                    }
+                }
+            }
             if shown.followsMe == .accepted {
                 Button("Remove Follower", systemImage: "person.fill.xmark") { Task { await app.social.removeFollower(shown) } }
             }

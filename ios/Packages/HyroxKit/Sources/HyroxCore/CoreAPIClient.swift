@@ -90,8 +90,10 @@ public protocol CoreAPI: Sendable {
     func blocked() async throws -> [Person]
     func report(_ id: UUID, reason: ReportReason, details: String?) async throws
     func feed(before: Date?) async throws -> FeedPage
-    /// Give (on) or take back kudos on a workout.
-    func kudos(_ logID: UUID, on: Bool) async throws -> KudosState
+    /// React to someone's workout with an emoji, or take yours back (nil).
+    func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState
+    /// Mute (on) or unmute the pushes about someone's finished workouts.
+    func mute(_ id: UUID, on: Bool) async throws -> Person
     func trainInvites() async throws -> [TrainInvite]
     func sendTrainInvite(_ invite: NewTrainInvite) async throws -> TrainInvite
     func answer(invite id: UUID, _ answer: InviteAnswer) async throws -> TrainInvite
@@ -349,8 +351,15 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
         return try await send("GET", "/v1/feed", query: query)
     }
 
-    public func kudos(_ logID: UUID, on: Bool) async throws -> KudosState {
-        try await send(on ? "POST" : "DELETE", "/v1/workouts/\(logID.apiString)/kudos")
+    public func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState {
+        struct Body: Encodable { var emoji: Reaction }
+        let path = "/v1/workouts/\(logID.apiString)/reaction"
+        if let reaction { return try await send("PUT", path, body: Body(emoji: reaction)) }
+        return try await send("DELETE", path)
+    }
+
+    public func mute(_ id: UUID, on: Bool) async throws -> Person {
+        try await send(on ? "PUT" : "DELETE", "/v1/users/\(id.apiString)/mute")
     }
 
     public func trainInvites() async throws -> [TrainInvite] {

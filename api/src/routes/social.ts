@@ -8,12 +8,24 @@ import { uuidParam } from "./plans.js";
  * Social (plan doc "Social: follow, feed and train together"): find people
  * by name or @username, follow them (profiles are public by default;
  * private accounts approve each follower), a feed of finished workouts
- * with kudos, blocking and reports, and inviting a training partner (a
- * mutual follow) to a session.
+ * with emoji reactions (formerly kudos), a push to followers when someone
+ * finishes a workout (mutable per person), blocking and reports, and
+ * inviting a training partner (a mutual follow) to a session.
  *
  * What another person can see is decided in SQL by social.can_see(). A feed
- * item never carries heart rate, effort, pain flags or notes.
+ * item or push never carries heart rate, effort, pain flags or notes.
  */
+
+/** The reactions people can pick, as stored, and the emoji the app draws. */
+export const REACTIONS = { fire: "🔥", muscle: "💪", clap: "👏", heart: "❤️", party: "🎉", wow: "😮" } as const;
+type Reaction = keyof typeof REACTIONS;
+/** Older app builds give kudos; they count as this reaction. */
+const KUDOS_REACTION: Reaction = "clap";
+
+/** A workout logged this long after it happened sends no push. */
+const WORKOUT_PUSH_MAX_AGE_HOURS = 12;
+/** Workout pushes one follower gets from one person in 24 hours. */
+const WORKOUT_PUSHES_PER_DAY = 2;
 
 type Q = Db | Tx;
 
@@ -26,7 +38,8 @@ function member(c: Context): string {
 
 /** A person as another person sees them: card fields and how they relate. */
 const personColumns = `u.id, p.username, p.display_name, p.is_private, a.updated_at as photo_updated_at, p.avatar_seed,
-       coalesce(fo.status, 'none') as following, coalesce(fb.status, 'none') as follows_me`;
+       coalesce(fo.status, 'none') as following, coalesce(fb.status, 'none') as follows_me,
+       exists (select 1 from social.mutes m where m.user_id = $1 and m.muted_id = u.id) as muted`;
 const personJoins = `join profile.profiles p on p.user_id = u.id
        left join profile.avatars a on a.user_id = u.id
        left join social.follows fo on fo.follower_id = $1 and fo.followee_id = u.id
@@ -70,6 +83,69 @@ async function push(q: Q, to: string, ref: string, title: string, body: string, 
   );
 }
 
+/**
+ * How people reacted to a workout: the total and whether the viewer did
+ * (kudos_count and kudos_by_me, kept for older app builds), the count per
+ * emoji (most first) and the viewer's own.
+ */
+function reactionColumns(log: string, viewer: string) {
+  return `(select count(*)::int from social.reactions r where r.log_id = ${log}) as kudos_count,
+         exists (select 1 from social.reactions r where r.log_id = ${log} and r.user_id = ${viewer}) as kudos_by_me,
+         coalesce((select json_agg(json_build_object('emoji', x.emoji, 'count', x.n) order by x.n desc, x.emoji)
+                     from (select r.emoji, count(*)::int as n from social.reactions r
+                            where r.log_id = ${log} group by r.emoji) x), '[]'::json) as reactions,
+         (select r.emoji from social.reactions r where r.log_id = ${log} and r.user_id = ${viewer}) as my_reaction`;
+}
+
+/**
+ * Tell the people who follow `author` that they finished a workout: one
+ * push per follower who may see their workouts, hasn't muted them, isn't
+ * blocked either way and has a phone. Only for workouts finished in the
+ * last 12 hours, and at most two a day per follower from one person. The
+ * push says what and how long, never heart rate, effort, pain or notes.
+ */
+export async function notifyFollowersOfWorkout(q: Q, author: string, logId: string) {
+  const name = await nameOf(q, author);
+  await q.query(
+    `with log as (
+       select l.id, l.duration_minutes, l.distance_m,
+              coalesce(nullif(s.title, ''), case l.kind when 'run' then 'Run' when 'strength' then 'Strength session'
+                when 'stations' then 'Station session' when 'recovery' then 'Recovery session' else 'Workout' end) as title
+         from training.workout_logs l
+         join identity.users u on u.id = l.user_id
+         left join plans.sessions s on s.id = l.session_id
+        where l.id = $2 and l.user_id = $1 and l.status in ('completed', 'partial') and l.kind <> 'rest'
+          and not u.is_guest and u.deleted_at is null
+          and l.completed_at > now() - make_interval(hours => $4)
+     ), fans as (
+       select f.follower_id as id, coalesce(p.units, 'imperial') as units
+         from social.follows f
+         join identity.users fu on fu.id = f.follower_id and fu.deleted_at is null
+         left join profile.profiles p on p.user_id = f.follower_id
+        where f.followee_id = $1 and f.status = 'accepted'
+          and social.can_see(f.follower_id, $1, 'workouts')
+          and not exists (select 1 from social.mutes m where m.user_id = f.follower_id and m.muted_id = $1)
+          and exists (select 1 from notify.devices d where d.user_id = f.follower_id)
+          and (select count(*) from notify.messages n
+                where n.user_id = f.follower_id and n.kind = 'social' and n.ref like 'workout:%'
+                  and n.data ->> 'user_id' = $1::text and n.created_at > now() - interval '24 hours') < $5
+     )
+     insert into notify.messages (user_id, kind, ref, title, body, data, send_after)
+     select fans.id, 'social', 'workout:' || log.id,
+            left($3 || ' finished a workout', 80),
+            left(concat_ws(' · ', log.title,
+                   case when log.duration_minutes > 0 then log.duration_minutes || ' min' end,
+                   case when log.distance_m > 0 then
+                     case when fans.units = 'metric' then to_char(log.distance_m / 1000.0, 'FM990.0') || ' km'
+                          else to_char(log.distance_m / 1609.344, 'FM990.0') || ' mi' end end), 240),
+            jsonb_build_object('screen', 'feed', 'log_id', log.id, 'user_id', $1::text),
+            notify.social_send_after(fans.id)
+       from log cross join fans
+     on conflict (user_id, kind, ref) do nothing`,
+    [author, logId, name, WORKOUT_PUSH_MAX_AGE_HOURS, WORKOUT_PUSHES_PER_DAY],
+  );
+}
+
 /** Feed items: finished workouts the viewer may see. $1 = viewer. */
 const feedSelect = `
   with visible as (
@@ -84,8 +160,7 @@ const feedSelect = `
   )
   select l.id, l.user_id, l.completed_at, l.kind, l.status, l.duration_minutes, l.distance_m,
          s.title as session_title, s.type as session_type,
-         (select count(*)::int from social.kudos k where k.log_id = l.id) as kudos_count,
-         exists (select 1 from social.kudos k where k.log_id = l.id and k.user_id = $1) as kudos_by_me
+         ${reactionColumns("l.id", "$1")}
     from training.workout_logs l
     join visible v on v.uid = l.user_id
     left join plans.sessions s on s.id = l.session_id
@@ -344,6 +419,26 @@ export function socialRoutes(db: Db) {
     return c.body(null, 204);
   });
 
+  // Mute or unmute someone's workout pushes. Their workouts still show in
+  // the feed, and they aren't told.
+  for (const [method, sql] of [
+    ["put", "insert into social.mutes (user_id, muted_id) values ($1, $2) on conflict do nothing"],
+    ["delete", "delete from social.mutes where user_id = $1 and muted_id = $2"],
+  ] as const) {
+    app[method]("/users/:id/mute", async (c) => {
+      const viewer = member(c);
+      const id = uuidParam(c.req.param("id"));
+      if (id === viewer) throw new ApiError(422, "invalid_request", "You can't mute yourself");
+      return c.json(
+        await tx(db, async (q) => {
+          const target = await person(q, viewer, id);
+          await q.query(sql, [viewer, id]);
+          return { ...target, muted: method === "put" };
+        }),
+      );
+    });
+  }
+
   // People you can train with: you follow each other.
   app.get("/me/partners", async (c) => {
     const viewer = member(c);
@@ -441,34 +536,69 @@ export function socialRoutes(db: Db) {
     return rows[0] as { id: string; user_id: string; session_title: string | null; kind: string };
   }
 
-  async function kudosState(q: Q, viewer: string, logId: string) {
-    const { rows } = await q.query(
-      `select count(*)::int as kudos_count, coalesce(bool_or(user_id = $2), false) as kudos_by_me
-         from social.kudos where log_id = $1`,
-      [logId, viewer],
-    );
+  async function reactionState(q: Q, viewer: string, logId: string) {
+    const { rows } = await q.query(`select ${reactionColumns("$1::uuid", "$2::uuid")}`, [logId, viewer]);
     return rows[0];
   }
 
+  /** Kudos state, as older app builds read it. */
+  async function kudosState(q: Q, viewer: string, logId: string) {
+    const { kudos_count, kudos_by_me } = await reactionState(q, viewer, logId);
+    return { kudos_count, kudos_by_me };
+  }
+
+  /**
+   * Set the viewer's reaction on someone else's workout. The owner gets one
+   * push the first time a person reacts; changing the emoji sends no more.
+   */
+  async function react(q: Q, viewer: string, logId: string, emoji: Reaction, keep = false) {
+    const log = await visibleLog(q, viewer, logId);
+    if (log.user_id === viewer) throw new ApiError(422, "invalid_request", "React to other people's workouts");
+    const { rows } = await q.query(
+      `insert into social.reactions (log_id, user_id, emoji) values ($1, $2, $3)
+       on conflict (log_id, user_id) do update set emoji = case when $4 then social.reactions.emoji else excluded.emoji end
+       returning (xmax = 0) as added`,
+      [logId, viewer, emoji, keep],
+    );
+    if (rows[0]?.added) {
+      const name = await nameOf(q, viewer);
+      const what = log.session_title ?? "workout";
+      await push(q, log.user_id, `kudos:${logId}:${viewer}`, `${name} reacted ${REACTIONS[emoji]}`,
+        `${name} reacted ${REACTIONS[emoji]} to your ${what}`, { screen: "feed", log_id: logId });
+    }
+  }
+
+  const NewReaction = z
+    .object({ emoji: z.enum(Object.keys(REACTIONS) as [Reaction, ...Reaction[]]) })
+    .strict();
+
+  app.put("/workouts/:id/reaction", async (c) => {
+    const viewer = member(c);
+    const id = uuidParam(c.req.param("id"));
+    const { emoji } = NewReaction.parse(await c.req.json());
+    return c.json(
+      await tx(db, async (q) => {
+        await react(q, viewer, id, emoji);
+        return reactionState(q, viewer, id);
+      }),
+    );
+  });
+
+  app.delete("/workouts/:id/reaction", async (c) => {
+    const viewer = member(c);
+    const id = uuidParam(c.req.param("id"));
+    await db.query("delete from social.reactions where log_id = $1 and user_id = $2", [id, viewer]);
+    return c.json(await reactionState(db, viewer, id));
+  });
+
+  // Kudos, for app builds from before reactions: a clap, unless they
+  // already reacted.
   app.post("/workouts/:id/kudos", async (c) => {
     const viewer = member(c);
     const id = uuidParam(c.req.param("id"));
     return c.json(
       await tx(db, async (q) => {
-        const log = await visibleLog(q, viewer, id);
-        if (log.user_id === viewer) throw new ApiError(422, "invalid_request", "Kudos are for other people's workouts");
-        const { rowCount } = await q.query(
-          "insert into social.kudos (log_id, user_id) values ($1, $2) on conflict do nothing",
-          [id, viewer],
-        );
-        if (rowCount) {
-          const name = await nameOf(q, viewer);
-          const what = log.session_title ?? "workout";
-          await push(q, log.user_id, `kudos:${id}:${viewer}`, "Kudos", `${name} gave you kudos for ${what}`, {
-            screen: "feed",
-            log_id: id,
-          });
-        }
+        await react(q, viewer, id, KUDOS_REACTION, true);
         return kudosState(q, viewer, id);
       }),
     );
@@ -477,7 +607,7 @@ export function socialRoutes(db: Db) {
   app.delete("/workouts/:id/kudos", async (c) => {
     const viewer = member(c);
     const id = uuidParam(c.req.param("id"));
-    await db.query("delete from social.kudos where log_id = $1 and user_id = $2", [id, viewer]);
+    await db.query("delete from social.reactions where log_id = $1 and user_id = $2", [id, viewer]);
     return c.json(await kudosState(db, viewer, id));
   });
 

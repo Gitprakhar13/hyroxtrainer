@@ -108,7 +108,7 @@ struct PersonRow<Trailing: View>: View {
     }
 }
 
-/// One finished workout in the feed, with kudos.
+/// One finished workout in the feed, with emoji reactions.
 struct FeedCard: View {
     @Environment(AppModel.self) private var app
     let item: FeedItem
@@ -142,25 +142,26 @@ struct FeedCard: View {
             } else {
                 IconTile(style.0, color: style.1, tint: style.2, size: 42)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                (Text(showsAuthor ? (mine ? "You" : item.user.name) : "").fontWeight(.semibold).foregroundColor(Palette.textPrimary)
-                 + Text(showsAuthor ? " · " : "") + Text(item.completedAt, format: .relative(presentation: .named)))
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                Text(item.title).font(.system(.subheadline, weight: .bold)).lineLimit(2)
-                let detail = item.detail(metric: Locale.current.measurementSystem != .us)
-                if !detail.isEmpty { Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            if mine {
-                if item.kudosCount > 0 {
-                    Label("\(item.kudosCount)", systemImage: "heart.fill")
-                        .font(.system(.footnote, weight: .heavy)).foregroundStyle(Palette.accentText)
-                        .accessibilityLabel("\(item.kudosCount) kudos")
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    (Text(showsAuthor ? (mine ? "You" : item.user.name) : "").fontWeight(.semibold).foregroundColor(Palette.textPrimary)
+                     + Text(showsAuthor ? " · " : "") + Text(item.completedAt, format: .relative(presentation: .named)))
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                    Text(item.title).font(.system(.subheadline, weight: .bold)).lineLimit(2)
+                    let detail = item.detail(metric: Locale.current.measurementSystem != .us)
+                    if !detail.isEmpty { Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
                 }
-            } else {
-                KudosButton(count: item.kudosCount - (item.kudosByMe ? 1 : 0), isOn: item.kudosByMe) {
-                    Task { await app.social.toggleKudos(item) }
+                .accessibilityElement(children: .combine)
+                if item.reactions.total > 0 {
+                    ReactionSummary(state: item.reactions)
+                        .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.pop, value: item.reactions.total > 0)
+            Spacer(minLength: 0)
+            if !mine {
+                ReactButton(state: item.reactions) { reaction in
+                    Task { await app.social.react(item, reaction) }
                 }
             }
         }
@@ -230,32 +231,134 @@ struct InviteCard: View {
     }
 }
 
-/// A heart that pops when tapped, with the kudos count.
-struct KudosButton: View {
-    /// Kudos from everyone else.
-    let count: Int
-    let isOn: Bool
-    let action: () -> Void
+/// The reactions on a workout: one chip per emoji with its count; yours
+/// is tinted.
+struct ReactionSummary: View {
+    let state: ReactionState
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: isOn ? "heart.fill" : "heart")
-                    .font(.system(size: 16, weight: .bold))
-                    .symbolEffect(.bounce, value: isOn)
-                Text("\(count + (isOn ? 1 : 0))").font(.system(.footnote, weight: .heavy)).monospacedDigit()
-                    .contentTransition(.numericText())
+        HStack(spacing: 4) {
+            ForEach(state.reactions, id: \.emoji) { r in
+                let mine = r.emoji == state.myReaction
+                HStack(spacing: 3) {
+                    Text(r.emoji.emoji).font(.system(size: 13))
+                    Text("\(r.count)").font(.system(.caption, weight: .heavy)).monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                .padding(.horizontal, 8)
+                .frame(minHeight: 24)
+                .foregroundStyle(mine ? Palette.accentText : Palette.textSecondary)
+                .background(mine ? Palette.blueTint : Palette.fill, in: Capsule())
+                .overlay(Capsule().stroke(mine ? Palette.accent.opacity(0.5) : .clear, lineWidth: 1))
+                .transition(.scale.combined(with: .opacity))
             }
-            .padding(.horizontal, 10)
-            .frame(minWidth: 48, minHeight: 44)
-            .foregroundStyle(isOn ? Palette.onAccent : Palette.accentText)
-            .background(isOn ? Palette.accent : Palette.blueTint, in: Capsule())
+        }
+        .animation(Motion.pop, value: state)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Reactions: " + state.reactions.map { "\($0.count) \($0.emoji.label)" }.joined(separator: ", "))
+    }
+}
+
+/// React to someone's workout: tap for the emoji picker. Shows your
+/// reaction once you've picked one.
+struct ReactButton: View {
+    let state: ReactionState
+    let action: (Reaction?) -> Void
+    @State private var picking = false
+
+    var body: some View {
+        Button { picking = true } label: {
+            ZStack {
+                if let mine = state.myReaction {
+                    Text(mine.emoji).font(.system(size: 22)).transition(.scale.combined(with: .opacity))
+                } else {
+                    Image(systemName: "face.smiling").font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Palette.accentText)
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "plus").font(.system(size: 8, weight: .black))
+                                .foregroundStyle(Palette.onAccent)
+                                .frame(width: 13, height: 13).background(Palette.accent, in: Circle())
+                                .offset(x: 5, y: -4)
+                        }
+                }
+            }
+            .frame(width: 44, height: 44)
+            .background(state.myReaction == nil ? Palette.blueTint : Palette.accent.opacity(0.16), in: Circle())
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .animation(Motion.pop, value: isOn)
-        .sensoryFeedback(.impact(weight: .light), trigger: isOn)
-        .accessibilityLabel(isOn ? "Kudos given" : "Give kudos")
-        .accessibilityValue("\(count + (isOn ? 1 : 0))")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .animation(Motion.pop, value: state.myReaction)
+        .sensoryFeedback(.impact(weight: .light), trigger: state.myReaction)
+        .popover(isPresented: $picking, arrowEdge: .bottom) {
+            ReactionPicker(selected: state.myReaction) { reaction in
+                picking = false
+                action(reaction)
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+        .accessibilityLabel(state.myReaction.map { "Your reaction, \($0.label)" } ?? "React")
+        .accessibilityHint("Pick an emoji")
+    }
+}
+
+/// The six emoji in a row. Tapping the one you picked takes it back.
+struct ReactionPicker: View {
+    let selected: Reaction?
+    let pick: (Reaction?) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(Reaction.allCases.enumerated()), id: \.element) { i, reaction in
+                let on = reaction == selected
+                Button { pick(on ? nil : reaction) } label: {
+                    Text(reaction.emoji).font(.system(size: 28))
+                        .frame(width: 46, height: 46)
+                        .background(on ? Palette.blueTint : .clear, in: Circle())
+                        .overlay(Circle().stroke(on ? Palette.accent : .clear, lineWidth: 2))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(ReactionPressStyle())
+                .popIn(delay: Double(i) * 0.03)
+                .accessibilityLabel(reaction.label)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityHint(on ? "Takes your reaction back" : "")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+}
+
+/// Emoji grow a little under your finger.
+private struct ReactionPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 1.25 : 1)
+            .animation(Motion.pop, value: configuration.isPressed)
+    }
+}
+
+/// Mute or unmute the pushes about someone's finished workouts: a bell.
+struct MuteButton: View {
+    @Environment(AppModel.self) private var app
+    let person: Person
+
+    var body: some View {
+        Button {
+            Task { await app.social.setMuted(person, !person.muted) }
+        } label: {
+            Image(systemName: person.muted ? "bell.slash.fill" : "bell.fill")
+                .font(.system(size: 14, weight: .bold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(person.muted ? Palette.textSecondary : Palette.accentText)
+                .frame(width: 36, height: 36)
+                .background(person.muted ? Palette.fill : Palette.blueTint, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: person.muted)
+        .accessibilityLabel(person.muted ? "Workout alerts from \(person.name) are off" : "Workout alerts from \(person.name) are on")
+        .accessibilityHint(person.muted ? "Turns them on" : "Mutes them. They aren't told.")
     }
 }
