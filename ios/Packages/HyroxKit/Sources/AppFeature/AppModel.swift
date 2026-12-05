@@ -2,6 +2,7 @@ import AuthKit
 import Foundation
 import HyroxCore
 import Observation
+import WorkoutActivity
 
 /// Top-level app state: config, local store, auth and app-wide sheets.
 @MainActor
@@ -26,6 +27,8 @@ public final class AppModel {
     public var intakeAfterSignUp = false
     /// The three quick steps that build the person's own plan.
     public var showIntake = false
+    /// The workout on screen, for the lock screen's Pause and Next.
+    var activeWorkout: WorkoutRun?
 
     public init(config: AppConfig?, configProblem: String?, store: LocalStore, backend: any AuthBackend,
                 api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer(),
@@ -63,6 +66,21 @@ public final class AppModel {
                 social.reset()
                 Task { await reminders.clear() }
             }
+        }
+        WorkoutCommandCenter.handler = { [weak self] command in
+            self?.handleWorkout(command)
+        }
+    }
+
+    /// A lock screen button. With no workout open (the app was closed since),
+    /// the stale Live Activity is cleared instead.
+    func handleWorkout(_ command: WorkoutCommand) {
+        if let activeWorkout {
+            activeWorkout.handle(command)
+        } else {
+            #if canImport(ActivityKit) && os(iOS)
+            LiveWorkoutActivity.endAll()
+            #endif
         }
     }
 
@@ -108,6 +126,10 @@ public final class AppModel {
             let api = config.coreAPIURL.map { url in
                 CoreAPIClient(baseURL: url, token: { await backend.accessToken() })
             }
+            #if canImport(ActivityKit) && os(iOS)
+            // A workout left on the lock screen by an app that was closed.
+            LiveWorkoutActivity.endAll()
+            #endif
             return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live(),
                             notifications: .live(api: api), reminderScheduler: ReminderModel.liveScheduler)
         } catch {

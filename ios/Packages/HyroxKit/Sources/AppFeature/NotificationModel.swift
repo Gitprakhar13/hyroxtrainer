@@ -150,7 +150,9 @@ public final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
 
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        // Step cues are for a locked phone; the workout screen shows its own.
+        if notification.request.content.userInfo["kind"] as? String == WorkoutCues.kind { return [] }
+        return [.banner, .sound, .list]
     }
 
     public nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
