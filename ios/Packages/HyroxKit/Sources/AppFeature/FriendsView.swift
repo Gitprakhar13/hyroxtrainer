@@ -1,5 +1,6 @@
 import AuthKit
 import DesignSystem
+import HyroxCore
 import SwiftUI
 
 /// Friends (V4): the live tab for signed-up people, else a preview with
