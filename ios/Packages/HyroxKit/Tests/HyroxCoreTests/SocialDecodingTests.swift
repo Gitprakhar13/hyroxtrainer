@@ -14,8 +14,9 @@ final class SocialDecodingTests: XCTestCase {
         XCTAssertEqual(item.user.name, "Sam Rivera")
         XCTAssertEqual(item.user.handle, "@sam_rivera")
         XCTAssertTrue(item.user.isPartner)
-        XCTAssertEqual(item.kudosCount, 1)
-        XCTAssertTrue(item.kudosByMe)
+        XCTAssertEqual(item.reactions.reactions, [ReactionCount(emoji: .fire, count: 1)])
+        XCTAssertEqual(item.reactions.myReaction, .fire)
+        XCTAssertTrue(item.user.muted)
         XCTAssertEqual(item.title, "Run")
         XCTAssertEqual(item.detail(metric: true), "42 min · 8.0 km")
         XCTAssertEqual(item.detail(metric: false), "42 min · 5.0 mi")
@@ -56,6 +57,20 @@ final class SocialDecodingTests: XCTestCase {
         XCTAssertNotNil(body["partner_id"])
         XCTAssertEqual(body["starts_at"] as? String, "2027-01-15T08:00:00Z")
         XCTAssertNil(body["session_id"])
+    }
+
+    func testReactionsFromOlderServersAndUnknownEmoji() throws {
+        let person = #"{"id": "6f1c1d5e-7c7e-4a4e-9a51-2f0c8f8f1a11"}"#
+        let old = #"{"id": "0a1c1d5e-7c7e-4a4e-9a51-2f0c8f8f1a11", "user": \#(person), "completed_at": "2026-12-05T10:00:00.000Z", "kind": "run", "kudos_count": 3, "kudos_by_me": true}"#
+        let item = try CoreAPIClient.decoder.decode(FeedItem.self, from: Data(old.utf8))
+        XCTAssertEqual(item.reactions, ReactionState(reactions: [.init(emoji: .clap, count: 3)], myReaction: .clap))
+        XCTAssertFalse(item.user.muted)
+
+        let future = #"{"reactions": [{"emoji": "unicorn", "count": 2}, {"emoji": "heart", "count": 1}], "my_reaction": "unicorn"}"#
+        let state = try CoreAPIClient.decoder.decode(ReactionState.self, from: Data(future.utf8))
+        XCTAssertEqual(state.reactions, [ReactionCount(emoji: .heart, count: 1)])
+        XCTAssertNil(state.myReaction)
+        XCTAssertEqual(state.total, 1)
     }
 
     func testNamesAndInitials() {

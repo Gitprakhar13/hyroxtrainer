@@ -314,7 +314,14 @@ struct PeopleListView: View {
                 .accessibilityLabel("Options for \(person.name)")
             }
         case .following:
-            PersonRow(person: person) { FollowButton(person: current(person)) }
+            let now = current(person)
+            PersonRow(person: now) {
+                HStack(spacing: 2) {
+                    // Bell: workout pushes from them on or off.
+                    if now.following == .accepted { MuteButton(person: now) }
+                    FollowButton(person: now)
+                }
+            }
         case .blocked:
             HStack(spacing: 12) {
                 PersonAvatar(person: person, size: 44)

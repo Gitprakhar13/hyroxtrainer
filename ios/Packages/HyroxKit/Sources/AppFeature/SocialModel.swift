@@ -246,25 +246,38 @@ public final class SocialModel {
         } != nil
     }
 
-    // MARK: Kudos
+    // MARK: Reactions and muting
 
-    /// Optimistic: the heart pops at once and goes back if the call fails.
-    public func toggleKudos(_ item: FeedItem) async {
+    /// React to a workout with an emoji, or take yours back (nil).
+    /// Optimistic: the emoji shows at once and goes back if the call fails.
+    public func react(_ item: FeedItem, _ reaction: Reaction?) async {
         guard let api, let i = feed.firstIndex(where: { $0.id == item.id }) else { return }
-        let on = !feed[i].kudosByMe
-        feed[i].kudosByMe = on
-        feed[i].kudosCount += on ? 1 : -1
+        let before = feed[i].reactions
+        feed[i].reactions = before.setting(reaction)
         do {
-            let state = try await api.kudos(item.id, on: on)
-            if let j = feed.firstIndex(where: { $0.id == item.id }) {
-                feed[j].kudosByMe = state.kudosByMe
-                feed[j].kudosCount = state.kudosCount
-            }
+            let state = try await api.react(item.id, with: reaction)
+            if let j = feed.firstIndex(where: { $0.id == item.id }) { feed[j].reactions = state }
+            errorMessage = nil
         } catch {
-            if let j = feed.firstIndex(where: { $0.id == item.id }) {
-                feed[j].kudosByMe = !on
-                feed[j].kudosCount += on ? -1 : 1
-            }
+            if let j = feed.firstIndex(where: { $0.id == item.id }) { feed[j].reactions = before }
+            errorMessage = Self.message(error)
+        }
+    }
+
+    /// Mute or unmute the pushes about someone's finished workouts. Shows
+    /// at once and goes back if the call fails.
+    public func setMuted(_ person: Person, _ on: Bool) async {
+        guard let api else { return }
+        var flipped = person
+        flipped.muted = on
+        replace(flipped)
+        do {
+            replace(try await api.mute(person.id, on: on))
+            errorMessage = nil
+        } catch {
+            var back = person
+            back.muted = !on
+            replace(back)
             errorMessage = Self.message(error)
         }
     }
@@ -318,6 +331,7 @@ public final class SocialModel {
     private func replace(_ person: Person) {
         for i in results.indices where results[i].id == person.id { results[i] = person }
         for i in following.indices where following[i].id == person.id { following[i] = person }
+        for i in partners.indices where partners[i].id == person.id { partners[i] = person }
         for i in feed.indices where feed[i].user.id == person.id { feed[i].user = person }
     }
 

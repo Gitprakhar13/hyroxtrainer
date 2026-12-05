@@ -1,7 +1,7 @@
 import Foundation
 
 // Social (api/openapi.yaml, "Social"): find people, follow them, a feed of
-// their finished workouts with kudos, and train-together invites. What the
+// their finished workouts with emoji reactions, and train-together invites. What the
 // server sends about another person never includes heart rate, effort,
 // pain flags, notes or health data.
 
@@ -21,9 +21,12 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
     public var following: FollowState
     /// Them -> you.
     public var followsMe: FollowState
+    /// You muted the pushes about their finished workouts.
+    public var muted: Bool
 
     public init(id: UUID, username: String? = nil, displayName: String? = nil, isPrivate: Bool = false,
-                photoUpdatedAt: Date? = nil, following: FollowState = .none, followsMe: FollowState = .none) {
+                photoUpdatedAt: Date? = nil, following: FollowState = .none, followsMe: FollowState = .none,
+                muted: Bool = false) {
         self.id = id
         self.username = username
         self.displayName = displayName
@@ -31,9 +34,10 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         self.photoUpdatedAt = photoUpdatedAt
         self.following = following
         self.followsMe = followsMe
+        self.muted = muted
     }
 
-    enum CodingKeys: String, CodingKey { case id, username, displayName, isPrivate, photoUpdatedAt, following, followsMe }
+    enum CodingKeys: String, CodingKey { case id, username, displayName, isPrivate, photoUpdatedAt, following, followsMe, muted }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -44,6 +48,7 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         photoUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .photoUpdatedAt)
         following = try c.decodeIfPresent(FollowState.self, forKey: .following) ?? .none
         followsMe = try c.decodeIfPresent(FollowState.self, forKey: .followsMe) ?? .none
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
     }
 
     /// The name to show: their name, else @username.
@@ -157,6 +162,105 @@ public struct PersonProfile: Codable, Equatable, Sendable {
     }
 }
 
+/// The emoji people can react to a workout with. The server stores the
+/// name; the app draws the emoji.
+public enum Reaction: String, Codable, CaseIterable, Identifiable, Sendable {
+    case fire, muscle, clap, heart, party, wow
+
+    public var id: String { rawValue }
+
+    public var emoji: String {
+        switch self {
+        case .fire: "🔥"
+        case .muscle: "💪"
+        case .clap: "👏"
+        case .heart: "❤️"
+        case .party: "🎉"
+        case .wow: "😮"
+        }
+    }
+
+    /// For VoiceOver.
+    public var label: String {
+        switch self {
+        case .fire: "Fire"
+        case .muscle: "Strong"
+        case .clap: "Clap"
+        case .heart: "Love"
+        case .party: "Celebrate"
+        case .wow: "Wow"
+        }
+    }
+}
+
+/// How many people reacted with one emoji.
+public struct ReactionCount: Codable, Equatable, Hashable, Sendable {
+    public var emoji: Reaction
+    public var count: Int
+
+    public init(emoji: Reaction, count: Int) {
+        self.emoji = emoji
+        self.count = count
+    }
+}
+
+/// Reactions on a workout: the counts per emoji (most first) and yours.
+public struct ReactionState: Codable, Equatable, Sendable {
+    public var reactions: [ReactionCount]
+    public var myReaction: Reaction?
+
+    public init(reactions: [ReactionCount] = [], myReaction: Reaction? = nil) {
+        self.reactions = reactions
+        self.myReaction = myReaction
+    }
+
+    enum CodingKeys: String, CodingKey { case reactions, myReaction, kudosCount, kudosByMe }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // An emoji this build doesn't know is left out rather than failing.
+        struct Loose: Decodable { var emoji: String; var count: Int }
+        let loose: [Loose]? = try? c.decodeIfPresent([Loose].self, forKey: .reactions)
+        if let loose {
+            reactions = loose.compactMap { r in Reaction(rawValue: r.emoji).map { ReactionCount(emoji: $0, count: r.count) } }
+        } else {
+            // A server from before reactions: kudos count as claps.
+            let count = try c.decodeIfPresent(Int.self, forKey: .kudosCount) ?? 0
+            reactions = count > 0 ? [ReactionCount(emoji: .clap, count: count)] : []
+        }
+        let mine: String? = try? c.decodeIfPresent(String.self, forKey: .myReaction)
+        if let mine { myReaction = Reaction(rawValue: mine) } else {
+            myReaction = (try c.decodeIfPresent(Bool.self, forKey: .kudosByMe) ?? false) ? .clap : nil
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(reactions, forKey: .reactions)
+        try c.encodeIfPresent(myReaction, forKey: .myReaction)
+    }
+
+    /// Everyone's reactions together.
+    public var total: Int { reactions.reduce(0) { $0 + $1.count } }
+
+    /// The state after you react with `reaction` (nil takes yours back),
+    /// for showing a tap at once before the server answers.
+    public func setting(_ reaction: Reaction?) -> ReactionState {
+        var counts = Dictionary(uniqueKeysWithValues: reactions.map { ($0.emoji, $0.count) })
+        if let old = myReaction { counts[old, default: 1] -= 1 }
+        if let reaction { counts[reaction, default: 0] += 1 }
+        let order = Dictionary(uniqueKeysWithValues: reactions.enumerated().map { ($1.emoji, $0) })
+        let list = counts.filter { $0.value > 0 }.map { ReactionCount(emoji: $0.key, count: $0.value) }
+            .sorted { a, b in
+                if a.count != b.count { return a.count > b.count }
+                let oa = order[a.emoji] ?? Int.max, ob = order[b.emoji] ?? Int.max
+                if oa != ob { return oa < ob }
+                return a.emoji.rawValue < b.emoji.rawValue
+            }
+        return ReactionState(reactions: list, myReaction: reaction)
+    }
+}
+
 /// A finished workout in the feed.
 public struct FeedItem: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -169,12 +273,12 @@ public struct FeedItem: Codable, Identifiable, Equatable, Sendable {
     public var distanceM: Int?
     public var sessionTitle: String?
     public var sessionType: String?
-    public var kudosCount: Int
-    public var kudosByMe: Bool
+    /// Who reacted with what, and your own reaction.
+    public var reactions: ReactionState
 
     public init(id: UUID, user: Person, completedAt: Date, kind: String, status: String = "completed",
                 durationMinutes: Int? = nil, distanceM: Int? = nil, sessionTitle: String? = nil, sessionType: String? = nil,
-                kudosCount: Int = 0, kudosByMe: Bool = false) {
+                reactions: ReactionState = ReactionState()) {
         self.id = id
         self.user = user
         self.completedAt = completedAt
@@ -184,8 +288,40 @@ public struct FeedItem: Codable, Identifiable, Equatable, Sendable {
         self.distanceM = distanceM
         self.sessionTitle = sessionTitle
         self.sessionType = sessionType
-        self.kudosCount = kudosCount
-        self.kudosByMe = kudosByMe
+        self.reactions = reactions
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, user, completedAt, kind, status, durationMinutes, distanceM, sessionTitle, sessionType
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        user = try c.decode(Person.self, forKey: .user)
+        completedAt = try c.decode(Date.self, forKey: .completedAt)
+        kind = try c.decode(String.self, forKey: .kind)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "completed"
+        durationMinutes = try c.decodeIfPresent(Int.self, forKey: .durationMinutes)
+        distanceM = try c.decodeIfPresent(Int.self, forKey: .distanceM)
+        sessionTitle = try c.decodeIfPresent(String.self, forKey: .sessionTitle)
+        sessionType = try c.decodeIfPresent(String.self, forKey: .sessionType)
+        // reactions and my_reaction sit beside the other fields.
+        reactions = try ReactionState(from: decoder)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(user, forKey: .user)
+        try c.encode(completedAt, forKey: .completedAt)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(durationMinutes, forKey: .durationMinutes)
+        try c.encodeIfPresent(distanceM, forKey: .distanceM)
+        try c.encodeIfPresent(sessionTitle, forKey: .sessionTitle)
+        try c.encodeIfPresent(sessionType, forKey: .sessionType)
+        try reactions.encode(to: encoder)
     }
 
     public var trainingKind: TrainingKind? { TrainingKind(rawValue: kind) }
@@ -217,16 +353,6 @@ public struct FeedPage: Codable, Equatable, Sendable {
     public init(items: [FeedItem], nextBefore: Date? = nil) {
         self.items = items
         self.nextBefore = nextBefore
-    }
-}
-
-public struct KudosState: Codable, Equatable, Sendable {
-    public var kudosCount: Int
-    public var kudosByMe: Bool
-
-    public init(kudosCount: Int, kudosByMe: Bool) {
-        self.kudosCount = kudosCount
-        self.kudosByMe = kudosByMe
     }
 }
 
@@ -338,7 +464,8 @@ public extension CoreAPI {
     func blocked() async throws -> [Person] { [] }
     func report(_ id: UUID, reason: ReportReason, details: String?) async throws { throw CoreAPIError.notConfigured }
     func feed(before: Date?) async throws -> FeedPage { FeedPage(items: []) }
-    func kudos(_ logID: UUID, on: Bool) async throws -> KudosState { throw CoreAPIError.notConfigured }
+    func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState { throw CoreAPIError.notConfigured }
+    func mute(_ id: UUID, on: Bool) async throws -> Person { throw CoreAPIError.notConfigured }
     func trainInvites() async throws -> [TrainInvite] { [] }
     func sendTrainInvite(_ invite: NewTrainInvite) async throws -> TrainInvite { throw CoreAPIError.notConfigured }
     func answer(invite id: UUID, _ answer: InviteAnswer) async throws -> TrainInvite { throw CoreAPIError.notConfigured }

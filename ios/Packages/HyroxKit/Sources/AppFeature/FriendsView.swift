@@ -19,10 +19,10 @@ struct FriendsView: View {
 /// What the Friends tab looks like, with sample people, clearly marked.
 struct FriendsPreview: View {
     @Environment(AppModel.self) private var app
-    @State private var kudos: Set<Int> = []
+    @State private var reactions: [Int: ReactionState] = [:]
 
     private struct Person { let initials, name: String; let done: Int; let ring, fg, bg: Color }
-    private struct Post { let id: Int; let who, when, what, symbol: String; let fg, bg: Color; let count: Int }
+    private struct Post { let id: Int; let who, when, what, symbol: String; let fg, bg: Color; let reactions: ReactionState }
 
     private let people: [Person] = [
         Person(initials: "SR", name: "Sam", done: 5, ring: Palette.stations[4], fg: Palette.tealText, bg: Palette.tealTint),
@@ -33,11 +33,14 @@ struct FriendsPreview: View {
 
     private let feed: [Post] = [
         Post(id: 1, who: "Sam", when: "2 h ago", what: "SkiErg 1 km best: 3:52", symbol: "trophy.fill",
-             fg: Palette.green, bg: Palette.greenTint, count: 4),
+             fg: Palette.green, bg: Palette.greenTint,
+             reactions: ReactionState(reactions: [.init(emoji: .fire, count: 3), .init(emoji: .clap, count: 1)])),
         Post(id: 2, who: "Priya", when: "Yesterday", what: "Full Hyrox sim · 1:31:40", symbol: "bolt.fill",
-             fg: Palette.sim, bg: Palette.simTint, count: 7),
+             fg: Palette.sim, bg: Palette.simTint,
+             reactions: ReactionState(reactions: [.init(emoji: .muscle, count: 4), .init(emoji: .party, count: 3)])),
         Post(id: 3, who: "Dan", when: "Tuesday", what: "Long run · 16 km", symbol: "figure.run",
-             fg: Palette.accent, bg: Palette.blueTint, count: 2),
+             fg: Palette.accent, bg: Palette.blueTint,
+             reactions: ReactionState(reactions: [.init(emoji: .heart, count: 2)])),
     ]
 
     var body: some View {
@@ -111,15 +114,17 @@ struct FriendsPreview: View {
                 ForEach(Array(feed.enumerated()), id: \.element.id) { i, post in
                     HStack(spacing: 12) {
                         IconTile(post.symbol, color: post.fg, tint: post.bg, size: 42)
-                        VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.semibold).foregroundColor(Palette.textPrimary) + Text(" · \(post.when)"))
-                                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                            Text(post.what).font(.system(.subheadline, weight: .bold))
+                        let state = reactions[post.id] ?? post.reactions
+                        VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                (Text(post.who).fontWeight(.semibold).foregroundColor(Palette.textPrimary) + Text(" · \(post.when)"))
+                                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                                Text(post.what).font(.system(.subheadline, weight: .bold))
+                            }
+                            ReactionSummary(state: state)
                         }
                         Spacer()
-                        KudosButton(count: post.count, isOn: kudos.contains(post.id)) {
-                            if kudos.contains(post.id) { kudos.remove(post.id) } else { kudos.insert(post.id) }
-                        }
+                        ReactButton(state: state) { reactions[post.id] = state.setting($0) }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)

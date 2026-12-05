@@ -271,7 +271,7 @@ struct ProfileView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes your account, plans, workouts, health answers, photo, follows and kudos from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
+            Text("This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
         }
     }
 
