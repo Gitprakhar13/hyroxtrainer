@@ -5,23 +5,16 @@ import SwiftUI
 // Shared pieces for the Friends tab, profiles and train together (V4:
 // blue, teal and green, playful cards, 44 pt targets).
 
-/// Their photo, else initials on a tint picked from their id.
+/// Their photo (picked, or made with Apple Intelligence), else the playful
+/// avatar drawn from their seed, which looks the same on every phone.
 struct PersonAvatar: View {
     @Environment(AppModel.self) private var app
     let person: Person
     var size: CGFloat = 44
 
-    private var tints: (Color, Color) {
-        let options: [(Color, Color)] = [(Palette.accentText, Palette.blueTint), (Palette.tealText, Palette.tealTint),
-                                         (Palette.greenText, Palette.greenTint), (Palette.sim, Palette.simTint)]
-        let n = person.id.uuidString.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return options[n % options.count]
-    }
-
     var body: some View {
         ZStack {
-            Circle().fill(tints.1)
-            Text(person.initials).font(.system(size: size * 0.34, weight: .heavy)).foregroundStyle(tints.0)
+            PlayfulAvatar(art: person.avatarArt, size: size)
             if let data = app.social.photos[person.id], let image = Image(photoData: data) {
                 image.resizable().scaledToFill().transition(.opacity)
             }

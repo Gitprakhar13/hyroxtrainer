@@ -605,6 +605,17 @@ describe("account", () => {
     expect((await call(u, "GET", "/v1/me")).body.photo_updated_at).toBeNull();
   });
 
+  it("gives everyone a drawn-avatar seed that Shuffle can change", async () => {
+    const u = await newUser();
+    const other = await newUser();
+    const seed = (await call(u, "GET", "/v1/me")).body.avatar_seed;
+    expect(Number.isInteger(seed) && seed >= 0).toBe(true);
+    expect((await call(other, "GET", "/v1/me")).body.avatar_seed).not.toBe(seed);
+    expect((await call(u, "PATCH", "/v1/me", { avatar_seed: 42 })).body.avatar_seed).toBe(42);
+    expect((await call(u, "PATCH", "/v1/me", { avatar_seed: -1 })).status).toBe(400);
+    expect((await call(u, "PATCH", "/v1/me", { avatar_seed: 1.5 })).status).toBe(400);
+  });
+
   it("deletes the account and everything in it", async () => {
     const u = await newUser();
     await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "2026-11" });

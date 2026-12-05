@@ -95,6 +95,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
         if let name = patch.displayName { profile.displayName = name }
         if let source = patch.nameSource { profile.nameSource = source }
+        if let seed = patch.avatarSeed { profile.avatarSeed = seed }
         return profile
     }
 

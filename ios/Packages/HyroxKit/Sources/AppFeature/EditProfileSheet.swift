@@ -19,6 +19,7 @@ struct EditProfileSheet: View {
     @State private var username = ""
     @State private var choice: NameChoice = .custom
     @State private var photoProblem: String?
+    @State private var bounce = false
 
     var body: some View {
         let profile = app.profile
@@ -28,20 +29,42 @@ struct EditProfileSheet: View {
                 Section {
                     HStack {
                         Spacer()
-                        VStack(spacing: 10) {
-                            UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo)
-                            PhotoPickerButton(title: hasPhoto ? "Change Photo" : "Add Photo") { data in
+                        VStack(spacing: 12) {
+                            UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo, seed: profile.me?.avatarSeed)
+                                .scaleEffect(bounce ? 1.08 : 1)
+                                .animation(Motion.pop, value: bounce)
+                            if !hasPhoto, profile.me?.avatarSeed != nil {
+                                Button {
+                                    Task {
+                                        if await profile.shuffleAvatar() { bounce.toggle() }
+                                    }
+                                } label: {
+                                    Label("Shuffle", systemImage: "dice.fill").font(.headline)
+                                }
+                                .buttonStyle(.borderless)
+                                .sensoryFeedback(.impact(flexibility: .soft), trigger: profile.me?.avatarSeed)
+                            }
+                            if let art = profile.avatarArt {
+                                AIAvatarButtonIfSupported(art: art) { jpeg in
+                                    _ = await profile.setPhoto(jpeg)
+                                }
+                            }
+                            PhotoPickerButton(title: hasPhoto ? "Change Photo" : "Use a Photo") { data in
                                 await upload(data)
                             }
+                            .buttonStyle(.borderless)
                             if profile.photo != nil {
-                                Button("Remove Photo", role: .destructive) {
+                                Button("Use My Playful Avatar") {
                                     Task { _ = await profile.removePhoto() }
                                 }
+                                .buttonStyle(.borderless)
                                 .font(Typo.caption)
                             }
                             if let photoProblem {
                                 Text(photoProblem).font(Typo.caption).foregroundStyle(Palette.warning)
                             }
+                            Text("Friends see the same avatar you do.")
+                                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                         Spacer()
                     }
