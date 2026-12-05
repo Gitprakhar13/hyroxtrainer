@@ -29,16 +29,13 @@ struct LiveFriendsView: View {
             if isSearching {
                 searchResults
             } else {
+                if !social.following.isEmpty { followingCarousel }
                 if social.requests.count > 0 { requestsBanner.popIn() }
                 if !social.upcoming.isEmpty {
                     SectionTitle(title: "Train together")
                     ForEach(Array(social.upcoming.enumerated()), id: \.element.id) { i, invite in
                         InviteCard(invite: invite).riseIn(i, delay: 0.1)
                     }
-                }
-                if !rings.isEmpty {
-                    SectionTitle(title: "This week", detail: "sessions done")
-                    ringRow
                 }
                 if social.feed.isEmpty {
                     if social.hasLoaded { emptyState.riseIn(delay: 0.2) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -146,42 +143,39 @@ struct LiveFriendsView: View {
         .buttonStyle(.plain)
     }
 
-    private var rings: [(Person, PersonProfile.Week)] {
-        social.following.compactMap { p in social.weeks[p.id].map { (p, $0) } }
-    }
-
-    private var ringRow: some View {
+    /// Everyone you follow as small round thumbnails, each with this week's
+    /// ring (sessions done of planned) when they share it. Tap for their
+    /// profile; the last bubble finds more people.
+    private var followingCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(rings.enumerated()), id: \.element.0.id) { i, pair in
-                    let (person, week) = pair
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(Array(social.following.enumerated()), id: \.element.id) { i, person in
                     NavigationLink(value: person) {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                Circle().stroke(Palette.fill, lineWidth: 4)
-                                DrawnArc(fraction: week.planned > 0 ? min(1, Double(week.done) / Double(week.planned)) : 0,
-                                         color: week.done >= week.planned ? Palette.green : Palette.accent,
-                                         delay: 0.16 + Double(i) * 0.06)
-                                PersonAvatar(person: person, size: 36)
-                            }
-                            .frame(width: 52, height: 52)
-                            Text(person.displayName?.split(separator: " ").first.map(String.init) ?? person.name)
-                                .font(.system(.footnote, weight: .bold)).lineLimit(1)
-                            Text("\(week.done) of \(week.planned)").font(.system(.caption, weight: .semibold))
-                                .foregroundStyle(week.done >= week.planned ? Palette.greenText : Palette.accentText)
-                        }
-                        .frame(width: 84)
-                        .padding(.vertical, 12)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        FollowingThumb(person: person, week: social.weeks[person.id], index: i)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(person.name), \(week.done) of \(week.planned) sessions this week")
-                    .popIn(delay: 0.16 + Double(i) * 0.06)
+                    .buttonStyle(BouncyPress())
+                    .popIn(delay: 0.05 + Double(min(i, 8)) * 0.05)
                 }
+                Button { searching = true } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "plus").font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(Palette.accentText)
+                            .frame(width: 58, height: 58)
+                            .background(Palette.blueTint, in: Circle())
+                            .overlay(Circle().strokeBorder(Palette.accent.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
+                        Text("Find").font(.system(.caption, weight: .bold)).foregroundStyle(Palette.accentText)
+                    }
+                    .frame(width: 64)
+                }
+                .buttonStyle(BouncyPress())
+                .accessibilityLabel("Find people to follow")
+                .popIn(delay: 0.05 + Double(min(social.following.count, 8)) * 0.05)
             }
+            .padding(.vertical, 4)
         }
         .scrollClipDisabled()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("People you follow")
     }
 
     private var emptyState: some View {
@@ -347,5 +341,64 @@ struct PeopleListView: View {
             people = app.social.following
         case .blocked: people = await app.social.blockedList() ?? people
         }
+    }
+}
+
+/// One person in the Following carousel: their avatar inside this week's
+/// ring, and their first name.
+private struct FollowingThumb: View {
+    let person: Person
+    let week: PersonProfile.Week?
+    let index: Int
+
+    private var fraction: Double {
+        guard let week, week.planned > 0 else { return 0 }
+        return min(1, Double(week.done) / Double(week.planned))
+    }
+
+    private var done: Bool { week.map { $0.planned > 0 && $0.done >= $0.planned } ?? false }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Palette.fill, lineWidth: 3)
+                if week != nil {
+                    DrawnArc(fraction: fraction, color: done ? Palette.green : Palette.accent, lineWidth: 3,
+                             delay: 0.2 + Double(min(index, 8)) * 0.05)
+                }
+                PersonAvatar(person: person, size: 50)
+            }
+            .frame(width: 58, height: 58)
+            .overlay(alignment: .bottomTrailing) {
+                if done {
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(Palette.green, in: Circle())
+                        .overlay(Circle().stroke(Palette.background, lineWidth: 2))
+                }
+            }
+            Text(person.displayName?.split(separator: " ").first.map(String.init) ?? person.name)
+                .font(.system(.caption, weight: .bold)).lineLimit(1)
+                .foregroundStyle(Palette.textPrimary)
+        }
+        .frame(width: 64)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var label: String {
+        guard let week else { return person.name }
+        return "\(person.name), \(week.done) of \(week.planned) sessions this week"
+    }
+}
+
+/// Squish on press, spring back: the V4 playful bounce.
+private struct BouncyPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .animation(Motion.pop, value: configuration.isPressed)
     }
 }

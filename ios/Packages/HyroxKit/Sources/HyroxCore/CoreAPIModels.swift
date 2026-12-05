@@ -81,6 +81,8 @@ public struct Me: Decodable, Equatable, Sendable {
     public var nameSource: String?
     /// Set when the person picked an account photo (GET /v1/me/photo).
     public var photoUpdatedAt: Date?
+    /// Seed of the drawn avatar shown when there is no photo (AvatarArt).
+    public var avatarSeed: Int?
     public var activePlanId: UUID?
     /// Social: followers need approval. Off by default. Older servers leave it out.
     public var isPrivate: Bool?
@@ -89,9 +91,10 @@ public struct Me: Decodable, Equatable, Sendable {
 
     public init(id: UUID, isGuest: Bool, email: String? = nil, username: String? = nil, displayName: String? = nil,
                 nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil,
-                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) {
+                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil, avatarSeed: Int? = nil) {
         self.isPrivate = isPrivate
         self.privacy = privacy
+        self.avatarSeed = avatarSeed
         self.id = id
         self.isGuest = isGuest
         self.email = email
@@ -113,9 +116,12 @@ public struct ProfilePatch: Encodable, Equatable, Sendable {
     /// Social privacy; nil fields are left as they are.
     public var isPrivate: Bool?
     public var privacy: PrivacySettings?
+    /// A new seed for the drawn avatar ("Shuffle").
+    public var avatarSeed: Int?
 
     public init(username: String? = nil, clearUsername: Bool = false, displayName: String? = nil, nameSource: String? = nil,
-                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) {
+                isPrivate: Bool? = nil, privacy: PrivacySettings? = nil, avatarSeed: Int? = nil) {
+        self.avatarSeed = avatarSeed
         self.isPrivate = isPrivate
         self.privacy = privacy
         self.username = username
@@ -124,7 +130,7 @@ public struct ProfilePatch: Encodable, Equatable, Sendable {
         self.nameSource = nameSource
     }
 
-    enum CodingKeys: String, CodingKey { case username, displayName, nameSource, isPrivate, privacy }
+    enum CodingKeys: String, CodingKey { case username, displayName, nameSource, isPrivate, privacy, avatarSeed }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -133,6 +139,7 @@ public struct ProfilePatch: Encodable, Equatable, Sendable {
         try c.encodeIfPresent(nameSource, forKey: .nameSource)
         try c.encodeIfPresent(isPrivate, forKey: .isPrivate)
         try c.encodeIfPresent(privacy, forKey: .privacy)
+        try c.encodeIfPresent(avatarSeed, forKey: .avatarSeed)
     }
 }
 

@@ -1,5 +1,6 @@
 import AuthKit
 import DesignSystem
+import HyroxCore
 import SwiftUI
 
 struct MainTabView: View {
@@ -136,13 +137,17 @@ struct SectionTitle: View {
 
 public enum AppTab: Hashable, Sendable { case today, plan, progress, friends, profile }
 
-/// The person's photo (Google), else their initials on a tinted circle.
+/// The person's own avatar: the account photo they picked or made, else
+/// their playful drawn avatar (what friends see), else the Google photo,
+/// else initials on a tinted circle.
 struct UserAvatar: View {
     let user: AuthUser?
     var size: CGFloat = 36
     var onGradient = false
-    /// The account photo the person picked; wins over the Google photo.
+    /// The account photo the person picked; wins over everything else.
     var photo: Data? = nil
+    /// Their avatar seed from the server (AvatarArt).
+    var seed: Int? = nil
 
     var body: some View {
         ZStack {
@@ -152,6 +157,10 @@ struct UserAvatar: View {
                 .foregroundStyle(Palette.accentText)
             if let photo, let image = Image(photoData: photo) {
                 image.resizable().scaledToFill().transition(.opacity)
+            } else if let seed {
+                PlayfulAvatar(art: AvatarArt(seed: seed), size: size)
+                    .id(seed)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
             } else if let url = user?.avatarURL {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
@@ -163,6 +172,7 @@ struct UserAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().stroke(onGradient ? Color.white.opacity(0.6) : Palette.separator.opacity(0.6), lineWidth: 1))
+        .animation(Motion.pop, value: seed)
         .accessibilityHidden(true)
     }
 }
@@ -172,7 +182,7 @@ struct ProfileAvatarButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36, photo: app.profile.photo) }
+        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36, photo: app.profile.photo, seed: app.profile.me?.avatarSeed) }
             .buttonStyle(.plain)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel("Profile")

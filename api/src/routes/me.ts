@@ -9,7 +9,7 @@ export function meRoutes(db: Db) {
 
   const profileQuery = `select u.id, u.is_guest, u.email, u.created_at, p.username, p.display_name, p.name_source,
             p.units, p.tier, p.division, p.active_plan_id, a.updated_at as photo_updated_at,
-            p.is_private, p.privacy
+            p.is_private, p.privacy, p.avatar_seed
        from identity.users u
        left join profile.profiles p on p.user_id = u.id
        left join profile.avatars a on a.user_id = u.id
@@ -30,6 +30,8 @@ export function meRoutes(db: Db) {
       display_name: z.string().trim().min(1).max(50).nullable(),
       name_source: z.enum(["provider", "username", "device", "custom"]),
       units: z.enum(["imperial", "metric"]),
+      // Seed of the drawn avatar; "Shuffle" in Edit Profile sends a new one.
+      avatar_seed: z.number().int().min(0).max(2147483647),
       // Social: private accounts approve each follower; privacy says what
       // followers see ("friends" = followers).
       is_private: z.boolean(),
@@ -45,7 +47,7 @@ export function meRoutes(db: Db) {
     })
     .partial()
     .strict();
-  const editable = ["username", "display_name", "name_source", "units", "is_private"] as const;
+  const editable = ["username", "display_name", "name_source", "units", "is_private", "avatar_seed"] as const;
 
   app.patch("/me", async (c) => {
     const { userId } = c.get("caller");

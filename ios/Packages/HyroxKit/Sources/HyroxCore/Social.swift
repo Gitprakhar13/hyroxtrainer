@@ -17,13 +17,17 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
     public var displayName: String?
     public var isPrivate: Bool
     public var photoUpdatedAt: Date?
+    /// Seed of their drawn avatar (AvatarArt); older servers leave it out.
+    public var avatarSeed: Int?
     /// You -> them.
     public var following: FollowState
     /// Them -> you.
     public var followsMe: FollowState
 
     public init(id: UUID, username: String? = nil, displayName: String? = nil, isPrivate: Bool = false,
-                photoUpdatedAt: Date? = nil, following: FollowState = .none, followsMe: FollowState = .none) {
+                photoUpdatedAt: Date? = nil, avatarSeed: Int? = nil, following: FollowState = .none,
+                followsMe: FollowState = .none) {
+        self.avatarSeed = avatarSeed
         self.id = id
         self.username = username
         self.displayName = displayName
@@ -33,7 +37,7 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         self.followsMe = followsMe
     }
 
-    enum CodingKeys: String, CodingKey { case id, username, displayName, isPrivate, photoUpdatedAt, following, followsMe }
+    enum CodingKeys: String, CodingKey { case id, username, displayName, isPrivate, photoUpdatedAt, avatarSeed, following, followsMe }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -42,6 +46,7 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
         isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
         photoUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .photoUpdatedAt)
+        avatarSeed = try c.decodeIfPresent(Int.self, forKey: .avatarSeed)
         following = try c.decodeIfPresent(FollowState.self, forKey: .following) ?? .none
         followsMe = try c.decodeIfPresent(FollowState.self, forKey: .followsMe) ?? .none
     }
@@ -61,6 +66,9 @@ public struct Person: Codable, Identifiable, Hashable, Sendable {
         let letters = words.compactMap(\.first).map { String($0).uppercased() }.joined()
         return letters.isEmpty ? "?" : letters
     }
+
+    /// Their drawn avatar: the server's seed, else one from their id.
+    public var avatarArt: AvatarArt { AvatarArt(seed: avatarSeed ?? AvatarArt.seed(for: id)) }
 
     /// You follow each other: you can train together.
     public var isPartner: Bool { following == .accepted && followsMe == .accepted }

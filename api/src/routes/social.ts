@@ -25,7 +25,7 @@ function member(c: Context): string {
 }
 
 /** A person as another person sees them: card fields and how they relate. */
-const personColumns = `u.id, p.username, p.display_name, p.is_private, a.updated_at as photo_updated_at,
+const personColumns = `u.id, p.username, p.display_name, p.is_private, a.updated_at as photo_updated_at, p.avatar_seed,
        coalesce(fo.status, 'none') as following, coalesce(fb.status, 'none') as follows_me`;
 const personJoins = `join profile.profiles p on p.user_id = u.id
        left join profile.avatars a on a.user_id = u.id
@@ -389,7 +389,7 @@ export function socialRoutes(db: Db) {
   app.get("/me/blocks", async (c) => {
     const viewer = member(c);
     const { rows } = await db.query(
-      `select u.id, p.username, p.display_name, a.updated_at as photo_updated_at
+      `select u.id, p.username, p.display_name, a.updated_at as photo_updated_at, p.avatar_seed
          from social.blocks b join identity.users u on u.id = b.blocked_id
          join profile.profiles p on p.user_id = u.id
          left join profile.avatars a on a.user_id = u.id

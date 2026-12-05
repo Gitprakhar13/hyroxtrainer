@@ -130,6 +130,18 @@ public final class ProfileModel {
         }
     }
 
+    /// The playful avatar friends see when there is no photo.
+    public var avatarArt: AvatarArt? { me?.avatarSeed.map(AvatarArt.init(seed:)) }
+
+    /// "Shuffle": a new mascot and colors, saved on the server so friends
+    /// see the same one. A photo, if any, still shows over it.
+    public func shuffleAvatar() async -> Bool {
+        let seed = AvatarArt.shuffled(from: me?.avatarSeed)
+        return await run { api in
+            self.me = try await api.updateProfile(ProfilePatch(avatarSeed: seed))
+        }
+    }
+
     public func removePhoto() async -> Bool {
         await run { api in
             try await api.deletePhoto()
