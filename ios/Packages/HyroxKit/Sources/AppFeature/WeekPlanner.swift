@@ -32,6 +32,72 @@ struct DaySession: Identifiable, Equatable {
     var status: String?
     var canStart: Bool
     var canLog: Bool
+    /// Every exercise in order, shown in full on the day card.
+    var steps: [DayStep] = []
+}
+
+/// One exercise on the day card: "Jog", "8 × 1 min", "RPE 4",
+/// "Walk 90 s after each jog".
+struct DayStep: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var amount: String
+    var target: String?
+    var notes: String?
+
+    /// A session's blocks in plan order, with the same reps, paces and
+    /// rest the session sheet shows.
+    static func steps(for session: PlannedSession) -> [DayStep] {
+        session.blocks.sorted { $0.position < $1.position }.map { b in
+            let hasDose = b.reps != nil || b.distanceM != nil || b.durationS != nil
+            return DayStep(id: b.id.uuidString, name: b.label, amount: hasDose ? SessionSheetModel.amount(b) : "",
+                           target: SessionSheetModel.target(b),
+                           notes: b.notes.flatMap { $0.isEmpty ? nil : $0 })
+        }
+    }
+}
+
+/// A session's exercises as numbered rows, every one in full.
+struct SessionSteps: View {
+    let steps: [DayStep]
+    var onGradient = false
+
+    var body: some View {
+        let secondary = onGradient ? Palette.onGradientSecondary : Palette.textSecondary
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(i + 1)")
+                        .font(.system(.caption, weight: .heavy)).monospacedDigit()
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(onGradient ? Palette.accentText : Palette.onAccent)
+                        .background(onGradient ? Color.white : Palette.accent, in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(step.name).font(.system(.subheadline, weight: .bold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        let dose = [step.amount, step.target ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !dose.isEmpty {
+                            Text(dose).font(.system(.subheadline, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(onGradient ? Color.white : Palette.accentText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let notes = step.notes {
+                            Text(notes).font(Typo.caption).foregroundStyle(secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(onGradient ? Color.white.opacity(0.14) : Palette.background,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Step \(i + 1). \(step.name). \(step.amount) \(step.target ?? ""). \(step.notes ?? "")")
+            }
+        }
+    }
 }
 
 /// Today's week as seven tiles. Tapping a day opens a card under the strip
@@ -41,7 +107,7 @@ struct WeekPlanner: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
     var onLog: ((String) -> Void)? = nil
-    /// Opens the full session write-up (Read More).
+    /// Opens the session sheet (how to do each move, Move, Skip).
     var onOpen: ((String) -> Void)? = nil
     @State private var selection: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -182,11 +248,18 @@ struct WeekPlanner: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.title).font(.system(.title3, weight: .heavy))
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(session.kind.label)\(session.minutes > 0 ? " · \(session.minutes) min" : "")")
                         .font(Typo.caption).foregroundStyle(secondary)
                 }
+                Spacer(minLength: 0)
+                if let onOpen {
+                    OptionsButton(onGradient: onGradient) { onOpen(session.id) }
+                }
             }
-            if !session.chips.isEmpty {
+            if !session.steps.isEmpty {
+                SessionSteps(steps: session.steps, onGradient: onGradient)
+            } else if !session.chips.isEmpty {
                 if onGradient {
                     FlowChips(chips: session.chips)
                 } else {
@@ -204,30 +277,39 @@ struct WeekPlanner: View {
                 Button { onStart(session.id) } label: { Label("Start Workout", systemImage: "play.fill") }
                     .buttonStyle(.onGradient)
             }
-            let canLog = session.status == nil && session.canLog && onLog != nil
-            if onOpen != nil || canLog {
-                HStack(spacing: 8) {
-                    if let onOpen {
-                        Button { onOpen(session.id) } label: {
-                            Label("Read More", systemImage: "text.alignleft")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityHint("Shows why it's in your plan and how to do each move")
-                    }
-                    if canLog, let onLog {
-                        Button { onLog(session.id) } label: {
-                            Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                    }
+            if session.status == nil && session.canLog, let onLog {
+                Button { onLog(session.id) } label: {
+                    Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(onGradient ? .white : Palette.accentText)
             }
         }
+    }
+}
+
+/// The "…" beside a session title: opens the sheet with how to do each
+/// move, and Move, Skip or train with a friend.
+struct OptionsButton: View {
+    var onGradient = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(onGradient ? .white : Palette.accentText)
+                .frame(width: 34, height: 34)
+                .background(onGradient ? Color.white.opacity(0.2) : Palette.blueTint, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Session options")
+        .accessibilityHint("How to do each move, and move or skip this session")
     }
 }
 

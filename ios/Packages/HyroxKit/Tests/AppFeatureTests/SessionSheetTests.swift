@@ -61,6 +61,37 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(SessionSheetModel.target(block(kg: 24)), "24 kg")
     }
 
+    func testDayCardListsEveryStepInPlanOrder() {
+        var session = FakeAPI().draft.weeks[0].sessions[0]
+        func block(_ pos: Int, _ label: String, sets: Int? = nil, s: Int? = nil, pace: Int? = nil, rpe: Int? = nil,
+                   notes: String? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: pos, exerciseId: nil, label: label, sets: sets, reps: nil, distanceM: nil,
+                      durationS: s, loadKg: nil, targetPaceSKm: pace, targetRpe: rpe, notes: notes)
+        }
+        session.blocks = (1...6).reversed().map { block($0, "Part \($0)") }
+            + [block(0, "Jog", sets: 8, s: 60, rpe: 4, notes: "Walk 90 s after each jog")]
+        let steps = DayStep.steps(for: session)
+        XCTAssertEqual(steps.count, 7, "nothing is cut off at four")
+        XCTAssertEqual(steps.map(\.name), ["Jog"] + (1...6).map { "Part \($0)" })
+        XCTAssertEqual(steps[0].amount, "8 × 60 s")
+        XCTAssertEqual(steps[0].target, "RPE 4")
+        XCTAssertEqual(steps[0].notes, "Walk 90 s after each jog")
+        // A pace-only block shows the pace once, not as its amount too.
+        session.blocks = [block(1, "Tempo", pace: 330)]
+        XCTAssertEqual(DayStep.steps(for: session).first?.amount, "")
+        XCTAssertEqual(DayStep.steps(for: session).first?.target, "5:30 /km")
+    }
+
+    func testCountdownRingFillsWithThePlansWeeks() {
+        var week = FakeAPI().draft.weeks[0]
+        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 0)
+        week.number = 13
+        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 4)
+        week.number = 24
+        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 7)
+        XCTAssertEqual(LiveTodayView.planProgress(week: nil, of: 24), Array(repeating: false, count: 8))
+    }
+
     func testEveryStationHasAFigure() {
         for id in ["skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls", "run"] {
             XCTAssertNotNil(MoveFigure.Move(exerciseID: id), id)
