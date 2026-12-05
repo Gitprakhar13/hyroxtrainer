@@ -35,6 +35,7 @@ paths:
                 name_source: { type: string, enum: [provider, username, device, custom] }
                 units: { type: string, enum: [imperial, metric] }
                 is_private: { type: boolean, description: Followers need approval (default true) }
+                avatar_seed: { type: integer, minimum: 0, maximum: 2147483647, description: New seed for the drawn avatar (Shuffle) }
                 privacy:
                   type: object
                   additionalProperties: false
@@ -690,6 +691,7 @@ components:
         display_name: { type: [string, "null"] }
         is_private: { type: boolean }
         photo_updated_at: { type: [string, "null"], format: date-time, description: "Set when there is a photo (GET /v1/users/{id}/photo)" }
+        avatar_seed: { type: integer, description: "The app draws the avatar from this when there is no photo, so everyone sees the same one" }
         following: { type: string, enum: [none, pending, accepted] }
         follows_me: { type: string, enum: [none, pending, accepted] }
         muted: { type: boolean, description: "The caller muted this person's workout pushes" }
@@ -792,6 +794,7 @@ components:
         display_name: { type: [string, "null"] }
         name_source: { type: [string, "null"], enum: [provider, username, device, custom, null] }
         photo_updated_at: { type: [string, "null"], format: date-time, description: "Set when there is an account photo (GET /v1/me/photo)" }
+        avatar_seed: { type: integer, description: "Seed of the drawn avatar shown when there is no photo" }
         units: { type: string, enum: [imperial, metric] }
         tier: { type: [string, "null"], enum: [finisher, racer, null] }
         division: { type: [string, "null"], enum: [open, pro, null] }

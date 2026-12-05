@@ -55,7 +55,7 @@ struct ProfileView: View {
         return GradientCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo)
+                    UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName(user)).font(.system(.title3, weight: .heavy))

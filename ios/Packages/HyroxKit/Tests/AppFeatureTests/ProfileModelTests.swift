@@ -68,6 +68,19 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertNil(api.storedPhoto)
     }
 
+    func testShuffleSavesANewAvatarSeedOnTheServer() async {
+        let api = FakeAPI()
+        api.profile.avatarSeed = 11
+        let profile = ProfileModel(api: api)
+        await profile.load()
+        XCTAssertEqual(profile.avatarArt?.seed, 11)
+        let ok = await profile.shuffleAvatar()
+        XCTAssertTrue(ok)
+        XCTAssertNotEqual(profile.me?.avatarSeed, 11)
+        XCTAssertEqual(api.profile.avatarSeed, profile.me?.avatarSeed, "friends get the same seed from the server")
+        XCTAssertNotEqual(profile.avatarArt?.mascot, AvatarArt(seed: 11).mascot)
+    }
+
     func testDeleteAccountDeletesOnTheServerThenSignsOut() async {
         let api = FakeAPI()
         let app = AppModel.preview(user: AuthUser(id: UUID(), isGuest: false, email: "a@example.com", providers: [.apple]), api: api)

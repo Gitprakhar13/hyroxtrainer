@@ -13,7 +13,8 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     private var logKeys: [String: UUID] = [:]
     private var activeID: UUID?
     private var profile = Me(id: UUID(), isGuest: false, email: "alex.lee@example.com", isPrivate: false,
-                             privacy: PrivacySettings(goal: "friends", predictedTime: "friends", adherence: "friends", workouts: "friends"))
+                             privacy: PrivacySettings(goal: "friends", predictedTime: "friends", adherence: "friends", workouts: "friends"),
+                             avatarSeed: 7)
     /// Sample people, made on first use (see the Social extension).
     private var social: DemoSocial?
     private let today: LocalDay
@@ -48,6 +49,7 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if let name = patch.displayName { profile.displayName = name }
             if let source = patch.nameSource { profile.nameSource = source }
             if let isPrivate = patch.isPrivate { profile.isPrivate = isPrivate }
+            if let seed = patch.avatarSeed { profile.avatarSeed = seed }
             if let p = patch.privacy {
                 var merged = profile.privacy ?? PrivacySettings()
                 merged.goal = p.goal ?? merged.goal
