@@ -690,6 +690,28 @@ describe("social", () => {
     expect((await call(alex, "GET", "/v1/users/search?q=zelda")).body.people).toEqual([]);
   });
 
+  it("finds people by the name they signed in with, without a username", async () => {
+    const me = await member("Searcher Two");
+    // Direct Apple/Google sign-in: the name lands in the auth metadata only.
+    const id = randomUUID();
+    await db.query(
+      `insert into auth.users (id, is_anonymous, raw_user_meta_data) values ($1, false, '{"full_name": "Priya Wombat"}')`,
+      [id],
+    );
+    const found = (await call(me, "GET", "/v1/users/search?q=womb")).body.people;
+    expect(found).toEqual([expect.objectContaining({ id, display_name: "Priya Wombat", username: null })]);
+    const p = await db.query("select name_source from profile.profiles where user_id = $1", [id]);
+    expect(p.rows[0].name_source).toBe("provider");
+
+    // A guest linking Apple later gets the name too; a name they chose stays.
+    const guest = await newUser();
+    await db.query("update auth.users set is_anonymous = false, raw_user_meta_data = '{\"name\": \"Theo Numbat\"}' where id = $1", [guest.id]);
+    expect((await call(me, "GET", "/v1/users/search?q=numbat")).body.people.map((x: { id: string }) => x.id)).toEqual([guest.id]);
+    await db.query("update profile.profiles set display_name = 'Coach T' where user_id = $1", [guest.id]);
+    await db.query(`update auth.users set raw_user_meta_data = '{"full_name": "Theo N"}' where id = $1`, [guest.id]);
+    expect((await call(guest, "GET", "/v1/me")).body.display_name).toBe("Coach T");
+  });
+
   it("finds people by @username or any word of their name, never yourself", async () => {
     const me = await member("Searcher One");
     const sam = await member("Samira Quokka");
