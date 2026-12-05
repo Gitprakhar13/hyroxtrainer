@@ -1,11 +1,12 @@
 {
- "id": "856e0de0-1ba2-46f4-a805-3e3f2b5eb4cd",
+ "id": "dbb432d9-a262-43ca-9a34-cdc3ab50884c",
  "username": "sam_rivera",
  "display_name": "Sam Rivera",
- "is_private": true,
+ "is_private": false,
  "photo_updated_at": null,
  "following": "accepted",
  "follows_me": "accepted",
+ "muted": true,
  "followers_count": 1,
  "following_count": 1,
  "can_train_together": true,
@@ -13,7 +14,7 @@
  "week": null,
  "workouts": [
   {
-   "id": "c12250aa-db08-44f8-8816-3665fee2d677",
+   "id": "e4864672-c164-41dd-8fe0-fb1be458dabb",
    "completed_at": "2026-11-28T18:00:00.000Z",
    "kind": "run",
    "status": "completed",
@@ -23,14 +24,22 @@
    "session_type": null,
    "kudos_count": 1,
    "kudos_by_me": true,
+   "reactions": [
+    {
+     "emoji": "fire",
+     "count": 1
+    }
+   ],
+   "my_reaction": "fire",
    "user": {
-    "id": "856e0de0-1ba2-46f4-a805-3e3f2b5eb4cd",
+    "id": "dbb432d9-a262-43ca-9a34-cdc3ab50884c",
     "username": "sam_rivera",
     "display_name": "Sam Rivera",
-    "is_private": true,
+    "is_private": false,
     "photo_updated_at": null,
     "following": "accepted",
-    "follows_me": "accepted"
+    "follows_me": "accepted",
+    "muted": true
    }
   }
  ],

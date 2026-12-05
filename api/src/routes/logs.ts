@@ -5,6 +5,7 @@ import { ApiError, notFound } from "../errors.js";
 import type { WakeWorker } from "../worker.js";
 import { queueEvaluate } from "./feedback.js";
 import { uuidParam } from "./plans.js";
+import { notifyFollowersOfWorkout } from "./social.js";
 
 const BlockResult = z.object({
   block_id: z.uuid().optional(),
@@ -158,6 +159,8 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
       }
       // New evidence for the adjustment rules (pain flags, skipped sessions).
       await queueEvaluate(q, userId, "log", body.completed_at.slice(0, 10));
+      // Followers hear about a finished workout (social.ts decides who).
+      await notifyFollowersOfWorkout(q, userId, logId);
       return { id: logId, created: true };
     });
     if (created && body.pain_flag) await wakeWorker();

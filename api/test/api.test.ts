@@ -759,7 +759,7 @@ describe("social", () => {
     // Kudos: one each, a push to the owner, and not on your own workout.
     expect((await call(fan, "POST", `/v1/workouts/${logId}/kudos`)).body).toEqual({ kudos_count: 1, kudos_by_me: true });
     expect((await call(fan, "POST", `/v1/workouts/${logId}/kudos`)).body.kudos_count).toBe(1);
-    expect((await pushes(star)).filter((p) => p.title === "Kudos")).toHaveLength(1);
+    expect((await pushes(star)).filter((p) => p.ref.startsWith("kudos:"))).toMatchObject([{ title: "Fan Private reacted 👏" }]);
     expect((await call(star, "POST", `/v1/workouts/${logId}/kudos`)).status).toBe(422);
     expect((await call(star, "GET", "/v1/feed")).body.items.find((i: { id: string }) => i.id === logId).kudos_count).toBe(1);
     expect((await call(fan, "DELETE", `/v1/workouts/${logId}/kudos`)).body).toEqual({ kudos_count: 0, kudos_by_me: false });
@@ -904,6 +904,82 @@ describe("social", () => {
     expect(rows[0].later).toBe(true);
   });
 
+  it("tells followers when someone finishes a workout, unless they muted them", async () => {
+    const runner = await member("Rae Runner");
+    const fan = await member("Fin Fan");
+    const quiet = await member("Quinn Quiet");
+    const metric = await member("Mia Metric");
+    const nophone = await member("Ned Nophone");
+    for (const f of [fan, quiet, metric, nophone]) await follow(f, runner);
+    for (const f of [fan, quiet, metric]) await phone(f);
+    await call(metric, "PATCH", "/v1/me", { units: "metric" });
+
+    const muted = await call(quiet, "PUT", `/v1/users/${runner.id}/mute`);
+    expect(muted.body).toMatchObject({ id: runner.id, muted: true });
+    expect((await call(quiet, "GET", "/v1/me/following")).body.people[0]).toMatchObject({ id: runner.id, muted: true });
+    expect((await call(quiet, "PUT", `/v1/users/${quiet.id}/mute`)).status).toBe(422);
+
+    const logId = await workout(runner, { duration_minutes: 42, distance_m: 8047 });
+    const [note] = await pushes(fan);
+    expect(note).toEqual({
+      ref: `workout:${logId}`, title: "Rae Runner finished a workout", body: "Run · 42 min · 5.0 mi",
+      data: { screen: "feed", log_id: logId, user_id: runner.id },
+    });
+    expect((await pushes(metric))[0].body).toBe("Run · 42 min · 8.0 km");
+    expect(await pushes(quiet)).toEqual([]);
+    for (const secret of ["171", "knee", "8 RPE"]) expect(JSON.stringify(note)).not.toContain(secret);
+
+    // Old workouts, rest days and skipped sessions don't count.
+    await workout(runner, { completed_at: new Date(Date.now() - 13 * 3600_000).toISOString() });
+    await workout(runner, { status: "skipped", duration_minutes: undefined });
+    await workout(runner, { kind: "rest" });
+    expect(await pushes(fan)).toHaveLength(1);
+    // At most two a day from one person.
+    await workout(runner);
+    await workout(runner);
+    expect(await pushes(fan)).toHaveLength(2);
+
+    // Unmuting brings them back; their workouts were in the feed all along.
+    expect((await call(quiet, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id)).toContain(logId);
+    expect((await call(quiet, "DELETE", `/v1/users/${runner.id}/mute`)).body.muted).toBe(false);
+    await workout(runner);
+    expect(await pushes(quiet)).toHaveLength(1);
+
+    // Hiding workouts from followers stops the pushes too.
+    const hidden = await member("Hana Hidden");
+    await follow(metric, hidden);
+    await call(hidden, "PATCH", "/v1/me", { privacy: { workouts: "nobody" } });
+    await workout(hidden);
+    expect((await pushes(metric)).filter((p) => p.data.user_id === hidden.id)).toEqual([]);
+  });
+
+  it("lets followers react with one emoji each", async () => {
+    const owner = await member("Ola Owner");
+    const a = await member("Ari Reactor");
+    const b = await member("Bo Reactor");
+    await follow(a, owner);
+    await follow(b, owner);
+    await phone(owner);
+    const logId = await workout(owner, { session_id: undefined });
+
+    expect((await call(a, "PUT", `/v1/workouts/${logId}/reaction`, { emoji: "fire" })).body)
+      .toEqual({ kudos_count: 1, kudos_by_me: true, reactions: [{ emoji: "fire", count: 1 }], my_reaction: "fire" });
+    expect((await call(b, "PUT", `/v1/workouts/${logId}/reaction`, { emoji: "fire" })).body.reactions).toEqual([{ emoji: "fire", count: 2 }]);
+    // Changing it swaps the emoji and sends no second push.
+    const swapped = (await call(a, "PUT", `/v1/workouts/${logId}/reaction`, { emoji: "muscle" })).body;
+    expect(swapped).toMatchObject({ kudos_count: 2, my_reaction: "muscle", reactions: [{ emoji: "fire", count: 1 }, { emoji: "muscle", count: 1 }] });
+    const sent = (await pushes(owner)).filter((p) => p.ref.startsWith("kudos:"));
+    expect(sent.map((p) => p.body).sort()).toEqual(["Ari Reactor reacted 🔥 to your workout", "Bo Reactor reacted 🔥 to your workout"]);
+    // Old builds' kudos keep the emoji you picked.
+    expect((await call(a, "POST", `/v1/workouts/${logId}/kudos`)).body).toEqual({ kudos_count: 2, kudos_by_me: true });
+
+    expect((await call(a, "PUT", `/v1/workouts/${logId}/reaction`, { emoji: "poop" })).status).toBe(400);
+    expect((await call(owner, "PUT", `/v1/workouts/${logId}/reaction`, { emoji: "fire" })).status).toBe(422);
+    const mine = (await call(owner, "GET", "/v1/feed")).body.items.find((i: { id: string }) => i.id === logId);
+    expect(mine).toMatchObject({ kudos_count: 2, my_reaction: null, reactions: [{ emoji: "fire", count: 1 }, { emoji: "muscle", count: 1 }] });
+    expect((await call(a, "DELETE", `/v1/workouts/${logId}/reaction`)).body).toMatchObject({ kudos_count: 1, my_reaction: null });
+  });
+
   it("goes with the account when it is deleted", async () => {
     const a = await member("Lou Leaving");
     const b = await member("Mo Staying");
@@ -913,12 +989,15 @@ describe("social", () => {
     await call(b, "POST", `/v1/workouts/${logId}/kudos`);
     const theirLog = await workout(b);
     await call(a, "POST", `/v1/workouts/${theirLog}/kudos`);
+    await call(a, "PUT", `/v1/users/${b.id}/mute`);
+    await call(b, "PUT", `/v1/users/${a.id}/mute`);
     await call(a, "POST", "/v1/train-invites", { partner_id: b.id, starts_at: new Date(Date.now() + 86400_000).toISOString() });
     await call(a, "POST", `/v1/users/${b.id}/report`, { reason: "other" });
     expect((await call(a, "DELETE", "/v1/me")).status).toBe(204);
     const left = await db.query(
       `select (select count(*) from social.follows where follower_id = $1 or followee_id = $1)
-            + (select count(*) from social.kudos where user_id = $1 or log_id = $2)
+            + (select count(*) from social.reactions where user_id = $1 or log_id = $2)
+            + (select count(*) from social.mutes where user_id = $1 or muted_id = $1)
             + (select count(*) from social.train_invites where host_id = $1 or partner_id = $1)
             + (select count(*) from social.reports where reporter_id = $1 or reported_id = $1) as n`,
       [a.id, logId],

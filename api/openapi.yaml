@@ -414,7 +414,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
-  # --- Social: search, follow, feed, kudos, train together --------------------
+  # --- Social: search, follow, feed, reactions, train together ----------------
   # Guests get 403 sign_up_required on every social route. Blocked people (either
   # way) are 404 to each other.
   /v1/users/search:
@@ -453,6 +453,20 @@ paths:
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses:
         "204": { description: Done }
+  /v1/users/{id}/mute:
+    put:
+      summary: Mute their workout pushes (they still show in the feed and aren't told)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: The person, muted, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Unmute their workout pushes
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: The person, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "404": { $ref: "#/components/responses/Error" }
   /v1/users/{id}/block:
     post:
       summary: Block; ends follows both ways and cancels open invites between you
@@ -546,9 +560,32 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/FeedItem" } }
                   next_before: { type: [string, "null"], format: date-time }
         "400": { $ref: "#/components/responses/Error" }
+  /v1/workouts/{id}/reaction:
+    put:
+      summary: React to a workout you can see with one emoji (one each, replaces yours; not your own). The owner gets one push per person.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji]
+              additionalProperties: false
+              properties: { emoji: { $ref: "#/components/schemas/ReactionEmoji" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReactionState" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Take your reaction back
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReactionState" } } } }
   /v1/workouts/{id}/kudos:
     post:
-      summary: Give kudos on a workout you can see (one each; not your own)
+      summary: "Older app builds: give kudos (a clap reaction, unless you already reacted)"
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KudosState" } } } }
@@ -655,6 +692,7 @@ components:
         photo_updated_at: { type: [string, "null"], format: date-time, description: "Set when there is a photo (GET /v1/users/{id}/photo)" }
         following: { type: string, enum: [none, pending, accepted] }
         follows_me: { type: string, enum: [none, pending, accepted] }
+        muted: { type: boolean, description: "The caller muted this person's workout pushes" }
     PeopleList:
       type: object
       properties:
@@ -696,8 +734,26 @@ components:
         distance_m: { type: [integer, "null"] }
         session_title: { type: [string, "null"] }
         session_type: { type: [string, "null"] }
-        kudos_count: { type: integer }
-        kudos_by_me: { type: boolean }
+        kudos_count: { type: integer, description: Reactions from everyone }
+        kudos_by_me: { type: boolean, description: The caller reacted }
+        reactions: { type: array, items: { $ref: "#/components/schemas/ReactionCount" } }
+        my_reaction: { oneOf: [{ $ref: "#/components/schemas/ReactionEmoji" }, { type: "null" }] }
+    ReactionEmoji:
+      type: string
+      enum: [fire, muscle, clap, heart, party, wow]
+      description: "🔥 💪 👏 ❤️ 🎉 😮; the app draws the emoji"
+    ReactionCount:
+      type: object
+      properties:
+        emoji: { $ref: "#/components/schemas/ReactionEmoji" }
+        count: { type: integer }
+    ReactionState:
+      allOf:
+        - { $ref: "#/components/schemas/KudosState" }
+        - type: object
+          properties:
+            reactions: { type: array, items: { $ref: "#/components/schemas/ReactionCount" } }
+            my_reaction: { oneOf: [{ $ref: "#/components/schemas/ReactionEmoji" }, { type: "null" }] }
     KudosState:
       type: object
       properties:
