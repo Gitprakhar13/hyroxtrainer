@@ -529,11 +529,11 @@ struct FiveKSheet: View {
                     Picker("Minutes", selection: $minutes) {
                         ForEach(12...90, id: \.self) { Text("\($0) min").tag($0) }
                     }
-                    .pickerStyle(.wheel)
+                    .fiveKPickerStyle()
                     Picker("Seconds", selection: $seconds) {
                         ForEach(0..<60, id: \.self) { Text(String(format: "%02d s", $0)).tag($0) }
                     }
-                    .pickerStyle(.wheel)
+                    .fiveKPickerStyle()
                 }
                 .frame(height: 170)
                 Text("That's \(Pace.format((minutes * 60 + seconds) / 5))/km.")
@@ -567,5 +567,16 @@ struct FiveKSheet: View {
         } else {
             failed = app.plans.errorMessage ?? "That time couldn't be saved. Try again."
         }
+    }
+}
+
+private extension View {
+    /// Wheels on iPhone; the package also builds for macOS in CI.
+    @ViewBuilder func fiveKPickerStyle() -> some View {
+        #if os(iOS)
+        pickerStyle(.wheel)
+        #else
+        pickerStyle(.menu)
+        #endif
     }
 }
