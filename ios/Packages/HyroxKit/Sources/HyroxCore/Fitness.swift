@@ -26,6 +26,9 @@ public struct FitnessSnapshot: Equatable, Sendable, Codable {
     /// HRV (SDNN) in ms, weekly averages.
     public var hrv: [Point] = []
     public var zones: [ZoneWeek] = []
+    /// The same, from runs only (Progress > Easy running). Optional so
+    /// snapshots cached before it existed still decode.
+    public var runZones: [ZoneWeek]?
     /// Estimated pace at the reference heart rate, s/km, weekly. Lower is fitter.
     public var paceAtReferenceHR: [Point] = []
     public var referenceHeartRate: Int = 150
