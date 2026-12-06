@@ -322,6 +322,26 @@ describe("plan lifecycle", () => {
     expect((await call(u, "GET", "/v1/plans?include_archived=true")).body.plans).toHaveLength(2);
   });
 
+  it("adds a 5 km time later and recomputes the prediction", async () => {
+    const u = await newUser();
+    const id = await generatedPlan(u, { name: "Finisher", tier: "finisher", goal: { type: "finish" }, benchmarks: undefined });
+    const before = (await call(u, "GET", `/v1/plans/${id}`)).body;
+    expect(before.prediction).toBeNull();
+    expect((await call(u, "POST", `/v1/plans/${id}/benchmarks`, { five_km_s: 90 })).status).toBe(400);
+    const other = await newUser();
+    expect((await call(other, "POST", `/v1/plans/${id}/benchmarks`, { five_km_s: 1680 })).status).toBe(404);
+
+    const queued = await call(u, "POST", `/v1/plans/${id}/benchmarks`, { five_km_s: 1680 });
+    expect(queued.status).toBe(202);
+    runWorker();
+    expect((await call(u, "GET", `/v1/jobs/${queued.body.job_id}`)).body.status).toBe("succeeded");
+    const after = (await call(u, "GET", `/v1/plans/${id}`)).body;
+    expect(after.benchmarks.five_km_s).toBe(1680);
+    expect(after.prediction.total_seconds).toBeGreaterThan(0);
+    expect(after.targets.station_seconds).toHaveLength(8);
+    expect(allWeeks(after).length).toBe(allWeeks(before).length);
+  });
+
   it("deletes a paused plan but never the active one, and keeps logged workouts", async () => {
     const u = await newUser();
     const first = await generatedPlan(u);

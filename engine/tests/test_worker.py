@@ -353,3 +353,43 @@ def test_without_a_phone_or_apns_nothing_piles_up(conn):
     with conn.cursor() as cur:
         cur.execute("select status, error from notify.messages where user_id = %s", (uid,))
         assert cur.fetchone() == ("skipped", "apns not configured")
+
+
+def test_new_five_k_time_updates_the_prediction_without_touching_sessions(conn):
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "name": "Chicago", "request": REQUEST})
+    assert run_once(conn, "test")
+    pid = job(conn, jid)[1]["plan_id"]
+    with conn.cursor() as cur:
+        cur.execute("select count(*) from plans.sessions where plan_id = %s", (pid,))
+        sessions = cur.fetchone()[0]
+        cur.execute("""insert into ops.jobs (kind, user_id, payload)
+                       values ('plan.benchmark', %s, %s::jsonb) returning id""",
+                    (uid, json.dumps({"plan_id": pid, "five_km_s": 1500})))
+        bid = cur.fetchone()[0]
+    assert run_once(conn, "test")
+    status, result, err, _ = job(conn, bid)
+    assert status == "succeeded", err
+    assert result["total_seconds"] > 0
+    with conn.cursor() as cur:
+        cur.execute("select request->'benchmarks'->>'five_km_s', (prediction->>'total_seconds')::int "
+                    "from plans.plans where id = %s", (pid,))
+        five, total = cur.fetchone()
+        assert five == "1500" and total == result["total_seconds"]
+        cur.execute("select count(*) from plans.sessions where plan_id = %s", (pid,))
+        assert cur.fetchone()[0] == sessions
+
+
+def test_five_k_time_for_someone_elses_plan_is_refused(conn):
+    uid, gid = make_user_and_goal(conn)
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "name": "Chicago", "request": REQUEST})
+    assert run_once(conn, "test")
+    pid = job(conn, jid)[1]["plan_id"]
+    other, _ = make_user_and_goal(conn)
+    with conn.cursor() as cur:
+        cur.execute("""insert into ops.jobs (kind, user_id, payload)
+                       values ('plan.benchmark', %s, %s::jsonb) returning id""",
+                    (other, json.dumps({"plan_id": pid, "five_km_s": 1500})))
+        bid = cur.fetchone()[0]
+    assert run_once(conn, "test")
+    assert job(conn, bid)[0] == "dead"

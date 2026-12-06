@@ -3,6 +3,7 @@
     plan.generate       build a plan and store it as a draft
     feedback.evaluate   recompute the athlete state and run the adjustment rules
     suggestion.apply    apply an accepted suggestion as a new plan version
+    plan.benchmark      a new 5 km time: store it and recompute the prediction
 
 The feedback jobs live in feedback_db.py. Each drain also queues the weekly
 reviews that are due.
@@ -36,10 +37,11 @@ from datetime import datetime, timezone
 from .config import DEFAULT_CONFIG
 from .log import log
 from .generator import GeneratedPlan, generate_plan
+from .prediction import reprice
 from .requests import parse_request
 from . import feedback_db
 
-KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply"]
+KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply", "plan.benchmark"]
 
 _planner = None
 
@@ -169,6 +171,8 @@ def process(conn, job: dict, personalizer=None):
         return _finish(conn, job, feedback_db.evaluate_job(conn, job))
     if job["kind"] == "suggestion.apply":
         return _finish(conn, job, feedback_db.apply_job(conn, job))
+    if job["kind"] == "plan.benchmark":
+        return _finish(conn, job, benchmark(conn, job))
     return generate(conn, job, personalizer)
 
 
@@ -177,6 +181,47 @@ def _finish(conn, job: dict, result: dict) -> dict:
         cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
                     "locked_by = null where id = %s", (json.dumps(result), job["id"]))
     return result
+
+
+def benchmark(conn, job: dict) -> dict:
+    """Payload {"plan_id", "five_km_s"}. Saves the 5 km time on the plan's
+    request and stores a fresh prediction (and targets, when the goal had
+    none) without touching the sessions. Progress and Profile read it."""
+    payload = job["payload"]
+    five_km_s = int(payload["five_km_s"])
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            """select p.tier, p.request, p.goal_id, g.type, g.target_seconds
+                 from plans.plans p join plans.goals g on g.id = p.goal_id
+                where p.id = %s and p.user_id = %s for update of p""",
+            (payload["plan_id"], job["user_id"]))
+        row = cur.fetchone()
+        if row is None:
+            raise LookupError("plan not found for this user")
+        tier, request, goal_id, goal_type, target_seconds = row
+        request = dict(request or {})
+        request.setdefault("tier", tier)
+        request.setdefault("goal_type", goal_type)
+        if target_seconds and not request.get("goal_seconds"):
+            request["goal_seconds"] = target_seconds
+        cur.execute("""select run_seconds, station_seconds, roxzone_seconds, split_source
+                         from plans.segment_targets where goal_id = %s""", (goal_id,))
+        t = cur.fetchone()
+        stored = dict(zip(("run_seconds", "station_seconds", "roxzone_seconds", "split_source"), t)) if t else None
+        request, targets, prediction = reprice(request, five_km_s, stored, DEFAULT_CONFIG)
+        if targets is not None and stored is None:
+            cur.execute(
+                """insert into plans.segment_targets
+                     (goal_id, run_seconds, station_seconds, roxzone_seconds, split_source, model_version)
+                   values (%s, %s, %s, %s, %s, 'benchmark')
+                   on conflict (goal_id) do nothing""",
+                (goal_id, list(targets.run_seconds), list(targets.station_seconds),
+                 targets.roxzone_seconds, targets.split_source))
+        cur.execute("update plans.plans set request = %s::jsonb, prediction = %s::jsonb where id = %s",
+                    (json.dumps(request), json.dumps(prediction.to_dict() if prediction else None),
+                     payload["plan_id"]))
+    return {"plan_id": str(payload["plan_id"]),
+            "total_seconds": prediction.total_seconds if prediction else None}
 
 
 def generate(conn, job: dict, personalizer=None) -> str:

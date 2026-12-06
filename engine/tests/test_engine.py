@@ -402,3 +402,33 @@ def test_tuesday_start_mixes_easy_moves_stretching_and_rest():
     assert days[0] == tue and days[-1] == date(2026, 11, 29)
     assert len(days) < 6, "at least one warm-up day is a rest day"
     assert any(b.exercise_id == "run" for s in plan.warmup for b in s.blocks)
+
+
+# --- A new 5 km time after the plan is built (Progress > Enter 5 km Time) ---
+
+def test_reprice_finisher_without_benchmarks_gets_prediction_and_targets():
+    from hyrox_engine.prediction import reprice
+    req = {"start_date": "2026-11-30", "tier": "finisher", "goal_type": "finish", "benchmarks": {}}
+    new_req, targets, prediction = reprice(req, 28 * 60)
+    assert new_req["benchmarks"]["five_km_s"] == 1680
+    assert req["benchmarks"] == {}  # the input is not changed
+    assert targets is not None and prediction is not None
+    assert len(prediction.station_seconds) == 8
+    assert prediction.station_gap_seconds is not None
+
+
+def test_reprice_keeps_stored_targets():
+    from hyrox_engine.prediction import reprice
+    stored = {"run_seconds": [300] * 8, "station_seconds": [240] * 8, "roxzone_seconds": 360,
+              "split_source": "tier_default"}
+    req = {"start_date": "2026-11-30", "tier": "racer", "goal_type": "target", "goal_seconds": 4680}
+    _, targets, prediction = reprice(req, 25 * 60, stored)
+    assert targets.station_seconds == tuple([240] * 8)
+    assert prediction.gap_seconds == prediction.total_seconds - (2400 + 1920 + 360)
+
+
+def test_reprice_refuses_silly_times():
+    import pytest
+    from hyrox_engine.prediction import reprice
+    with pytest.raises(ValueError):
+        reprice({"tier": "racer"}, 120)
