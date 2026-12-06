@@ -160,14 +160,10 @@ struct LiveTodayView: View {
     /// through the plan you are. With one, how many stations are on pace.
     private func ringDetail(_ lit: [Bool], week: PlanWeek?) -> String {
         guard plan.prediction != nil else {
-            let race = plan.goal?.raceDate.map { "Race day is \($0.date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))." }
-            let progress = week.map { "You're in week \($0.number) of \(plan.weeks.count); the ring fills as you go." }
-            return [race, progress].compactMap { $0 }.joined(separator: " ")
+            return RaceStrip.detail(raceDay: plan.goal?.raceDate?.date(), week: week?.number, of: plan.weeks.count)
         }
-        let onPace = lit.filter { $0 }.count
         let behind = zip(Stations.names, lit).filter { !$0.1 }.map(\.0)
-        return behind.isEmpty ? "All 8 stations are on goal pace."
-            : "\(onPace) of 8 stations on goal pace. \(ListFormatter.localizedString(byJoining: behind)) need work."
+        return RaceStrip.detail(goal: plan.goal?.targetSeconds, onPace: lit.filter { $0 }.count, behind: behind)
     }
 
     /// The ring as plan progress: one eighth lights per eighth of the weeks done.
