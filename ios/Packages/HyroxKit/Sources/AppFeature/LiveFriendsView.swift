@@ -8,21 +8,17 @@ struct LiveFriendsView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
     @FocusState private var searching: Bool
+    /// The people list picked from the header menu.
+    @State private var openList: PeopleList?
 
     private var social: SocialModel { app.social }
     private var isSearching: Bool { SocialModel.searchable(query) != nil || searching }
 
     var body: some View {
         Screen(title: "Friends") {
-            if let tag = app.profile.me?.username {
-                ShareLink(item: "Train with me on HyroxTrainer. Search for @\(tag) in the Friends tab.") {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .bold))
-                        .frame(width: 36, height: 36)
-                        .foregroundStyle(Palette.onAccent)
-                        .background(Palette.accent, in: Circle())
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Share my profile")
+            HStack(spacing: 4) {
+                shareButton
+                peopleMenu
             }
         } content: {
             searchField.riseIn()
@@ -38,8 +34,15 @@ struct LiveFriendsView: View {
                     }
                 }
                 if social.feed.isEmpty {
-                    if social.hasLoaded { emptyState.riseIn(delay: 0.2) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
+                    if !social.hasLoaded {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                    } else if social.feedFailed {
+                        retryCard.riseIn(delay: 0.1)
+                    } else {
+                        emptyState.riseIn(delay: 0.2)
+                    }
                 } else {
+                    if social.feedFailed { retryCard }
                     SectionTitle(title: "Activity")
                     LazyVStack(spacing: 8) {
                         ForEach(Array(social.feed.enumerated()), id: \.element.id) { i, item in
@@ -49,7 +52,6 @@ struct LiveFriendsView: View {
                         }
                     }
                 }
-                links
             }
             if let message = social.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
@@ -65,6 +67,7 @@ struct LiveFriendsView: View {
         }
         .navigationDestination(for: Person.self) { PersonView(person: $0) }
         .navigationDestination(for: PeopleList.self) { PeopleListView(list: $0) }
+        .navigationDestination(item: $openList) { PeopleListView(list: $0) }
     }
 
     // MARK: Search
@@ -191,29 +194,69 @@ struct LiveFriendsView: View {
         }
     }
 
-    private var links: some View {
-        VStack(spacing: Metrics.rowSpacing) {
-            NavigationLink(value: PeopleList.following) { linkRow("Following", count: social.following.count, symbol: "person.2.fill", color: Palette.accent) }
-            NavigationLink(value: PeopleList.followers) { linkRow("Followers", count: nil, symbol: "person.3.fill", color: Palette.teal) }
-            NavigationLink(value: PeopleList.blocked) { linkRow("Blocked", count: nil, symbol: "hand.raised.fill", color: Palette.rest) }
+    @ViewBuilder
+    private var shareButton: some View {
+        if let tag = app.profile.me?.username {
+            ShareLink(item: "Train with me on HyroxTrainer. Search for @\(tag) in the Friends tab.") {
+                headerIcon("square.and.arrow.up")
+            }
+            .accessibilityLabel("Share my profile")
         }
-        .buttonStyle(.plain)
-        .padding(.top, 6)
     }
 
-    private func linkRow(_ title: String, count: Int?, symbol: String, color: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(title).font(.system(.callout, weight: .semibold))
-            Spacer()
-            if let count { Text("\(count)").font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.separator)
+    /// Following, Followers, Follow requests and Blocked, tucked into one
+    /// header menu so the feed gets the room.
+    private var peopleMenu: some View {
+        Menu {
+            Button { openList = .following } label: {
+                Label(social.following.isEmpty ? "Following" : "Following (\(social.following.count))", systemImage: "person.2.fill")
+            }
+            Button { openList = .followers } label: { Label("Followers", systemImage: "person.3.fill") }
+            if social.requests.count > 0 {
+                Button { openList = .requests } label: {
+                    Label("Follow Requests (\(social.requests.count))", systemImage: "person.badge.plus")
+                }
+            }
+            Divider()
+            Button { openList = .blocked } label: { Label("Blocked", systemImage: "hand.raised.fill") }
+        } label: {
+            headerIcon("ellipsis")
+                .overlay(alignment: .topTrailing) {
+                    if social.requests.count > 0 {
+                        Circle().fill(Palette.warning).frame(width: 10, height: 10).offset(x: -4, y: 4)
+                    }
+                }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 52)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .contentShape(Rectangle())
+        .accessibilityLabel("Following, followers and blocked")
+    }
+
+    private func headerIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .bold))
+            .frame(width: 36, height: 36)
+            .foregroundStyle(Palette.onAccent)
+            .background(Palette.accent, in: Circle())
+            .frame(minWidth: 44, minHeight: 44)
+    }
+
+    /// Shown when the feed didn't load, in place of an endless spinner.
+    private var retryCard: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Palette.textSecondary)
+            Text("Activity didn't load").font(Typo.headline)
+            Text("Your friends' workouts will show here. Check your connection and try again.")
+                .font(Typo.caption).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
+            Button {
+                Task { await social.refresh() }
+            } label: {
+                if social.isLoading { ProgressView() } else { Text("Try Again").font(.system(.subheadline, weight: .bold)) }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Palette.accent)
+            .disabled(social.isLoading)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(18)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 

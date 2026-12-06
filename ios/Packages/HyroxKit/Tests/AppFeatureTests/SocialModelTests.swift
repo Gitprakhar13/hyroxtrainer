@@ -17,6 +17,21 @@ final class SocialModelTests: XCTestCase {
         XCTAssertEqual(social.forToday(.today).count, 1, "an invite to answer shows on Today")
     }
 
+    func testAFailingFeedShowsRetryAndKeepsTheRest() async {
+        let api = FeedOutageAPI()
+        let social = SocialModel(api: api)
+        await social.refresh()
+        XCTAssertTrue(social.hasLoaded, "no endless spinner")
+        XCTAssertTrue(social.feedFailed)
+        XCTAssertEqual(social.following.count, 1, "following still loads while the feed is down")
+        XCTAssertNil(social.errorMessage, "the retry card covers the feed; no bare error line")
+
+        api.feedDown = false
+        await social.refresh()
+        XCTAssertFalse(social.feedFailed)
+        XCTAssertEqual(social.feed.count, 0)
+    }
+
     func testSearchesFollowsAndUnfollows() async throws {
         let social = SocialModel(api: DemoCoreAPI())
         await social.refresh()
@@ -146,6 +161,31 @@ private final class FailingKudosAPI: CoreAPI, @unchecked Sendable {
 
     func feed(before: Date?) async throws -> FeedPage { FeedPage(items: [item]) }
     func react(_ logID: UUID, with reaction: Reaction?) async throws -> ReactionState { throw CoreAPIError.offline }
+
+    func me() async throws -> Me { Me(id: UUID(), isGuest: false) }
+    func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse { throw CoreAPIError.offline }
+    func job(_ id: UUID) async throws -> JobStatus { throw CoreAPIError.offline }
+    func plans() async throws -> [PlanSummary] { [] }
+    func plan(_ id: UUID) async throws -> PlanTree { throw CoreAPIError.offline }
+    func accept(plan id: UUID) async throws -> PlanTree { throw CoreAPIError.offline }
+    func activate(plan id: UUID) async throws -> PlanTree { throw CoreAPIError.offline }
+    func archive(plan id: UUID) async throws -> PlanTree { throw CoreAPIError.offline }
+    func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession { throw CoreAPIError.offline }
+    func today(_ day: LocalDay) async throws -> Today { throw CoreAPIError.offline }
+    func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog { throw CoreAPIError.offline }
+    func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog] { [] }
+}
+
+/// The feed fails (as it did against a server older than the database)
+/// while everything else answers.
+private final class FeedOutageAPI: CoreAPI, @unchecked Sendable {
+    var feedDown = true
+
+    func feed(before: Date?) async throws -> FeedPage {
+        if feedDown { throw CoreAPIError.server(status: 500, code: "internal", message: "Something went wrong") }
+        return FeedPage(items: [])
+    }
+    func following() async throws -> [Person] { [Person(id: UUID(), username: "sam", displayName: "Sam Rivera")] }
 
     func me() async throws -> Me { Me(id: UUID(), isGuest: false) }
     func createPlan(_ request: CreatePlanRequest, idempotencyKey: String) async throws -> CreatePlanResponse { throw CoreAPIError.offline }

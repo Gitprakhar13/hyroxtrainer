@@ -20,6 +20,8 @@ public final class SocialModel {
     public private(set) var photos: [UUID: Data] = [:]
     public private(set) var isLoading = false
     public private(set) var hasLoaded = false
+    /// The last feed load failed; the tab shows a retry card instead.
+    public private(set) var feedFailed = false
     public var errorMessage: String?
 
     private let api: (any CoreAPI)?
@@ -56,29 +58,47 @@ public final class SocialModel {
 
     // MARK: Loading
 
+    /// Each part loads on its own, so one failing call (say the feed, while
+    /// the server is mid-update) doesn't blank the rest of the tab or leave
+    /// the feed spinning. `feedFailed` drives the retry card.
     public func refresh() async {
         guard let api else { return }
         isLoading = true
         defer { isLoading = false }
-        do {
-            async let page = api.feed(before: nil)
-            async let requests = api.followRequests()
-            async let following = api.following()
-            async let partners = api.partners()
-            async let invites = api.trainInvites()
-            let (p, r, f, pa, i) = try await (page, requests, following, partners, invites)
+        async let page = Self.attempt { try await api.feed(before: nil) }
+        async let requests = Self.attempt { try await api.followRequests() }
+        async let following = Self.attempt { try await api.following() }
+        async let partners = Self.attempt { try await api.partners() }
+        async let invites = Self.attempt { try await api.trainInvites() }
+        let (p, r, f, pa, i) = await (page, requests, following, partners, invites)
+        switch p {
+        case .success(let p):
             feed = p.items
             nextBefore = p.nextBefore
-            self.requests = r
-            self.following = f
-            self.partners = pa
-            self.invites = i
-            errorMessage = nil
-            hasLoaded = true
-        } catch {
-            errorMessage = Self.message(error)
+            feedFailed = false
+        case .failure:
+            feedFailed = true
         }
+        var others: [Error] = []
+        switch r { case .success(let v): self.requests = v; case .failure(let e): others.append(e) }
+        switch f { case .success(let v): self.following = v; case .failure(let e): others.append(e) }
+        switch pa { case .success(let v): self.partners = v; case .failure(let e): others.append(e) }
+        switch i { case .success(let v): self.invites = v; case .failure(let e): others.append(e) }
+        hasLoaded = true
+        // The feed's retry card covers a feed failure; this line is for the rest.
+        errorMessage = others.first.map(Self.loadMessage)
         await loadWeeks()
+    }
+
+    private static func attempt<T: Sendable>(_ work: @Sendable () async throws -> T) async -> Result<T, Error> {
+        do { return .success(try await work()) } catch { return .failure(error) }
+    }
+
+    /// What to say when loading fails: offline stays as is, anything from the
+    /// server becomes a calm "try again" instead of a bare error.
+    static func loadMessage(_ error: Error) -> String {
+        if case .offline = error as? CoreAPIError { return CoreAPIError.offline.message }
+        return "Some friend updates didn't load. Pull down to try again."
     }
 
     /// The next page of the feed, when there is one.
@@ -323,6 +343,7 @@ public final class SocialModel {
         photoRequests = []
         errorMessage = nil
         hasLoaded = false
+        feedFailed = false
     }
 
     // MARK: Helpers
