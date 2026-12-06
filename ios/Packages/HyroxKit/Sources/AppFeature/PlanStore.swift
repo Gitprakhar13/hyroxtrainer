@@ -313,6 +313,36 @@ public final class PlanStore {
         }
     }
 
+    /// Saves a 5 km time on the active plan and waits (up to `timeout`) for
+    /// the engine to recompute the prediction, then reloads the plan.
+    /// Returns false when it could not be saved (errorMessage says why).
+    @discardableResult
+    public func setFiveK(seconds: Int, pollEvery: Duration = .milliseconds(700), timeout: Duration = .seconds(20)) async -> Bool {
+        guard let api, let plan = activePlan else { return false }
+        do {
+            let queued = try await api.setFiveK(plan: plan.id, seconds: seconds)
+            let clock = ContinuousClock()
+            let deadline = clock.now + timeout
+            while clock.now < deadline {
+                let job = try await api.job(queued.jobId)
+                if job.isFinished {
+                    guard job.succeeded else {
+                        errorMessage = "That time couldn't be saved. Try again."
+                        return false
+                    }
+                    break
+                }
+                try await Task.sleep(for: pollEvery)
+            }
+            setActive(try await api.plan(plan.id))
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
+        }
+    }
+
     /// Deletes a plan that is not the active one (switch first). It leaves
     /// the list at once and comes back if the server refuses. Returns false
     /// when it was not deleted (errorMessage says why).

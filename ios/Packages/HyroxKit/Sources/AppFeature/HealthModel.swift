@@ -292,6 +292,11 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
             heart = try await samples(.heartRate, bpm, NSCompoundPredicate(orPredicateWithSubpredicates: windows))
         }
         s.zones = FitnessMath.zoneWeeks(heart, maxHR: s.maxHeartRate)
+        // Runs alone, for Progress > Easy running (strength and station days
+        // are meant to be hard, so they'd hide whether runs were easy).
+        let runs = all.filter { $0.start >= zoneStart && $0.kind == .run }
+        let runHeart = heart.filter { sample in runs.contains { sample.0 >= $0.start && sample.0 <= $0.end } }
+        s.runZones = FitnessMath.zoneWeeks(runHeart, maxHR: s.maxHeartRate)
         s.updatedAt = .now
         return s
     }

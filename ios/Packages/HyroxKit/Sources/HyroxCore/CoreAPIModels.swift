@@ -208,6 +208,17 @@ public struct Prediction: Codable, Equatable, Sendable {
     public var stationGapSeconds: [Int]?
 }
 
+public struct PlanBenchmarks: Codable, Equatable, Sendable {
+    public var oneKmS: Int?
+    public var fiveKmS: Int?
+    public init(oneKmS: Int? = nil, fiveKmS: Int? = nil) { self.oneKmS = oneKmS; self.fiveKmS = fiveKmS }
+}
+
+/// POST /v1/plans/:id/benchmarks answer: a job to poll.
+public struct JobQueued: Decodable, Equatable, Sendable {
+    public var jobId: UUID
+}
+
 public enum SessionStatus: String, Codable, Sendable {
     case planned, skipped, removed
 }
@@ -298,6 +309,8 @@ public struct PlanTree: Codable, Identifiable, Equatable, Sendable {
     public var goal: Goal?
     public var targets: SegmentTargets?
     public var prediction: Prediction?
+    /// The benchmarks the plan uses, such as a 5 km time added later.
+    public var benchmarks: PlanBenchmarks? = nil
     public var phases: [PlanPhase]
 
     public var weeks: [PlanWeek] { phases.flatMap(\.weeks) }

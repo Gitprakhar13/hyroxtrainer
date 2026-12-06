@@ -31,6 +31,8 @@ public extension CoreAPI {
     func suggestions() async throws -> [Suggestion] { [] }
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted { throw CoreAPIError.notConfigured }
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion { throw CoreAPIError.notConfigured }
+    /// A new 5 km time for a plan; the engine recomputes the prediction.
+    func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued { throw CoreAPIError.notConfigured }
     // Coach notifications.
     func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {}
     func unregisterPushToken(_ token: String) async throws {}
@@ -56,6 +58,7 @@ public protocol CoreAPI: Sendable {
     func accept(plan id: UUID) async throws -> PlanTree
     func activate(plan id: UUID) async throws -> PlanTree
     func archive(plan id: UUID) async throws -> PlanTree
+    func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued
     /// Deletes a plan that is not the active one. Logged workouts are kept.
     func delete(plan id: UUID) async throws
     func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession
@@ -219,6 +222,11 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
 
     public func archive(plan id: UUID) async throws -> PlanTree {
         try await send("POST", "/v1/plans/\(id.apiString)/archive")
+    }
+
+    public func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued {
+        struct Body: Encodable { var fiveKmS: Int }
+        return try await send("POST", "/v1/plans/\(id.apiString)/benchmarks", body: Body(fiveKmS: seconds))
     }
 
     public func delete(plan id: UUID) async throws {

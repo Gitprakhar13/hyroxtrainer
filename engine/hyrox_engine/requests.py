@@ -13,6 +13,19 @@ def _date(v: str | None) -> date | None:
     return date.fromisoformat(v) if v else None
 
 
+def parse_benchmarks(bench: dict | None) -> Benchmarks:
+    bench = bench or {}
+    return Benchmarks(
+        one_km_s=bench.get("one_km_s"),
+        five_km_s=bench.get("five_km_s"),
+        stations_s={int(k): int(v) for k, v in (bench.get("stations_s") or {}).items()},
+    )
+
+
+def parse_splits(splits: dict | None) -> PastSplits | None:
+    return PastSplits(tuple(splits["runs"]), tuple(splits["stations"]), splits["roxzone"]) if splits else None
+
+
 def parse_request(d: dict) -> PlanRequest:
     splits = d.get("past_splits")
     bench = d.get("benchmarks") or {}
@@ -29,12 +42,8 @@ def parse_request(d: dict) -> PlanRequest:
         weight_class=d.get("weight_class", "men"),
         days_per_week=d.get("days_per_week"),
         max_session_minutes=d.get("max_session_minutes", 90),
-        past_splits=PastSplits(tuple(splits["runs"]), tuple(splits["stations"]), splits["roxzone"]) if splits else None,
-        benchmarks=Benchmarks(
-            one_km_s=bench.get("one_km_s"),
-            five_km_s=bench.get("five_km_s"),
-            stations_s={int(k): int(v) for k, v in (bench.get("stations_s") or {}).items()},
-        ),
+        past_splits=parse_splits(splits),
+        benchmarks=parse_benchmarks(bench),
         constraints=Constraints(
             avoid_body_areas=frozenset(cons.get("avoid_body_areas", [])),
             avoid_exercises=frozenset(cons.get("avoid_exercises", [])),

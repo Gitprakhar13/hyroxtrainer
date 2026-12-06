@@ -70,9 +70,14 @@ export async function loadPlanTree(q: Q, userId: string, planId: string) {
       where s.plan_id = $1 and s.status <> 'removed' order by s.scheduled_on, s.created_at`,
     [planId],
   );
+  // The latest prediction (a 5 km time added later) wins over the one the
+  // plan was built with.
   const prediction = await q.query(
-    `select snapshot->'prediction' as prediction from plans.plan_versions
-      where plan_id = $1 and version = 1`,
+    `select coalesce(p.prediction, v.snapshot->'prediction') as prediction,
+            p.request->'benchmarks' as benchmarks
+       from plans.plans p
+       left join plans.plan_versions v on v.plan_id = p.id and v.version = 1
+      where p.id = $1`,
     [planId],
   );
   const blocks = await blocksFor(q, sessions.rows.map((s) => s.id));
@@ -90,6 +95,7 @@ export async function loadPlanTree(q: Q, userId: string, planId: string) {
     goal: goal.rows[0] ?? null,
     targets: targets.rows[0] ?? null,
     prediction: prediction.rows[0]?.prediction ?? null,
+    benchmarks: prediction.rows[0]?.benchmarks ?? null,
     phases: phases.rows.map((p) => ({ ...p, weeks: strip(weeksByPhase.get(p.id) ?? [], "phase_id") })),
   };
 }

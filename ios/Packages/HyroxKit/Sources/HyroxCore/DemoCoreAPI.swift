@@ -126,6 +126,23 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
         }
     }
 
+    /// Stores the time and a rough prediction at once (finish = 5 km pace
+    /// over 8 km plus stations), so the Progress card can unlock in UI tests.
+    public func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued {
+        try locked {
+            guard var tree = trees[id] else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Plan not found") }
+            tree.benchmarks = PlanBenchmarks(fiveKmS: seconds)
+            let run = (seconds / 5 + 10) * 8
+            let stations = [270, 180, 270, 240, 285, 120, 300, 330]
+            tree.prediction = Prediction(totalSeconds: run + stations.reduce(0, +) + 420, runSeconds: Array(repeating: run / 8, count: 8),
+                                         stationSeconds: stations, roxzoneSeconds: 420, gapSeconds: nil, stationGapSeconds: nil)
+            trees[id] = tree
+            let job = UUID()
+            jobs[job] = id
+            return JobQueued(jobId: job)
+        }
+    }
+
     public func delete(plan id: UUID) async throws {
         try locked {
             guard let tree = trees[id] else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Plan not found") }

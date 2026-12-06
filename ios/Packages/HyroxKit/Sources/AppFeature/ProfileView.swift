@@ -14,6 +14,7 @@ struct ProfileView: View {
     @State private var confirmDelete = false
     @State private var privacy = false
     @State private var remindersOpen = false
+    @State private var fiveKOpen = false
 
     var body: some View {
         Screen(title: "Profile") {
@@ -36,6 +37,7 @@ struct ProfileView: View {
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
         .sheet(isPresented: $remindersOpen) { RemindersSheet() }
+        .sheet(isPresented: $fiveKOpen) { FiveKSheet(current: app.plans.activePlan?.benchmarks?.fiveKmS) }
         .task(id: app.auth.state.user?.id) {
             if case .signedIn = app.auth.state, app.profile.me == nil { await app.profile.load() }
         }
@@ -85,6 +87,19 @@ struct ProfileView: View {
 
     // MARK: Sharpen your plan
 
+    private func sharpenRow(_ item: (String, String, String, Color, Color), pill: Pill) -> some View {
+        HStack(spacing: 12) {
+            IconTile(item.2, color: item.3, tint: item.4, size: 34)
+            Text(item.0).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer()
+            pill
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 44)
+        .background(Palette.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
     private var sharpen: some View {
         let items: [(String, String, String, Color, Color)] = [
             ("Add past race splits", "Biggest boost", "chart.line.uptrend.xyaxis", Palette.accentText, Palette.blueTint),
@@ -102,19 +117,21 @@ struct ProfileView: View {
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Sharpen your plan").font(.system(.headline, weight: .bold))
-                        Text("Each one makes your paces more exact. Coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        Text(app.plans.activePlan == nil ? "Each one makes your paces more exact. Coming soon." : "Each one makes your paces more exact. Splits and gym are coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
                 ForEach(items, id: \.0) { item in
-                    HStack(spacing: 12) {
-                        IconTile(item.2, color: item.3, tint: item.4, size: 34)
-                        Text(item.0).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer()
-                        Pill(item.1, foreground: item.3, background: item.4)
+                    if item.0 == "Recent 5K time", app.plans.activePlan != nil {
+                        let fiveK = app.plans.activePlan?.benchmarks?.fiveKmS
+                        Button { fiveKOpen = true } label: {
+                            sharpenRow(item, pill: Pill(fiveK.map { Pace.format($0) } ?? "Add", symbol: fiveK == nil ? "plus" : "pencil",
+                                                        foreground: item.3, background: item.4))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Sets the 5 km time your race prediction uses")
+                    } else {
+                        sharpenRow(item, pill: Pill(item.1, foreground: item.3, background: item.4))
                     }
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
-                    .background(Palette.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
         }

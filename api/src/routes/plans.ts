@@ -71,6 +71,9 @@ export const CreatePlan = z
 
 export type CreatePlanBody = z.infer<typeof CreatePlan>;
 
+/** POST /v1/plans/:id/benchmarks body: a 5 km time, 10 to 120 minutes. */
+export const SetBenchmarks = z.object({ five_km_s: z.number().int().min(600).max(7200) });
+
 /** UTC date, shifted by days. The phone sends local dates, and US time
  * zones run up to a day behind UTC, so "the past" means before yesterday. */
 export function utcDate(shiftDays = 0): string {
@@ -196,6 +199,25 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
       if (plan.status !== "active") await q.query("select plans.activate_plan($1)", [id]);
     });
     return c.json(await loadPlanTree(db, userId, id));
+  });
+
+  // A new 5 km time for a plan that exists (Progress and Profile). The
+  // engine stores it and recomputes the prediction; the sessions stay.
+  // Returns 202 with a job to poll, then GET /plans/:id has the prediction.
+  app.post("/plans/:id/benchmarks", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    const body = SetBenchmarks.parse(await c.req.json());
+    const out = await tx(db, async (q) => {
+      await ownPlan(q, userId, id);
+      const { rows } = await q.query(
+        `insert into ops.jobs (kind, user_id, payload) values ('plan.benchmark', $1, $2) returning id`,
+        [userId, { plan_id: id, five_km_s: body.five_km_s }],
+      );
+      return { job_id: rows[0].id as string };
+    });
+    await wakeWorker();
+    return c.json(out, 202);
   });
 
   app.post("/plans/:id/archive", async (c) => {

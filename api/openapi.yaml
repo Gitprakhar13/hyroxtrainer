@@ -207,6 +207,32 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlanTree" } } } }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/plans/{id}/benchmarks:
+    post:
+      summary: Add or change the 5 km time and recompute the prediction
+      description: |
+        Queues a plan.benchmark job. The engine saves the time on the plan and
+        recomputes the race prediction (and segment targets, if the goal had
+        none). Sessions are not changed. Poll the job, then fetch the plan.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [five_km_s]
+              properties:
+                five_km_s: { type: integer, minimum: 600, maximum: 7200 }
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema: { type: object, properties: { job_id: { type: string, format: uuid } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/sessions/{id}:
     patch:
       summary: Move a session within its week, or skip it
@@ -903,6 +929,9 @@ components:
                 split_source: { type: string, enum: [athlete_splits, tier_default] }
                 model_version: { type: string }
             prediction: { type: [object, "null"], description: Predicted race time from benchmarks, with per-segment gaps }
+            benchmarks:
+              type: [object, "null"]
+              description: The benchmarks the plan uses (five_km_s, one_km_s, stations_s)
             phases:
               type: array
               items:
