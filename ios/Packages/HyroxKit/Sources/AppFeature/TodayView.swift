@@ -29,7 +29,7 @@ struct TodayView: View {
                 predicted: plan.predictedSeconds,
                 goal: plan.goalSeconds,
                 headline: "\(onPace) of 8 stations on pace",
-                detail: behind.isEmpty ? "Every station is on goal pace." : "\(ListFormatter.localizedString(byJoining: behind)) need work.",
+                detail: RaceStrip.detail(goal: plan.goalSeconds, onPace: onPace, behind: behind),
                 daysToGo: plan.daysToRace()
             )
 
@@ -59,10 +59,11 @@ struct TodayView: View {
     }
 }
 
-// MARK: - Race ring card
+// MARK: - Race strip
 
-/// The signature card: station ring with the predicted finish in the
-/// middle, and what is on pace beside it.
+/// A slim strip under the title: a mini station ring, then the race in one
+/// line (days to race, or the predicted finish) with a short detail under it.
+/// Kept small so the day's plan card sits high on screen.
 struct RaceRingCard: View {
     let lit: [Bool]
     let predicted: Int?
@@ -72,44 +73,54 @@ struct RaceRingCard: View {
     let daysToGo: Int?
 
     var body: some View {
-        Card(padding: 14) {
-            HStack(spacing: 14) {
-                StationRing(lit: lit, lineWidth: 13) {
-                    VStack(spacing: 2) {
-                        if let predicted {
-                            Text(RaceTime.format(predicted))
-                                .font(.system(size: 24, weight: .heavy)).monospacedDigit()
-                                .minimumScaleFactor(0.7).lineLimit(1)
-                            if let goal {
-                                Text("goal \(RaceTime.format(goal))").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-                            }
-                        } else if let daysToGo {
-                            // No prediction yet: the ring is a race countdown.
-                            Text("\(max(0, daysToGo))")
-                                .font(.system(size: 30, weight: .heavy)).monospacedDigit()
-                                .minimumScaleFactor(0.7).lineLimit(1)
-                            Text(daysToGo == 1 ? "day to race" : "days to race")
-                                .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-                        } else {
-                            Text("--").font(.system(size: 24, weight: .heavy))
-                        }
-                    }
-                    .padding(.horizontal, 20)
+        Card(padding: 10) {
+            HStack(spacing: 12) {
+                StationRing(lit: lit, lineWidth: 5)
+                    .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    title
+                        .font(.system(.subheadline, weight: .bold)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(detail).font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .frame(width: 140, height: 140)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(headline).font(.system(.headline, weight: .bold))
-                    Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let daysToGo, predicted != nil {
-                        Pill("\(max(0, daysToGo)) days to go", foreground: Palette.accentText, background: Palette.blueTint)
-                            .popIn(delay: 0.7)
-                    }
+                Spacer(minLength: 4)
+                if let daysToGo, predicted != nil {
+                    Pill("\(max(0, daysToGo))d to go", foreground: Palette.accentText, background: Palette.blueTint)
+                        .popIn(delay: 0.5)
                 }
-                Spacer(minLength: 0)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var title: Text {
+        if let predicted {
+            return Text(RaceTime.format(predicted)) + Text(" predicted").foregroundStyle(Palette.textSecondary)
+        }
+        if let daysToGo {
+            let days = max(0, daysToGo)
+            return Text("\(days)") + Text(days == 1 ? " day to race" : " days to race").foregroundStyle(Palette.textSecondary)
+        }
+        return Text(headline)
+    }
+}
+
+/// Short one-line details for the race strip.
+enum RaceStrip {
+    /// With a prediction: goal and how many stations are on pace.
+    static func detail(goal: Int?, onPace: Int, behind: [String]) -> String {
+        let pace = behind.isEmpty ? "all 8 stations on pace" : "\(onPace) of 8 stations on pace"
+        guard let goal else { return pace.prefix(1).uppercased() + pace.dropFirst() }
+        return "Goal \(RaceTime.format(goal)) · \(pace)"
+    }
+
+    /// Countdown only: race day and the plan week.
+    static func detail(raceDay: Date?, week: Int?, of total: Int) -> String {
+        let day = raceDay.map { "Race day \($0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))" }
+        let progress = week.map { "week \($0) of \(total)" }
+        let line = [day, progress].compactMap { $0 }.joined(separator: " · ")
+        return line.prefix(1).uppercased() + line.dropFirst()
     }
 }
 
