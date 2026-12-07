@@ -68,7 +68,7 @@ struct MakeItMineButton: View {
             app.startOwnPlan()
         }
         .font(compact ? .system(.subheadline, weight: .semibold) : .system(.subheadline, weight: .semibold))
-        .padding(.horizontal, compact ? 14 : 8)
+        .padding(.horizontal, compact ? Metrics.space4 : Metrics.space2)
         .frame(minHeight: compact ? 32 : 44)
         .foregroundStyle(compact ? Palette.onAccent : Palette.accentText)
         .background(compact ? Palette.accent : .clear, in: Capsule())
@@ -94,12 +94,12 @@ struct Screen<Content: View, Trailing: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Metrics.cardSpacing) {
                 ScreenHeader(title, eyebrow: eyebrow) { trailing }
                 content
             }
             .padding(.horizontal, Metrics.gutter)
-            .padding(.bottom, 24)
+            .padding(.bottom, Metrics.space8)
         }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
@@ -130,8 +130,8 @@ struct SectionTitle: View {
             Spacer()
             if let detail { Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+        .padding(.horizontal, Metrics.space1)
+        .padding(.top, Metrics.space1)
     }
 }
 
@@ -153,7 +153,7 @@ struct UserAvatar: View {
         ZStack {
             Circle().fill(onGradient ? Color.white : Palette.blueTint)
             Text(user?.initials ?? "G")
-                .font(.system(size: size * 0.36, weight: .heavy))
+                .font(.system(size: size * 0.36, weight: .bold)) // fixed art: scales with the avatar
                 .foregroundStyle(Palette.accentText)
             if let photo, let image = Image(photoData: photo) {
                 image.resizable().scaledToFill().transition(.opacity)
@@ -172,7 +172,7 @@ struct UserAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().stroke(onGradient ? Color.white.opacity(0.6) : Palette.separator.opacity(0.6), lineWidth: 1))
-        .animation(Motion.pop, value: seed)
+        .animation(Motion.snappy, value: seed)
         .accessibilityHidden(true)
     }
 }

@@ -73,11 +73,11 @@ final class SessionSheetTests: XCTestCase {
         let steps = DayStep.steps(for: session)
         XCTAssertEqual(steps.count, 7, "nothing is cut off at four")
         XCTAssertEqual(steps.map(\.name), ["Jog"] + (1...6).map { "Part \($0)" })
-        XCTAssertEqual(steps[0].amount, "8 rounds of 1 min")
+        XCTAssertEqual(steps[0].amount, "8 rounds of 1 minute")
         XCTAssertEqual(steps[0].target, "Easy effort (4 of 10)")
-        XCTAssertEqual(steps[0].notes, "Walk 90 sec after each jog")
-        XCTAssertEqual(steps[0].metrics.map(\.value), ["8", "1 min", "Easy"])
-        XCTAssertEqual(steps[0].metrics.map(\.caption), ["rounds", "each round", "effort 4 of 10"])
+        XCTAssertEqual(steps[0].notes, "Walk 90 seconds after each jog")
+        XCTAssertEqual(steps[0].metrics.map(\.value), ["8", "1", "Easy"])
+        XCTAssertEqual(steps[0].metrics.map(\.caption), ["rounds", "minute each round", "effort 4 of 10"])
         // A pace-only block shows the pace once, not as its amount too.
         session.blocks = [block(1, "Tempo", pace: 330)]
         XCTAssertEqual(DayStep.steps(for: session).first?.amount, "")

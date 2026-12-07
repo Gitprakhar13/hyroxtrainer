@@ -85,7 +85,7 @@ public struct SamplePlan: Sendable {
                         why: "Sled push and lunges need leg strength under fatigue.", done: true),
                 Session(id: "wed", day: "Wed", kind: .stations, title: "Compromised running", detail: "4 rounds: 1 km run + wall balls", minutes: 50,
                         why: "Practises running well straight off a station, like race day.", done: false),
-                Session(id: "thu", day: "Thu", kind: .recovery, title: "Mobility and easy spin", detail: "30 min bike, hips and ankles", minutes: 40,
+                Session(id: "thu", day: "Thu", kind: .recovery, title: "Mobility and easy spin", detail: "30 minutes bike, hips and ankles", minutes: 40,
                         why: "Keeps you fresh for Friday's intervals.", done: false),
                 Session(id: "fri", day: "Fri", kind: .run, title: "Threshold intervals", detail: "6 x 1 km at goal race pace", minutes: 50,
                         why: "Your 1 km splits are where most time is lost; this targets them.", done: false),

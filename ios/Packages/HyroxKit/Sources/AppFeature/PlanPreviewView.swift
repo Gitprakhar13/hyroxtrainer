@@ -16,16 +16,16 @@ struct PlanPreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
+                    VStack(spacing: Metrics.space4) {
                         StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
                             VStack(spacing: 0) {
-                                Text("\(plan.weeks.count)").font(.system(size: 40, weight: .bold)).monospacedDigit()
+                                Text("\(plan.weeks.count)").font(Typo.numberLarge).monospacedDigit()
                                 Text("weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                         }
                         .frame(width: 168, height: 168)
-                        VStack(spacing: 4) {
+                        VStack(spacing: Metrics.space1) {
                             Text("Your plan is ready").font(Typo.title)
                             Text(subtitle).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         }
@@ -33,10 +33,10 @@ struct PlanPreviewView: View {
                         .riseIn(delay: 0.5)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                    .padding(.top, Metrics.space2)
 
                     JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil,
-                                viewingWeek: viewing, onSelect: { w in withAnimation(Motion.slide) { viewing = w } })
+                                viewingWeek: viewing, onSelect: { w in withAnimation(Motion.smooth) { viewing = w } })
                         .riseIn(delay: 0.55)
                     weekCarousel.riseIn(delay: 0.6)
                     if let targets = plan.targets {
@@ -44,12 +44,12 @@ struct PlanPreviewView: View {
                     }
                     if let message = app.plans.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                            .font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
             }
-            VStack(spacing: 4) {
+            VStack(spacing: Metrics.space1) {
                 Button {
                     accepting = true
                     onAccept()
@@ -58,7 +58,7 @@ struct PlanPreviewView: View {
                 }
                 .buttonStyle(.primary)
                 Button("Change My Answers", action: onBack)
-                    .font(.headline)
+                    .font(Typo.headline)
                     .foregroundStyle(Palette.accentText)
                     .frame(minHeight: 44)
             }
@@ -71,7 +71,7 @@ struct PlanPreviewView: View {
     /// Every week, one page each; swipe or tap the journey to move.
     private var weekCarousel: some View {
         let weeks = plan.weeks.sorted { $0.number < $1.number }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: Metrics.space2) {
             HStack {
                 Text("Week \(viewing ?? 1)").font(Typo.title3)
                 Text(plan.phase(ofWeek: viewing ?? 1)?.name ?? "").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -79,7 +79,7 @@ struct PlanPreviewView: View {
                 Text("Swipe for more weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: Metrics.space3) {
                     ForEach(weeks) { week in
                         VStack(spacing: Metrics.rowSpacing) {
                             if week.isDeload {
@@ -117,15 +117,15 @@ struct PlanHeroCard: View {
     var daysToRace: Int? = nil
 
     var body: some View {
-        GradientCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(plan.name).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.onGradientSecondary)
+        HeroCard {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
+                Text(plan.name).font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
                 if let daysToRace {
                     Text("\(max(0, daysToRace)) days to go").font(Typo.title)
                 } else {
                     Text("\(plan.weeks.count) weeks").font(Typo.title)
                 }
-                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
+                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
             }
         }
     }
@@ -176,16 +176,16 @@ struct JourneyCard: View {
     var body: some View {
         let shown = viewingWeek ?? currentWeek
         let current = shown.flatMap { w in phases.first { w >= $0.firstWeek && w <= $0.lastWeek } }
-        Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
+        Card {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 HStack {
-                    Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(.system(.headline, weight: .bold))
+                    Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(Typo.headline)
                     Spacer()
                     if let shown {
                         Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
-                HStack(spacing: 3) {
+                HStack(spacing: Metrics.space1) {
                     ForEach(1...max(totalWeeks, 1), id: \.self) { week in
                         let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
                         let past = currentWeek.map { week <= $0 } ?? true
@@ -198,7 +198,7 @@ struct JourneyCard: View {
                                     Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
                                 }
                             }
-                            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: shown)
+                            .animation(Motion.snappy, value: shown)
                             .frame(maxHeight: .infinity)
                             .contentShape(Rectangle())
                             .onTapGesture { onSelect?(week) }
@@ -212,7 +212,7 @@ struct JourneyCard: View {
                     let unit = geo.size.width / Double(max(totalWeeks, 1))
                     ForEach(phases) { phase in
                         Text(phase.name)
-                            .font(.system(.caption, weight: .semibold))
+                            .font(Typo.micro)
                             .foregroundStyle(Palette.phase(phase.type))
                             .brightness(-0.12)
                             .lineLimit(1).minimumScaleFactor(0.7)
@@ -234,8 +234,8 @@ struct TargetsCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Race targets").font(.system(.headline, weight: .bold))
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                Text("Race targets").font(Typo.title2)
                 row("Running, 8 x 1 km", color: Palette.accent, seconds: targets.runSeconds.reduce(0, +),
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
@@ -253,16 +253,17 @@ struct TargetsCard: View {
     }
 
     private func row(_ name: String, color: Color, seconds: Int, gap: Int?) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Metrics.space3) {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(name).font(Typo.subhead)
             Spacer()
             if let gap, gap > 0 {
-                Text("+\(Pace.format(gap))").font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.warning)
+                Label("+\(Pace.format(gap))", systemImage: "exclamationmark.circle")
+                    .font(Typo.numberTiny).foregroundStyle(Palette.danger)
                     .accessibilityLabel("\(gap) seconds to find")
             }
             Text(seconds >= 3600 ? RaceTime.format(seconds) : Pace.format(seconds))
-                .font(.system(.subheadline, weight: .bold)).monospacedDigit()
+                .font(Typo.numberDetail).monospacedDigit()
         }
     }
 }
@@ -293,7 +294,7 @@ struct PlannedSessionRow: View {
     static func meta(_ session: PlannedSession) -> String {
         var parts = [session.scheduledOn.weekdayShort()]
         if session.status == .skipped { return (parts + ["Skipped"]).joined(separator: " · ") }
-        if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) min") }
+        if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) minutes") }
         if let rpe = session.targetRpe { parts.append(Effort.label(rpe)) }
         return parts.joined(separator: " · ")
     }
@@ -341,35 +342,35 @@ struct SessionRowView: View {
     var isSkipped = false
 
     var body: some View {
-        HStack(alignment: lines.isEmpty ? .center : .top, spacing: 12) {
+        HStack(alignment: lines.isEmpty ? .center : .top, spacing: Metrics.space3) {
             KindBadge(kind)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(.callout, weight: .semibold))
+            VStack(alignment: .leading, spacing: Metrics.space1) {
+                Text(title).font(Typo.headline)
                     .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(isSkipped)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !lines.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         ForEach(lines, id: \.self) { line in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                                 Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                                 Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
-                                    .font(.system(.subheadline))
+                                    .font(Typo.subhead)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, Metrics.space2)
                 }
             }
             Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 8) {
+            VStack(alignment: .trailing, spacing: Metrics.space2) {
                 if badge != nil || (isKey && (isDone || isToday)) {
                     // Top-right corner: the star sits just left of the day badge.
-                    HStack(spacing: 6) {
+                    HStack(spacing: Metrics.space2) {
                         if isKey { star }
                         if let badge {
                             Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
@@ -381,7 +382,7 @@ struct SessionRowView: View {
                 }
                 if isDone {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 24))
+                        .font(Typo.title)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Palette.green)
                         .popIn(delay: 0.3)
@@ -393,17 +394,18 @@ struct SessionRowView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, lines.isEmpty ? 8 : 14)
-        .frame(minHeight: 56)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.leading, Metrics.space3)
+        .padding(.trailing, Metrics.space4)
+        .padding(.vertical, lines.isEmpty ? Metrics.space3 : Metrics.space4)
+        .frame(minHeight: 60)
+        .rowCard()
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .stroke(isToday ? Palette.accent : .clear, lineWidth: 2))
+            .strokeBorder(isToday ? Palette.accent : .clear, lineWidth: 2))
         .accessibilityElement(children: .combine)
     }
 
     private var star: some View {
-        Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Palette.accent)
+        Image(systemName: "star.fill").font(Typo.captionStrong).foregroundStyle(Palette.accent)
             .accessibilityLabel("Key session")
     }
 }

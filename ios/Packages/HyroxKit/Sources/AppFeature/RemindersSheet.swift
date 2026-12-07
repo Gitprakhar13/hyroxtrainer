@@ -21,7 +21,7 @@ struct RemindersSheet: View {
                 if reminders.isAllowed == false {
                     Section {
                         Label("Notifications are off for HyroxTrainer in iPhone Settings.", systemImage: "bell.slash.fill")
-                            .font(Typo.subhead).foregroundStyle(Palette.warning)
+                            .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         #if os(iOS)
                         Button("Open iPhone Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -32,7 +32,7 @@ struct RemindersSheet: View {
                 if reminders.isAllowed == nil && s.isOn {
                     Section {
                         Button("Allow notifications") { Task { await reminders.enable() } }
-                            .font(.headline)
+                            .font(Typo.headline)
                     } footer: {
                         Text("iPhone asks once. Reminders start as soon as you allow them.")
                     }
@@ -55,8 +55,8 @@ struct RemindersSheet: View {
                     }
                     if let next = reminders.scheduled.first {
                         Section {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(next.title).font(.system(.subheadline, weight: .semibold))
+                            VStack(alignment: .leading, spacing: Metrics.space1) {
+                                Text(next.title).font(Typo.subheadStrong)
                                 Text(next.body).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                                 Text(next.fireAt.formatted(.dateTime.weekday(.wide).hour().minute()))
                                     .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
@@ -125,8 +125,8 @@ struct ReminderOfferCard: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
                 IconTile("bell.badge.fill", color: Palette.tealText, tint: Palette.tealTint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Get your plan each morning").font(Typo.headline).foregroundStyle(Palette.textPrimary)
@@ -135,17 +135,17 @@ struct ReminderOfferCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Metrics.space3) {
                 Button("Turn On") { Task { await app.reminders.enable() } }
                     .buttonStyle(.primary)
                     .accessibilityIdentifier("turnOnReminders")
                 Button("Not Now") { withAnimation { app.reminders.dismissOffer() } }
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(minWidth: 88, minHeight: 44)
             }
         }
-        .padding(14)
+        .padding(Metrics.space4)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }

@@ -29,17 +29,17 @@ struct EditProfileSheet: View {
                 Section {
                     HStack {
                         Spacer()
-                        VStack(spacing: 12) {
+                        VStack(spacing: Metrics.space3) {
                             UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo, seed: profile.me?.avatarSeed)
                                 .scaleEffect(bounce ? 1.08 : 1)
-                                .animation(Motion.pop, value: bounce)
+                                .animation(Motion.snappy, value: bounce)
                             if !hasPhoto, profile.me?.avatarSeed != nil {
                                 Button {
                                     Task {
                                         if await profile.shuffleAvatar() { bounce.toggle() }
                                     }
                                 } label: {
-                                    Label("Shuffle", systemImage: "dice.fill").font(.headline)
+                                    Label("Shuffle", systemImage: "dice.fill").font(Typo.headline)
                                 }
                                 .buttonStyle(.borderless)
                                 .sensoryFeedback(.impact(flexibility: .soft), trigger: profile.me?.avatarSeed)
@@ -61,7 +61,7 @@ struct EditProfileSheet: View {
                                 .font(Typo.caption)
                             }
                             if let photoProblem {
-                                Text(photoProblem).font(Typo.caption).foregroundStyle(Palette.warning)
+                                Label(photoProblem, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                             }
                             Text("Friends see the same avatar you do.")
                                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -117,7 +117,7 @@ struct EditProfileSheet: View {
                 if let message = profile.errorMessage {
                     Section {
                         Label(message, systemImage: "exclamationmark.circle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                            .font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                 }
             }
@@ -173,7 +173,7 @@ private struct PhotoPickerButton: View {
 
     var body: some View {
         PhotosPicker(selection: $item, matching: .images) {
-            Text(title).font(.headline)
+            Text(title).font(Typo.headline)
         }
         .onChange(of: item) { _, picked in
             guard let picked else { return }

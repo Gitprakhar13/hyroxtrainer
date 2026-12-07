@@ -78,6 +78,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Design system lint
+        run: scripts/design-lint.sh
       - name: Unit tests (HyroxKit package)
         working-directory: ios/Packages/HyroxKit
         run: swift test

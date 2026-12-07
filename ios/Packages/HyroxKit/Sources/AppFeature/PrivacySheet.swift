@@ -36,7 +36,7 @@ struct PrivacySheet: View {
                     Text("Workouts show the type, time and distance. Heart rate, effort, pain, notes and health data are never shared.")
                 }
                 if let message = profile.errorMessage {
-                    Text(message).font(Typo.caption).foregroundStyle(Palette.warning)
+                    Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                 }
             }
             .tint(Palette.accent)

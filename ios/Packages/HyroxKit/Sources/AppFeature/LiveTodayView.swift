@@ -84,7 +84,7 @@ struct LiveTodayView: View {
                 }
             }
             if let message = app.plans.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .refreshable {
@@ -123,7 +123,10 @@ struct LiveTodayView: View {
     /// The week's seven days for the strip and the drop card.
     private func dayPlans(week: PlanWeek, today: LocalDay) -> [DayPlan] {
         let live = week.sessions.filter { $0.status != .removed }
-        let due = live.filter { $0.status == .planned }
+        // Only the strip's seven days count, so this line and the week bar
+        // agree (warm-up days before Monday aren't on the strip).
+        let weekEnd = week.startDate.adding(days: 7)
+        let due = live.filter { $0.status == .planned && $0.scheduledOn >= week.startDate && $0.scheduledOn < weekEnd }
         let doneCount = due.filter { app.plans.isLogged($0.id) }.count
         return (0..<7).map { offset in
             let d = week.startDate.adding(days: offset)
@@ -189,7 +192,7 @@ struct LiveTodayView: View {
 
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
         if let log {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
+            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) minutes" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
         if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) {
             return "Done · syncs when you're online"
@@ -234,25 +237,25 @@ struct PrePlanCard: View {
     var body: some View {
         let days = today.days(until: start)
         let startText = start.date().formatted(.dateTime.weekday(.wide).day().month())
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             Text("Today · \(today.date().formatted(.dateTime.weekday(.wide).day().month()))")
-                .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                .font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
 
             Label {
                 Text(warmups.isEmpty
                      ? "Week 1 starts \(startText). \(days == 1 ? "Rest today; your first session is tomorrow." : "Rest up, or take an easy walk.")"
                      : "Warm-up day. Week 1 starts \(startText); until then, short easy sessions get you moving.")
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "sparkles").foregroundStyle(Palette.accent)
             }
-            .padding(12)
+            .padding(Metrics.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
 
             if warmups.isEmpty {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
                     Text("Rest day").font(Typo.headline)
                 }
@@ -262,7 +265,7 @@ struct PrePlanCard: View {
                               exercises: warmup.blocks.count)
                 if isDone(warmup) {
                     Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(.headline).foregroundStyle(Palette.greenText)
+                        .font(Typo.headline).foregroundStyle(Palette.greenText)
                 } else {
                     StartWorkoutButton { onStart(warmup) }
                 }
@@ -272,7 +275,7 @@ struct PrePlanCard: View {
                         Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
                 }
             }
@@ -280,7 +283,7 @@ struct PrePlanCard: View {
             if let session {
                 Divider().overlay(Palette.separator)
                 Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
-                    .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    .font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
                               exercises: session.blocks.count)
                 SessionSteps(steps: DayStep.steps(for: session))
@@ -288,7 +291,7 @@ struct PrePlanCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(Metrics.space4)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }

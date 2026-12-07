@@ -254,7 +254,7 @@ struct WorkoutPlan: Identifiable {
     /// The first time in a sentence, in seconds: "90 s" 90, "2 min" 120,
     /// "60-90 s" 60, "a minute" 60.
     static func seconds(in text: String) -> Int? {
-        let pattern = #"(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*\d+(?:\.\d+)?\s*)?(seconds|second|secs|sec|s|minutes|minute|mins|min)\b"#
+        let pattern = #"(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*\d+(?:\.\d+)?\s*)?(seconds|second|secs|sec|s|minutes|minute|mins|min)\b"# // fixed art: parser pattern, not copy
         if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
            let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
            let nr = Range(m.range(at: 1), in: text), let ur = Range(m.range(at: 2), in: text),

@@ -64,14 +64,16 @@ struct ProgressCards: View {
     var sample = false
 
     var body: some View {
-        ReadinessCard(summary: summary, insights: insights).riseIn()
-        ThisWeekCard(lines: insights.lines).riseIn(delay: 0.05)
-        EasyRunningCard(insights: insights, sample: sample).riseIn(delay: 0.1)
-        StationsInsightCard(summary: summary, insights: insights).riseIn(delay: 0.12)
-        FitnessSignalCard(insights: insights, sample: sample).riseIn(delay: 0.14)
-        StreakCard(insights: insights).riseIn(delay: 0.16)
-        PredictionCard(summary: summary, insights: insights, sample: sample).riseIn(delay: 0.18)
-        BadgesCard(badges: summary.badges).riseIn(delay: 0.2)
+        // The hero is the answer: predicted finish (or this week) rolling in,
+        // with the weekly bars rising under it.
+        ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
+        ReadinessCard(summary: summary, insights: insights).riseIn(1)
+        ThisWeekCard(lines: insights.lines).riseIn(2)
+        EasyRunningCard(insights: insights, sample: sample).riseIn(3)
+        StationsInsightCard(summary: summary, insights: insights).riseIn(4)
+        FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
+        StreakCard(insights: insights).riseIn(6)
+        BadgesCard(badges: summary.badges).riseIn(7)
     }
 }
 
@@ -95,9 +97,9 @@ struct SectionCard<Content: View, Accessory: View>: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(Typo.headline).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
+                    Text(title).font(Typo.title3).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if let detail {
                         Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -160,7 +162,7 @@ struct StationRadar: View {
                 let isSelected = s.index == selected
                 Circle()
                     .fill(s.onPace ? Palette.stations[s.index] : Palette.card)
-                    .overlay(Circle().stroke(s.onPace ? .clear : Palette.warning, lineWidth: 2.5))
+                    .overlay(Circle().stroke(s.onPace ? .clear : Palette.danger, lineWidth: 2.5))
                     .frame(width: isSelected ? 14 : 9, height: isSelected ? 14 : 9)
                     .position(p)
                     .opacity(shown ? 1 : 0)
@@ -170,9 +172,9 @@ struct StationRadar: View {
                 Button { onSelect(s.index) } label: {
                     Text(Self.short[safe: s.index] ?? s.name)
                         .font(.system(.caption2, weight: isSelected ? .bold : .semibold))
-                        .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.warning)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
+                        .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.danger)
+                        .padding(.horizontal, Metrics.space2)
+                        .padding(.vertical, Metrics.space1)
                         .background(isSelected ? Palette.blueTint : .clear, in: Capsule())
                         .frame(width: 84, height: 32)
                         .contentShape(Rectangle())
@@ -186,7 +188,7 @@ struct StationRadar: View {
         }
         .frame(width: size.width, height: size.height)
         .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.52, dampingFraction: 0.7).delay(0.2)) { shown = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy.delay(0.2)) { shown = true }
         }
     }
 }
@@ -233,14 +235,14 @@ struct StationDetail: View {
     let support: [ProgressSummary.Support]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Text("\(station.index + 1)").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
+                Text("\(station.index + 1)").font(Typo.headline).foregroundStyle(Palette.onAccent)
                     .frame(width: 40, height: 40)
-                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
-                        Text("Biggest gap").font(.system(.caption, weight: .bold)).foregroundStyle(Palette.sim)
+                        Text("Biggest gap").font(Typo.micro).foregroundStyle(Palette.sim)
                     }
                     Text(station.name).font(Typo.headline)
                     if let p = station.predictedSeconds, let t = station.targetSeconds {
@@ -254,11 +256,11 @@ struct StationDetail: View {
                         Pill("On pace", symbol: "checkmark", foreground: Palette.greenText, background: Palette.greenTint)
                     } else {
                         Text("+\(Pace.format(station.gapSeconds ?? 0))")
-                            .font(.system(.footnote, weight: .bold))
-                            .foregroundStyle(Palette.warning)
-                            .padding(.horizontal, 10)
+                            .font(Typo.captionStrong)
+                            .foregroundStyle(Palette.danger)
+                            .padding(.horizontal, Metrics.space3)
                             .frame(minHeight: 26)
-                            .overlay(Capsule().stroke(Palette.warningBorder, lineWidth: 1))
+                            .overlay(Capsule().stroke(Palette.dangerBorder, lineWidth: 1))
                     }
                 }
             }
@@ -268,8 +270,8 @@ struct StationDetail: View {
                     Text("Nothing for this station in the next two weeks.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text("Coming up in your plan").font(.system(.caption, weight: .bold)).foregroundStyle(Palette.textSecondary)
-                    FlowLayout(spacing: 6) {
+                    Text("Coming up in your plan").font(Typo.micro).foregroundStyle(Palette.textSecondary)
+                    FlowLayout(spacing: Metrics.space2) {
                         ForEach(support) { s in
                             Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.tealText, background: Palette.tealTint)
                         }
@@ -335,17 +337,17 @@ struct BadgesCard: View {
 
     var body: some View {
         SectionCard(title: "Badges", detail: "\(badges.filter(\.earned).count) of \(badges.count)") {
-            HStack(alignment: .top, spacing: 4) {
+            HStack(alignment: .top, spacing: Metrics.space1) {
                 ForEach(Array(badges.enumerated()), id: \.element.id) { i, badge in
                     let (color, tint) = colors[i % colors.count]
-                    VStack(spacing: 6) {
+                    VStack(spacing: Metrics.space2) {
                         Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(Typo.title3)
                             .foregroundStyle(badge.earned ? color : Palette.rest)
                             .frame(width: 46, height: 46)
                             .background(badge.earned ? tint : Palette.restTint, in: Circle())
                         Text(badge.title)
-                            .font(.system(.caption2, weight: .semibold))
+                            .font(Typo.micro)
                             .foregroundStyle(badge.earned ? Palette.textPrimary : Palette.textSecondary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -371,11 +373,11 @@ struct PartnersCard: View {
         let partners = app.social.partners
         if !partners.isEmpty {
             SectionCard(title: "Training partners") {
-                VStack(spacing: 10) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(partners.prefix(3)) { person in
-                        HStack(spacing: 10) {
+                        HStack(spacing: Metrics.space3) {
                             PersonAvatar(person: person, size: 36)
-                            Text(person.name).font(.system(.subheadline, weight: .semibold))
+                            Text(person.name).font(Typo.subheadStrong)
                             Spacer(minLength: 8)
                             if let week = app.social.weeks[person.id], week.planned > 0 {
                                 Text("\(week.done) of \(week.planned) this week")
@@ -407,22 +409,22 @@ struct HistoryCard: View {
                 Pill("\(pending) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
             if logs.isEmpty {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     IconTile("clock.arrow.circlepath", color: Palette.accent, tint: Palette.blueTint)
                     Text("Workouts you log show up here. Start today's session from Today.")
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(Array(logs.prefix(expanded ? 60 : 5).enumerated()), id: \.element.id) { i, log in
                         row(log).riseIn(min(i, 10))
                     }
                 }
                 if logs.count > 5 {
                     Button(expanded ? "Show Less" : "Show All") {
-                        withAnimation(Motion.slide) { expanded.toggle() }
+                        withAnimation(Motion.smooth) { expanded.toggle() }
                     }
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
                 }
             }
@@ -433,10 +435,10 @@ struct HistoryCard: View {
     private func row(_ log: WorkoutLog) -> some View {
         let session = plan?.weeks.flatMap(\.sessions).first { $0.id == log.sessionId }
         let kind = session?.kind ?? TrainingKind(rawValue: log.kind) ?? .run
-        return HStack(spacing: 12) {
+        return HStack(spacing: Metrics.space3) {
             KindBadge(kind)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session?.title ?? kind.label).font(.system(.callout, weight: .semibold))
+                Text(session?.title ?? kind.label).font(Typo.headline)
                 Text(subtitle(log)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 4)
@@ -451,7 +453,7 @@ struct HistoryCard: View {
     private func subtitle(_ log: WorkoutLog) -> String {
         var parts = [log.completedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())]
         if log.status != .completed { parts.append(log.status.label) }
-        if let m = log.durationMinutes { parts.append("\(m) min") }
+        if let m = log.durationMinutes { parts.append("\(m) minutes") }
         if let rpe = log.rpe { parts.append(Effort.short(rpe)) }
         if log.painFlag { parts.append("pain noted") }
         return parts.joined(separator: " · ")

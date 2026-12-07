@@ -22,15 +22,15 @@ struct CoachCard: View {
             }
             if let message = coach.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(Typo.caption).foregroundStyle(Palette.warning)
+                    .font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: coach.pending.first?.id)
+        .animation(Motion.smooth, value: coach.pending.first?.id)
     }
 
     private var offer: some View {
         Button { app.coach.showConsent = true } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.space3) {
                 IconTile("figure.run.circle.fill", color: Palette.accent, tint: Palette.blueTint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Let your coach adapt your plan").font(Typo.headline).foregroundStyle(Palette.textPrimary)
@@ -38,9 +38,9 @@ struct CoachCard: View {
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
             }
-            .padding(14)
+            .padding(Metrics.space4)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -53,12 +53,12 @@ struct ReadinessRow: View {
     var estimated: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             Circle().fill(color).frame(width: 14, height: 14)
                 .overlay(Circle().stroke(color.opacity(0.3), lineWidth: 6))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Metrics.space3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(readiness.line).font(.system(.subheadline, weight: .bold))
+                Text(readiness.line).font(Typo.subheadStrong)
                 if let detail = readiness.detail {
                     Text(estimated ? "\(detail) · estimate" : detail)
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -66,7 +66,7 @@ struct ReadinessRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 12).padding(.trailing, 12)
+        .padding(.vertical, Metrics.space3).padding(.trailing, Metrics.space3)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness \(readiness.status.rawValue). \(readiness.line)")
@@ -75,8 +75,8 @@ struct ReadinessRow: View {
     private var color: Color {
         switch readiness.status {
         case .green: Palette.green
-        case .amber: Color(hex: 0xF5A623)
-        case .red: Palette.warning
+        case .amber: Palette.textSecondary
+        case .red: Palette.danger
         }
     }
 }
@@ -102,18 +102,18 @@ struct SuggestionCard: View {
         let busy = app.coach.working == suggestion.id
         let progress = min(1, max(0, offset / threshold))
         Card {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 // One VoiceOver element for the suggestion, carrying Dismiss.
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: Metrics.space3) {
+                    HStack(spacing: Metrics.space2) {
                         Image(systemName: symbol).foregroundStyle(tint)
-                        Text("Coach suggests").font(.system(.footnote, weight: .bold)).foregroundStyle(tint)
+                        Text("Coach suggests").font(Typo.captionStrong).foregroundStyle(tint)
                         Spacer(minLength: 0)
                         if more > 0 {
                             Text("+\(more) more").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
                         }
                     }
-                    Text(PlainWords.clean(suggestion.title)).font(.system(.headline, weight: .heavy))
+                    Text(PlainWords.clean(suggestion.title)).font(Typo.headline)
                     Text(PlainWords.clean(suggestion.reason)).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let line = suggestion.affectsLine {
@@ -126,7 +126,7 @@ struct SuggestionCard: View {
                     .buttonStyle(.primary)
                     .disabled(busy)
                     .overlay { if busy { ProgressView() } }
-                HStack(spacing: 6) {
+                HStack(spacing: Metrics.space2) {
                     Image(systemName: "hand.draw")
                     Text("Swipe right to dismiss. Nothing changes unless you accept.")
                 }
@@ -150,13 +150,13 @@ struct SuggestionCard: View {
 
     /// Shows behind the card as it moves right.
     private func dismissBadge(progress: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "xmark.circle.fill").font(.system(size: 20, weight: .bold))
+        HStack(spacing: Metrics.space2) {
+            Image(systemName: "xmark.circle.fill").font(Typo.title3)
                 .scaleEffect(0.7 + 0.3 * progress)
-            Text("Not now").font(.system(.subheadline, weight: .bold))
+            Text("Not now").font(Typo.subheadStrong)
         }
         .foregroundStyle(Palette.tealText)
-        .padding(.leading, 18)
+        .padding(.leading, Metrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Palette.tealTint, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .opacity(Double(progress))
@@ -181,7 +181,7 @@ struct SuggestionCard: View {
                 if offset > threshold || value.predictedEndTranslation.width > threshold * 2.2 {
                     dismiss()
                 } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { offset = 0 }
+                    withAnimation(Motion.snappy) { offset = 0 }
                 }
             }
     }
@@ -190,7 +190,7 @@ struct SuggestionCard: View {
     private func dismiss() {
         guard !dismissed else { return }
         hintShown = true
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(Motion.snappy) {
             offset = 520
             dismissed = true
         }
@@ -199,7 +199,7 @@ struct SuggestionCard: View {
             await app.coach.decline(suggestion)
             // Couldn't reach the server: the card stays, so bounce it back.
             if app.coach.pending.contains(where: { $0.id == suggestion.id }) {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                withAnimation(Motion.smooth) {
                     offset = 0
                     dismissed = false
                 }
@@ -213,10 +213,10 @@ struct SuggestionCard: View {
         try? await Task.sleep(for: .seconds(1.2))
         guard !hintShown, offset == 0, horizontal == nil else { return }
         hintShown = true
-        withAnimation(.easeOut(duration: 0.25)) { offset = 44 }
+        withAnimation(Motion.snappy) { offset = 44 }
         try? await Task.sleep(for: .milliseconds(300))
         guard horizontal == nil, !dismissed else { return }
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { offset = 0 }
+        withAnimation(Motion.snappy) { offset = 0 }
     }
 
     private var symbol: String {
@@ -230,7 +230,7 @@ struct SuggestionCard: View {
 
     private var tint: Color {
         switch suggestion.group {
-        case .safety: Palette.warning
+        case .safety: Palette.danger
         case .goal, .adherence: Palette.accentText
         case .progress: Palette.greenText
         }
@@ -248,29 +248,29 @@ struct CoachConsentSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
                     IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
-                    Text("Share health data with your coach").font(.system(size: 26, weight: .heavy))
+                    Text("Share health data with your coach").font(Typo.title)
                     Text("Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Metrics.space3) {
                         ForEach(CoachTerms.summary, id: \.self) { line in
                             Label(line, systemImage: "checkmark.circle.fill")
-                                .labelStyle(CueLabelStyle(color: Palette.green))
+                                .labelStyle(CueLabelStyle(color: Palette.accent))
                                 .font(Typo.subhead)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Button("Read the full Health Data Terms") { showFull = true }
-                        .font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.accentText)
+                        .font(Typo.subheadStrong).foregroundStyle(Palette.accentText)
                     Toggle(isOn: $agreed) {
-                        Text("I agree to the Health Data Terms").font(.system(.subheadline, weight: .semibold))
+                        Text("I agree to the Health Data Terms").font(Typo.subheadStrong)
                     }
                     .tint(Palette.accent)
-                    .padding(14)
+                    .padding(Metrics.space4)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     if let message = app.coach.errorMessage {
-                        Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                        Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                     Button {
                         working = true
@@ -287,13 +287,13 @@ struct CoachConsentSheet: View {
                     Button("Not Now") { dismiss() }
                         .buttonStyle(.outline)
                 }
-                .padding(20)
+                .padding(Metrics.space5)
             }
             .background(Palette.background.ignoresSafeArea())
             .sheet(isPresented: $showFull) {
                 NavigationStack {
                     ScrollView {
-                        Text(CoachTerms.full).font(Typo.subhead).padding(20)
+                        Text(CoachTerms.full).font(Typo.subhead).padding(Metrics.space5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .navigationTitle("Health Data Terms")

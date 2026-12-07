@@ -14,30 +14,28 @@ struct SplashView: View {
     var body: some View {
         ZStack {
             Palette.brandGradient.ignoresSafeArea()
-            Circle().fill(.white.opacity(0.06)).frame(width: 520).offset(x: 160, y: -330)
-            Circle().fill(.white.opacity(0.05)).frame(width: 360).offset(x: -150, y: 330)
 
-            VStack(spacing: 22) {
+            VStack(spacing: Metrics.space6) {
                 LogoMark(style: .white, animated: true)
                     .frame(width: 132, height: 132)
-                    .scaleEffect(popped || reduceMotion ? 1 : 0.6)
+                    .scaleEffect(popped || reduceMotion ? 1 : 0.8)
                     .opacity(popped ? 1 : 0)
-                VStack(spacing: 6) {
-                    Text("HyroxTrainer").font(.system(size: 34, weight: .heavy)).kerning(-0.5)
+                VStack(spacing: Metrics.space2) {
+                    Text("HyroxTrainer").font(Typo.largeTitle).kerning(-0.5)
                     Text("Every station. Every week. Race ready.")
-                        .font(Typo.body).foregroundStyle(Palette.onGradientSecondary)
+                        .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .multilineTextAlignment(.center)
                 .opacity(wordmark ? 1 : 0)
                 .offset(y: wordmark || reduceMotion ? 0 : 8)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, Metrics.space6)
         }
         .environment(\.colorScheme, .dark)
         .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.42, dampingFraction: 0.6)) { popped = true }
-            withAnimation(reduceMotion ? Motion.reduced : .easeOut(duration: 0.42).delay(0.82)) { wordmark = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { popped = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth.delay(0.8)) { wordmark = true }
         }
         .accessibilityElement(children: .combine)
     }
@@ -58,9 +56,9 @@ struct IntroView: View {
                     .font(Typo.body)
                     .foregroundStyle(Palette.accentText)
                     .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Metrics.space2)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Metrics.gutter)
 
             TabView(selection: $page) {
                 IntroPage(title: "A plan built around race day",
@@ -72,7 +70,7 @@ struct IntroView: View {
                           text: "Each segment lights up when that station is on goal pace. The middle shows your predicted finish.") {
                     StationRing(lit: Array(repeating: true, count: 8), lineWidth: 18) {
                         VStack(spacing: 2) {
-                            Text("1:26:40").font(.system(size: 30, weight: .heavy)).monospacedDigit()
+                            RollingNumber("1:26:40", font: Typo.numberLarge)
                             Text("predicted finish").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
@@ -89,31 +87,31 @@ struct IntroView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             #endif
 
-            HStack(spacing: 16) {
-                HStack(spacing: 6) {
+            HStack(spacing: Metrics.space4) {
+                HStack(spacing: Metrics.space2) {
                     ForEach(0..<3, id: \.self) { i in
                         Capsule()
                             .fill(i == page ? Palette.accent : Palette.separator)
                             .frame(width: i == page ? 24 : 8, height: 8)
-                            .onTapGesture { withAnimation(Motion.slide) { page = i } }
+                            .onTapGesture { withAnimation(Motion.smooth) { page = i } }
                     }
                 }
-                .animation(.easeOut(duration: 0.26), value: page)
+                .animation(Motion.smooth, value: page)
                 .accessibilityElement()
                 .accessibilityLabel("Page \(page + 1) of 3")
                 Spacer()
                 Button(page < 2 ? "Next" : "Get Started") {
-                    if page < 2 { withAnimation(Motion.slide) { page += 1 } } else { onFinish() }
+                    if page < 2 { withAnimation(Motion.smooth) { page += 1 } } else { onFinish() }
                 }
-                .font(.headline)
-                .padding(.horizontal, 28)
-                .frame(minHeight: 50)
+                .font(Typo.headline)
+                .padding(.horizontal, Metrics.space6)
+                .frame(minHeight: Metrics.buttonHeight)
                 .foregroundStyle(Palette.onAccent)
                 .background(Palette.accent, in: Capsule())
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 24)
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.top, Metrics.space5)
+            .padding(.bottom, Metrics.space6)
         }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
@@ -126,12 +124,12 @@ private struct IntroPage<Art: View>: View {
     @ViewBuilder var art: Art
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             art.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text(title).font(.system(size: 30, weight: .heavy)).kerning(-0.3)
+            Text(title).font(Typo.largeTitle).kerning(-0.3)
             Text(text).font(Typo.body).foregroundStyle(Palette.textSecondary)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, Metrics.gutter)
         .riseIn()
     }
 }
@@ -143,16 +141,16 @@ private struct PhaseBars: View {
     @State private var grown = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: Metrics.space2) {
             ForEach(Array(heights.enumerated()), id: \.offset) { i, h in
                 Capsule()
                     .fill(Palette.phase(i < 4 ? "base" : i < 10 ? "build" : i < 13 ? "peak" : "taper"))
                     .frame(width: 14, height: grown ? h : 8)
-                    .animation(reduceMotion ? Motion.reduced : Motion.pop.delay(Double(i) * 0.035), value: grown)
+                    .animation(reduceMotion ? Motion.reduced : Motion.snappy.delay(Double(i) * 0.035), value: grown)
             }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, 40)
+        .padding(.bottom, Metrics.space10)
         .onAppear { grown = true }
         .accessibilityHidden(true)
     }
@@ -161,31 +159,30 @@ private struct PhaseBars: View {
 /// Three cards floating up: a friend's result, a suggested change, a team.
 private struct FloatingBubbles: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Metrics.space5) {
             bubble("AL", "Alex finished a sim", "1:28:10 · new best", Palette.accentText, Palette.blueTint, delay: 0)
             bubble("+1", "Add a fourth round?", "You held pace on all 4", Palette.tealText, Palette.tealTint, delay: 0.14)
                 .padding(.leading, 60)
-            bubble("SK", "Sam joined your Doubles", "Team goal 1:15:00", Palette.greenText, Palette.greenTint, delay: 0.28)
-                .padding(.leading, 16)
+            bubble("SK", "Sam joined your Doubles", "Team goal 1:15:00", Palette.stationsKind, Palette.stationsTint, delay: 0.28)
+                .padding(.leading, Metrics.space4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityHidden(true)
     }
 
     private func bubble(_ initials: String, _ title: String, _ subtitle: String, _ fg: Color, _ bg: Color, delay: Double) -> some View {
-        HStack(spacing: 10) {
-            Text(initials).font(.system(size: 15, weight: .bold)).foregroundStyle(fg)
+        HStack(spacing: Metrics.space3) {
+            Text(initials).font(Typo.subheadStrong).foregroundStyle(fg)
                 .frame(width: 38, height: 38).background(bg, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(.subheadline, weight: .semibold))
+                Text(title).font(Typo.subheadStrong)
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color(hex: 0x102850, opacity: 0.08), radius: 10, y: 6)
-        .bobbing()
+        .padding(.vertical, Metrics.space3)
+        .padding(.horizontal, Metrics.space4)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .cardShadow()
         .popIn(delay: delay)
     }
 }
@@ -202,74 +199,75 @@ struct WelcomeView: View {
     private let rows: [(String, String, String, Color, Color)] = [
         ("A plan around your race", "Sized to the weeks you have", "calendar", Palette.accent, Palette.blueTint),
         ("Every station on one ring", "See what is on pace and what is not", "circle.dashed", Palette.teal, Palette.tealTint),
-        ("Train with friends", "Share weeks, race Doubles together", "person.2.fill", Palette.green, Palette.greenTint),
+        ("Train with friends", "Share weeks, race Doubles together", "person.2.fill", Palette.stationsKind, Palette.stationsTint),
     ]
 
     var body: some View {
         ZStack(alignment: .top) {
             Palette.background.ignoresSafeArea()
-            Palette.brandGradient
+            // Welcome's one hero moment: the electric blue arc.
+            Palette.hero
                 .frame(height: 430)
                 .clipShape(WelcomeArc())
                 .ignoresSafeArea(edges: .top)
 
-            VStack(spacing: 18) {
+            VStack(spacing: Metrics.space5) {
                 LogoMark()
-                    .padding(14)
+                    .padding(Metrics.space4)
                     .frame(width: 84, height: 84)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(.white, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .popIn()
-                    .padding(.top, 36)
-                VStack(spacing: 8) {
-                    Text("Train smarter for race day").font(.system(size: 32, weight: .heavy)).kerning(-0.3)
+                    .padding(.top, Metrics.space8)
+                VStack(spacing: Metrics.space2) {
+                    Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
                     Text("Build a plan in a minute, or try the full sample plan first.")
-                        .font(Typo.body).foregroundStyle(.white.opacity(0.86))
+                        .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .riseIn(delay: 0.16)
 
-                VStack(spacing: 10) {
+                VStack(spacing: Metrics.rowSpacing) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                        HStack(spacing: 12) {
+                        HStack(spacing: Metrics.space3) {
                             IconTile(row.2, color: row.3, tint: row.4)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(row.0).font(.system(.callout, weight: .semibold))
+                                Text(row.0).font(Typo.headline)
                                 Text(row.1).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 14)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .shadow(color: Color(hex: 0x102850, opacity: 0.07), radius: 9, y: 6)
+                        .padding(.vertical, Metrics.space3)
+                        .padding(.horizontal, Metrics.space4)
+                        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                        .cardShadow()
                         .accessibilityElement(children: .combine)
                         .riseIn(i, delay: 0.24)
                     }
                 }
                 .foregroundStyle(Palette.textPrimary)
-                .padding(.top, 22)
+                .padding(.top, Metrics.space6)
 
                 Spacer(minLength: 12)
 
-                VStack(spacing: 10) {
+                VStack(spacing: Metrics.space3) {
                     Button("Sign Up", action: onSignUp).buttonStyle(.primary)
                     Button("Sign In", action: onSignIn).buttonStyle(.secondary)
                     Button(action: onExplore) {
-                        HStack(spacing: 6) {
+                        HStack(spacing: Metrics.space2) {
                             Text("Explore the App")
-                            Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold))
+                            Image(systemName: "arrow.right").font(Typo.subheadStrong)
                         }
-                        .font(.headline)
+                        .font(Typo.headline)
                         .foregroundStyle(Palette.accentText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
                     }
                     .accessibilityHint("Try the sample plan with no account")
                 }
                 .riseIn(delay: 0.42)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 20)
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.bottom, Metrics.space5)
         }
     }
 }
@@ -289,7 +287,7 @@ private struct WelcomeArc: Shape {
 
 struct TrailingIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Metrics.space2) {
             configuration.title
             configuration.icon
         }

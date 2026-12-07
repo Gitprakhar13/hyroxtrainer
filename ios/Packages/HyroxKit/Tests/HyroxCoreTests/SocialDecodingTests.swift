@@ -18,8 +18,8 @@ final class SocialDecodingTests: XCTestCase {
         XCTAssertEqual(item.reactions.myReaction, .fire)
         XCTAssertTrue(item.user.muted)
         XCTAssertEqual(item.title, "Run")
-        XCTAssertEqual(item.detail(metric: true), "42 min · 8.0 km")
-        XCTAssertEqual(item.detail(metric: false), "42 min · 5.0 mi")
+        XCTAssertEqual(item.detail(metric: true), "42 minutes · 8.0 km")
+        XCTAssertEqual(item.detail(metric: false), "42 minutes · 5.0 mi")
         XCTAssertNil(page.nextBefore)
 
         let profile = try CoreAPIClient.decoder.decode(PersonProfile.self, from: fixture("person"))

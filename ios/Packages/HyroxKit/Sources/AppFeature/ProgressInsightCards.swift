@@ -27,9 +27,10 @@ extension ProgressInsights.Tone {
 
 extension Palette {
     /// Amber for "watch" verdicts: a nudge, not an error.
-    static let caution = Color(light: 0xF5A623, dark: 0xFFB340)
-    static let cautionText = Color(light: 0x9A5B00, dark: 0xFFB340)
-    static let cautionTint = Color(light: 0xFFF3DC, dark: 0x3D2A0A)
+    /// "Worth watching" is neutral (design system: no amber).
+    static let caution = Palette.textSecondary
+    static let cautionText = Palette.textSecondary
+    static let cautionTint = Palette.fill
 }
 
 // MARK: - Race readiness (B)
@@ -47,25 +48,25 @@ struct ReadinessCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: Metrics.space4) {
+                HStack(spacing: Metrics.space4) {
                     ring.frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(caption).font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
-                        Text(insights.headline).font(.system(.title3, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
+                        Text(caption).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
+                        Text(insights.headline).font(Typo.title3).fixedSize(horizontal: false, vertical: true)
                         Text(insights.headlineDetail).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-                VStack(spacing: 12) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(insights.pillars) { pillar in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: Metrics.space2) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(pillar.title).font(.system(.subheadline, weight: .bold))
+                                Text(pillar.title).font(Typo.subheadStrong)
                                 Spacer(minLength: 8)
-                                Text(pillar.verdict).font(.system(.subheadline, weight: .semibold))
+                                Text(pillar.verdict).font(Typo.subheadStrong)
                                     .foregroundStyle(pillar.tone.text)
                             }
                             GeometryReader { geo in
@@ -101,12 +102,12 @@ struct ReadinessCard: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 if let n = summary.planWeek, summary.planWeeks > 0 {
-                    Text("\(n)/\(summary.planWeeks)").font(.system(size: 20, weight: .heavy)).monospacedDigit()
+                    Text("\(n)/\(summary.planWeeks)").font(Typo.numberSmall).monospacedDigit()
                         .minimumScaleFactor(0.7)
-                    Text("weeks").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    Text("weeks").font(Typo.micro).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text("\(summary.thisWeekDone)").font(.system(size: 22, weight: .heavy)).monospacedDigit()
-                    Text("this week").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    Text("\(summary.thisWeekDone)").font(Typo.numberMedium).monospacedDigit()
+                    Text("this week").font(Typo.micro).foregroundStyle(Palette.textSecondary)
                 }
             }
         }
@@ -121,18 +122,18 @@ struct ThisWeekCard: View {
 
     var body: some View {
         SectionCard(title: "This week in three lines") {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 ForEach(lines) { line in
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: Metrics.space3) {
                         Image(systemName: symbol(line.kind))
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(Typo.captionStrong)
                             .foregroundStyle(color(line.kind).0)
                             .frame(width: 28, height: 28)
                             .background(color(line.kind).1, in: Circle())
                         Text("\(Text(line.title + ":").bold()) \(line.text)")
                             .font(Typo.subhead)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 4)
+                            .padding(.top, Metrics.space1)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -173,7 +174,7 @@ struct EasyRunningCard: View {
                 ConnectHealthRow()
             } else {
                 if !insights.easyWeeks.isEmpty { chart }
-                Text(insights.easyCaption).font(.system(.subheadline, weight: .semibold))
+                Text(insights.easyCaption).font(Typo.subheadStrong)
                     .foregroundStyle(insights.easyTone == .watch ? Palette.cautionText : Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Easy running grows the engine that carries you through 8 × 1 km. Keep your heart rate under \(insights.easyCapBPM), walking when you need to. Hard days stay hard.")
@@ -192,8 +193,8 @@ struct EasyRunningCard: View {
                           yStart: .value("Low", 75), yEnd: .value("High", 85))
                 .foregroundStyle(Palette.tealTint)
                 .annotation(position: .overlay, alignment: .leading) {
-                    Text("Target 75–85%").font(.system(.caption2, weight: .bold)).foregroundStyle(Palette.tealText)
-                        .padding(.leading, 6)
+                    Text("Target 75–85%").font(Typo.micro).foregroundStyle(Palette.tealText)
+                        .padding(.leading, Metrics.space2)
                 }
             ForEach(insights.easyWeeks) { week in
                 BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear), y: .value("Easy", week.share * 100), width: .ratio(0.6))
@@ -201,7 +202,7 @@ struct EasyRunningCard: View {
                     .cornerRadius(5)
                     .annotation(position: .top) {
                         if week.id == last?.id {
-                            Text(ProgressInsights.percent(week.share)).font(.system(.caption, weight: .heavy))
+                            Text(ProgressInsights.percent(week.share)).font(Typo.micro)
                         }
                     }
             }
@@ -224,9 +225,9 @@ struct ConnectHealthRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                IconTile("heart.fill", color: .white, tint: Color(hex: 0xE5484D))
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
+                IconTile("heart.fill", color: Palette.recovery, tint: Palette.recoveryTint)
                 Text("Connect Apple Health to see how easy your runs are and how your engine is changing.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -251,16 +252,16 @@ struct FitnessSignalCard: View {
         default:
             SectionCard(title: "Fitness signal", detail: "resting heart rate") {
                 if insights.restingHR.count > 1 { chart }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                     if let verdict = insights.fitnessVerdict {
-                        Text(verdict + ".").font(.system(.subheadline, weight: .bold)).foregroundStyle(insights.fitnessTone.text)
+                        Text(verdict + ".").font(Typo.subheadStrong).foregroundStyle(insights.fitnessTone.text)
                     }
                     Text(insights.fitnessCaption).font(Typo.subhead)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 if !insights.extraSignals.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         ForEach(insights.extraSignals, id: \.self) { line in
                             Text(line).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
@@ -286,7 +287,7 @@ struct FitnessSignalCard: View {
                     .foregroundStyle(Palette.recovery)
                     .symbolSize(90)
                     .annotation(position: .top, alignment: .trailing) {
-                        Text("\(Int(last.value.rounded())) a minute").font(.system(.caption, weight: .heavy))
+                        Text("\(Int(last.value.rounded())) a minute").font(Typo.micro)
                     }
             }
         }
@@ -317,7 +318,7 @@ struct StationsInsightCard: View {
     var body: some View {
         SectionCard(title: "Stations", detail: current == .practice ? "sessions, last 12 weeks" : "\(summary.stationsOnPace) of 8 on goal pace") {
             if summary.hasStationData {
-                Picker("Show", selection: Binding(get: { current }, set: { m in withAnimation(Motion.slide) { mode = m } })) {
+                Picker("Show", selection: Binding(get: { current }, set: { m in withAnimation(Motion.smooth) { mode = m } })) {
                     ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -336,7 +337,7 @@ struct StationsInsightCard: View {
                      ?? "Every station is on goal pace. Keep it there.")
                     .font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
                 StationRadar(stations: summary.stations, selected: selected ?? summary.focus ?? 0) { i in
-                    withAnimation(Motion.pop) { selected = i }
+                    withAnimation(Motion.snappy) { selected = i }
                 }
                 .frame(maxWidth: .infinity)
                 if let station = summary.stations[safe: selected ?? summary.focus ?? 0] {
@@ -394,7 +395,7 @@ struct PracticeRadar: View {
         .accessibilityLabel("Station practice")
         .accessibilityValue(practice.map { "\($0.name) \($0.sessions)" }.joined(separator: ", "))
         .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.52, dampingFraction: 0.7).delay(0.2)) { shown = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy.delay(0.2)) { shown = true }
         }
     }
 }
@@ -403,100 +404,109 @@ struct PracticeRadar: View {
 
 struct StreakCard: View {
     let insights: ProgressInsights
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn = false
 
     var body: some View {
         SectionCard(title: "Streak") {
-            Text(insights.streakCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
-            if !insights.bars.isEmpty {
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(insights.bars) { bar in
-                        VStack(spacing: 4) {
-                            ZStack(alignment: .bottom) {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(bar.isFuture ? Color.clear : Palette.blueTint)
-                                    .overlay {
-                                        if bar.isFuture || bar.isCurrent {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .strokeBorder(bar.isCurrent ? Palette.accent : Palette.separator,
-                                                              style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                                        }
-                                    }
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(bar.onPlan ? Palette.accent : Palette.accent.opacity(0.55))
-                                    .frame(height: 56 * (drawn ? bar.fraction : 0))
-                            }
-                            .frame(height: 56)
-                            Text("Wk \(bar.number)").font(.system(.caption2, weight: bar.isCurrent ? .bold : .regular))
-                                .foregroundStyle(bar.isCurrent ? Palette.accentText : Palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Week \(bar.number)")
-                        .accessibilityValue(bar.isFuture ? "Coming up" : "\(bar.done) of \(bar.planned) sessions")
-                    }
-                    Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(insights.streakBadgeEarned ? Palette.teal : Palette.rest)
-                        .frame(width: 40, height: 40)
-                        .background(insights.streakBadgeEarned ? Palette.tealTint : Palette.restTint, in: Circle())
-                        .padding(.bottom, 20)
-                        .accessibilityLabel(insights.streakBadgeEarned ? "4-week streak badge earned" : "4-week streak badge, locked")
-                }
+            HStack(alignment: .center, spacing: Metrics.space3) {
+                Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
+                    .font(Typo.headline)
+                    .foregroundStyle(insights.streakBadgeEarned ? Palette.success : Palette.rest)
+                    .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                    .background(insights.streakBadgeEarned ? Palette.successTint : Palette.restTint,
+                                in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    .accessibilityLabel(insights.streakBadgeEarned ? "4-week streak badge earned" : "4-week streak badge, locked")
+                Text(insights.streakCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
             }
         } accessory: {
-            Text(insights.streakTitle).font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
-        }
-        .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.25)) { drawn = true }
+            Text(insights.streakTitle).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
         }
     }
 }
 
-// MARK: - Predicted finish (C)
+// MARK: - Hero: predicted finish and the weeks behind it
 
-struct PredictionCard: View {
+/// Progress's hero card (design system): the predicted finish rolls in, or,
+/// before there's a 5 km time, this week's sessions. The last weeks' bars
+/// rise under it, like the step-counter share card.
+struct ProgressHeroCard: View {
     let summary: ProgressSummary
     let insights: ProgressInsights
     var sample = false
     @State private var entering = false
+    @State private var drawn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Card(background: summary.predictedSeconds == nil ? Palette.simTint : Palette.card) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Predicted finish").font(Typo.headline).accessibilityAddTraits(.isHeader)
+        HeroCard {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 if let predicted = summary.predictedSeconds {
-                    Text(RaceTime.format(predicted)).font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                    HeroChip("Predicted finish", symbol: "flag.checkered")
+                    HeroNumber(RaceTime.format(predicted))
                     if let goal = summary.goalSeconds {
-                        Text(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
-                                               : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.")
-                            .font(.system(.subheadline, weight: .semibold))
-                            .foregroundStyle(predicted <= goal ? Palette.greenText : Palette.textPrimary)
+                        Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
+                                                : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.",
+                              systemImage: predicted <= goal ? "checkmark.circle.fill" : "arrow.down.right")
+                            .font(Typo.subheadStrong)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack {
-                        Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
-                             ?? "From the running time in your plan.")
-                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        Spacer(minLength: 8)
-                        if !sample {
-                            Button("Update 5 km Time") { entering = true }
-                                .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.accentText)
-                        }
-                    }
+                    Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
+                         ?? "From the running time in your plan.")
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 } else {
-                    Text("Locked until we know your running speed. One 5 km time unlocks your finish estimate and station times against your goal.")
-                        .font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
-                    Text("Not sure? Run 5 km at a steady, hard-but-even effort and use that time.")
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    HeroChip("This week", symbol: "calendar")
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
+                        HeroNumber("\(summary.thisWeekDone)")
+                        Text("of \(summary.thisWeekPlanned) sessions").font(Typo.title3)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text("Add a recent 5 km time to see your predicted finish and station times against your goal.")
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Enter 5 km Time") { entering = true }
-                        .buttonStyle(PrimaryButtonStyle(background: Palette.sim, foreground: .white))
-                        .disabled(sample)
+                }
+                if !insights.bars.isEmpty { bars }
+                if !sample {
+                    Button(summary.predictedSeconds == nil ? "Enter 5 km Time" : "Update 5 km Time") { entering = true }
+                        .buttonStyle(summary.predictedSeconds == nil ? OnHeroButtonStyle() : OnHeroButtonStyle(secondary: true))
+                        .padding(.top, Metrics.space1)
                 }
             }
         }
+        .onAppear {
+            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2)) { drawn = true }
+        }
         .sheet(isPresented: $entering) { FiveKSheet(current: insights.fiveKmSeconds) }
+    }
+
+    /// One bar per week: white for sessions done, the deep blue track for the
+    /// week's plan. Bars rise one after another.
+    private var bars: some View {
+        VStack(alignment: .leading, spacing: Metrics.space1) {
+            HStack(alignment: .bottom, spacing: Metrics.space2) {
+                ForEach(Array(insights.bars.enumerated()), id: \.element.id) { i, bar in
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
+                            .fill(Palette.heroDeep)
+                        RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
+                            .fill(Palette.onHero)
+                            .frame(height: 72 * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
+                            .animation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2 + Double(i) * 0.03), value: drawn)
+                    }
+                    .frame(height: 72)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Week \(bar.number)")
+                    .accessibilityValue(bar.isFuture ? "Coming up" : "\(bar.done) of \(bar.planned) sessions")
+                }
+            }
+            HStack {
+                Text("Week \(insights.bars.first?.number ?? 1)")
+                Spacer()
+                Text("Week \(insights.bars.last?.number ?? 1)")
+            }
+            .font(Typo.caption2)
+            .foregroundStyle(Palette.onHeroSecondary)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -520,27 +530,27 @@ struct FiveKSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Your recent 5 km time").font(.system(.title2, weight: .heavy))
+            VStack(alignment: .leading, spacing: Metrics.space4) {
+                Text("Your recent 5 km time").font(Typo.title2)
                 Text("We use it to predict your finish and set your run paces. Your sessions stay the same.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     Picker("Minutes", selection: $minutes) {
-                        ForEach(12...90, id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach(12...90, id: \.self) { Text("\($0) minutes").tag($0) }
                     }
                     .fiveKPickerStyle()
                     Picker("Seconds", selection: $seconds) {
-                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d sec", $0)).tag($0) }
+                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d seconds", $0)).tag($0) }
                     }
                     .fiveKPickerStyle()
                 }
                 .frame(height: 170)
                 Text("That's \(Pace.format((minutes * 60 + seconds) / 5)) per km.")
-                    .font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity)
                 if let failed {
-                    Label(failed, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                    Label(failed, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -551,7 +561,7 @@ struct FiveKSheet: View {
                 .buttonStyle(.primary)
                 .disabled(saving || app.plans.activePlan == nil)
             }
-            .padding(20)
+            .padding(Metrics.space5)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }

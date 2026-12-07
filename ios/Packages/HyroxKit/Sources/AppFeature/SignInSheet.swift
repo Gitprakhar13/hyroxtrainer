@@ -26,7 +26,7 @@ struct SignInSheet: View {
             HStack {
                 Spacer()
                 Button(action: onDone) {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                    Image(systemName: "xmark").font(Typo.subheadStrong)
                         .frame(width: 36, height: 36)
                         .background(Palette.fill, in: Circle())
                 }
@@ -34,7 +34,7 @@ struct SignInSheet: View {
                 .accessibilityLabel("Close")
             }
             Spacer()
-            VStack(spacing: 14) {
+            VStack(spacing: Metrics.space4) {
                 LogoTile(size: 72).popIn()
                 Text(mode == .signIn ? "Welcome back" : "Create your account")
                     .font(Typo.title)
@@ -52,7 +52,7 @@ struct SignInSheet: View {
                 .id(mode)
                 .riseIn(delay: 0.22)
             Button {
-                withAnimation(Motion.slide) { mode = mode == .signIn ? .signUp : .signIn }
+                withAnimation(Motion.smooth) { mode = mode == .signIn ? .signUp : .signIn }
             } label: {
                 Text(mode == .signIn ? "New here? " : "Already have an account? ").foregroundStyle(Palette.textSecondary)
                     + Text(mode == .signIn ? "Sign Up" : "Sign In").fontWeight(.semibold)
@@ -60,9 +60,9 @@ struct SignInSheet: View {
             .font(Typo.body)
             .foregroundStyle(Palette.accentText)
             .frame(minHeight: 44)
-            .padding(.top, 6)
+            .padding(.top, Metrics.space2)
         }
-        .padding(20)
+        .padding(Metrics.space5)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
     }
@@ -80,7 +80,7 @@ struct AccountButtons: View {
 
     var body: some View {
         @Bindable var auth = app.auth
-        VStack(spacing: 10) {
+        VStack(spacing: Metrics.space3) {
             SignInWithAppleButton(intent == .signIn ? .signIn : intent == .signUp ? .signUp : .continue) { request in
                 apple.prepare(request)
             } onCompletion: { result in
@@ -101,8 +101,8 @@ struct AccountButtons: View {
                     }
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Text("G").font(.system(size: 20, weight: .black)).foregroundStyle(Palette.accent)
+                HStack(spacing: Metrics.space3) {
+                    Text("G").font(Typo.title3).foregroundStyle(Palette.accent)
                     Text(intent == .signIn ? "Sign In with Google" : intent == .signUp ? "Sign Up with Google" : "Continue with Google")
                 }
             }
@@ -111,7 +111,7 @@ struct AccountButtons: View {
             if let message = auth.errorMessage {
                 Label(message, systemImage: "exclamationmark.circle.fill")
                     .font(Typo.caption)
-                    .foregroundStyle(Palette.warning)
+                    .foregroundStyle(Palette.danger)
             }
         }
         .disabled(auth.isWorking)

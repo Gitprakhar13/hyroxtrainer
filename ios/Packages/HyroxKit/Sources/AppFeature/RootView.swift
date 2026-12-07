@@ -39,13 +39,13 @@ public struct RootView: View {
                 SplashView()
                     .transition(.opacity)
             case .intro:
-                IntroView { withAnimation(Motion.slide) { hasSeenIntro = true } }
+                IntroView { withAnimation(Motion.smooth) { hasSeenIntro = true } }
                     .transition(.opacity)
             case .welcome:
                 WelcomeView(
                     onSignUp: { app.startOwnPlan() },
                     onSignIn: { app.accountSheet = .signIn },
-                    onExplore: { withAnimation(Motion.slide) { hasSeenWelcome = true } }
+                    onExplore: { withAnimation(Motion.smooth) { hasSeenWelcome = true } }
                 )
                 .transition(.opacity)
             case .home:
@@ -58,8 +58,8 @@ public struct RootView: View {
                 SplashView().transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.35), value: stage)
-        .animation(.easeOut(duration: 0.35), value: returnSplash)
+        .animation(Motion.smooth, value: stage)
+        .animation(Motion.smooth, value: returnSplash)
         .task {
             try? await Task.sleep(for: .milliseconds(1500))
             splashDone = true

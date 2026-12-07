@@ -25,9 +25,9 @@ struct ProfileView: View {
             appearanceRow
             account
             if let problem = app.configProblem {
-                Card(background: Palette.warningBorder.opacity(0.4)) {
+                Card(background: Palette.dangerTint) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .font(Typo.caption).foregroundStyle(Palette.warning)
+                        .font(Typo.caption).foregroundStyle(Palette.danger)
                 }
             }
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
@@ -54,18 +54,18 @@ struct ProfileView: View {
         let done = plan == nil ? sample.thisWeek.filter(\.done).count + (sample.currentWeek - 1) * 5
                                : app.plans.history.filter { $0.status != .skipped }.count
         let predicted = plan == nil ? RaceTime.format(sample.predictedSeconds) : plan?.prediction.map { RaceTime.format($0.totalSeconds) } ?? "–"
-        return GradientCard {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
+        return HeroCard {
+            VStack(alignment: .leading, spacing: Metrics.space4) {
+                HStack(spacing: Metrics.space4) {
                     UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(displayName(user)).font(.system(.title3, weight: .heavy))
-                        Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onGradientSecondary)
+                        Text(displayName(user)).font(Typo.title3)
+                        Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     }
                     Spacer(minLength: 0)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: Metrics.space2) {
                     stat(weeksIn, "weeks in", delay: 0.2)
                     stat("\(done)", "sessions done", delay: 0.26)
                     stat(predicted, "predicted", delay: 0.32)
@@ -76,27 +76,27 @@ struct ProfileView: View {
 
     private func stat(_ value: String, _ label: String, delay: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.onGradientSecondary)
+            Text(value).font(Typo.numberSmall).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(Typo.caption2).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(Metrics.space3)
+        .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
         .popIn(delay: delay)
     }
 
     // MARK: Sharpen your plan
 
     private func sharpenRow(_ item: (String, String, String, Color, Color), pill: Pill) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             IconTile(item.2, color: item.3, tint: item.4, size: 34)
-            Text(item.0).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(item.0).font(Typo.subheadStrong).lineLimit(1).minimumScaleFactor(0.8)
             Spacer()
             pill
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Metrics.space3)
         .frame(minHeight: 44)
-        .background(Palette.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .tileBackground()
         .contentShape(Rectangle())
     }
 
@@ -104,11 +104,11 @@ struct ProfileView: View {
         let items: [(String, String, String, Color, Color)] = [
             ("Add past race splits", "Biggest boost", "chart.line.uptrend.xyaxis", Palette.accentText, Palette.blueTint),
             ("Recent 5K time", "Run paces", "stopwatch", Palette.tealText, Palette.tealTint),
-            ("Pick your home gym", "Find friends", "mappin.and.ellipse", Palette.greenText, Palette.greenTint),
+            ("Pick your home gym", "Find friends", "mappin.and.ellipse", Palette.stationsKind, Palette.stationsTint),
         ]
-        return Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
+        return Card {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
+                HStack(spacing: Metrics.space3) {
                     ZStack {
                         Circle().stroke(Palette.fill, lineWidth: 7)
                         DrawnArc(fraction: app.plans.hasOwnPlan ? 0.34 : 0.1, color: Palette.accent, lineWidth: 7, delay: 0.26)
@@ -116,7 +116,7 @@ struct ProfileView: View {
                     .frame(width: 50, height: 50)
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sharpen your plan").font(.system(.headline, weight: .bold))
+                        Text("Sharpen your plan").font(Typo.headline)
                         Text(app.plans.activePlan == nil ? "Each one makes your paces more exact. Coming soon." : "Each one makes your paces more exact. Splits and gym are coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
@@ -146,11 +146,11 @@ struct ProfileView: View {
             EmptyView()
         case .notConnected:
             Button { Task { await app.health.connect() } } label: {
-                row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Color(hex: 0xE5484D), chevron: true)
+                row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Palette.health, chevron: true)
             }
             .buttonStyle(.plain)
         default:
-            row("Apple Health", value: "Connected", symbol: "heart.fill", color: Color(hex: 0xE5484D))
+            row("Apple Health", value: "Connected", symbol: "heart.fill", color: Palette.health)
                 .accessibilityHint("Change what HyroxTrainer reads in the Health app, under Sharing")
         }
     }
@@ -167,17 +167,17 @@ struct ProfileView: View {
                     if on { app.coach.showConsent = true } else { Task { await app.coach.stopSharing() } }
                 }
             )) {
-                HStack(spacing: 12) {
-                    Image(systemName: "figure.run.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                HStack(spacing: Metrics.space3) {
+                    Image(systemName: "figure.run.circle.fill").font(Typo.subheadStrong).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Coach data sharing").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                        Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                         Text("Daily summary from Apple Health").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
                     }
                 }
             }
             .tint(Palette.accent)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Metrics.space3)
             .frame(minHeight: 52)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
@@ -202,10 +202,10 @@ struct ProfileView: View {
     // MARK: Appearance
 
     private var appearanceRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "circle.lefthalf.filled").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text("Appearance").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+        HStack(spacing: Metrics.space3) {
+            Image(systemName: "circle.lefthalf.filled").font(Typo.subheadStrong).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            Text("Appearance").font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             Picker("Appearance", selection: $appearance) {
                 ForEach(Appearance.allCases) { Text($0.label).tag($0) }
@@ -213,7 +213,7 @@ struct ProfileView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Metrics.space3)
         .frame(minHeight: 52)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
@@ -238,7 +238,7 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
                 Button { hasSeenWelcome = false } label: {
-                    Text("Back to Welcome").font(.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
+                    Text("Back to Welcome").font(Typo.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
                 }
             case .signedIn(let user):
                 if app.profile.isAvailable {
@@ -249,13 +249,13 @@ struct ProfileView: View {
                     .buttonStyle(.plain)
                     Button { privacy = true } label: {
                         row("Privacy", value: app.profile.isPrivate ? "Private" : "Public", symbol: "lock.shield.fill",
-                            color: Palette.green, chevron: true)
+                            color: Palette.stationsKind, chevron: true)
                     }
                     .buttonStyle(.plain)
                 }
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
-                    row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
+                    row("Email", value: email, symbol: "lock.fill", color: Palette.rest)
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
                 Button(role: .destructive) {
@@ -264,18 +264,18 @@ struct ProfileView: View {
                         hasSeenWelcome = false
                     }
                 } label: {
-                    Text("Sign Out").font(.headline).foregroundStyle(Palette.warning).frame(maxWidth: .infinity, minHeight: 44)
+                    Text("Sign Out").font(Typo.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 if app.profile.isAvailable {
                     Button(role: .destructive) { confirmDelete = true } label: {
-                        Text("Delete Account").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.warning)
+                        Label("Delete Account", systemImage: "trash").font(Typo.subheadStrong).foregroundStyle(Palette.danger)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .disabled(app.profile.isWorking)
                     .overlay { if app.profile.isWorking && !editing { ProgressView() } }
                     if let message = app.profile.errorMessage, !editing {
                         Label(message, systemImage: "exclamationmark.circle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                            .font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                 }
             }
@@ -293,19 +293,19 @@ struct ProfileView: View {
     }
 
     private func row(_ title: String, value: String?, symbol: String, color: Color, chevron: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+        HStack(spacing: Metrics.space3) {
+            Image(systemName: symbol).font(Typo.subheadStrong).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            Text(title).font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             if let value {
                 Text(value).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
             }
             if chevron {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Metrics.space3)
         .frame(minHeight: 52)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)

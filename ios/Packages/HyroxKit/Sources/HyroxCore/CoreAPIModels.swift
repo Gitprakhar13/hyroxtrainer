@@ -244,7 +244,7 @@ public struct PlanBlock: Codable, Identifiable, Equatable, Sendable {
             if let distanceM { return distanceM >= 1000 && distanceM % 100 == 0
                 ? String(format: "%g km", Double(distanceM) / 1000) : "\(distanceM) m" }
             if let reps { return "\(reps)" }
-            if let durationS { return durationS >= 60 ? "\(durationS / 60) min" : "\(durationS) sec" }
+            if let durationS { return durationS >= 60 ? "\(durationS / 60) minutes" : "\(durationS) seconds" }
             return nil
         }()
         if let dose { parts.append(sets.map { $0 > 1 ? "\($0) x \(dose)" : dose } ?? dose) }

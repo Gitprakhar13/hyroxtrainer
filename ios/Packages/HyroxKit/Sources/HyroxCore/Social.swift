@@ -342,7 +342,7 @@ public struct FeedItem: Codable, Identifiable, Equatable, Sendable {
     /// "35 min · 6.0 km" (or miles).
     public func detail(metric: Bool) -> String {
         var parts: [String] = []
-        if let durationMinutes, durationMinutes > 0 { parts.append("\(durationMinutes) min") }
+        if let durationMinutes, durationMinutes > 0 { parts.append("\(durationMinutes) minutes") }
         if let distanceM, distanceM > 0 {
             parts.append(metric ? String(format: "%.1f km", Double(distanceM) / 1000)
                                 : String(format: "%.1f mi", Double(distanceM) / 1609.344))
