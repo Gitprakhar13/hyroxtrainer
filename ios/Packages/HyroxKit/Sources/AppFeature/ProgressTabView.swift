@@ -235,12 +235,12 @@ struct StationDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Text("\(station.index + 1)").font(.system(size: 16, weight: .heavy)).foregroundStyle(Palette.onAccent)
+                Text("\(station.index + 1)").font(Typo.headline).foregroundStyle(Palette.onAccent)
                     .frame(width: 40, height: 40)
-                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
-                        Text("Biggest gap").font(.system(.caption, weight: .bold)).foregroundStyle(Palette.sim)
+                        Text("Biggest gap").font(Typo.micro).foregroundStyle(Palette.sim)
                     }
                     Text(station.name).font(Typo.headline)
                     if let p = station.predictedSeconds, let t = station.targetSeconds {
@@ -254,7 +254,7 @@ struct StationDetail: View {
                         Pill("On pace", symbol: "checkmark", foreground: Palette.greenText, background: Palette.greenTint)
                     } else {
                         Text("+\(Pace.format(station.gapSeconds ?? 0))")
-                            .font(.system(.footnote, weight: .bold))
+                            .font(Typo.captionStrong)
                             .foregroundStyle(Palette.warning)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 26)
@@ -268,7 +268,7 @@ struct StationDetail: View {
                     Text("Nothing for this station in the next two weeks.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text("Coming up in your plan").font(.system(.caption, weight: .bold)).foregroundStyle(Palette.textSecondary)
+                    Text("Coming up in your plan").font(Typo.micro).foregroundStyle(Palette.textSecondary)
                     FlowLayout(spacing: 6) {
                         ForEach(support) { s in
                             Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.tealText, background: Palette.tealTint)
@@ -340,12 +340,12 @@ struct BadgesCard: View {
                     let (color, tint) = colors[i % colors.count]
                     VStack(spacing: 6) {
                         Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(badge.earned ? color : Palette.rest)
                             .frame(width: 46, height: 46)
                             .background(badge.earned ? tint : Palette.restTint, in: Circle())
                         Text(badge.title)
-                            .font(.system(.caption2, weight: .semibold))
+                            .font(Typo.micro)
                             .foregroundStyle(badge.earned ? Palette.textPrimary : Palette.textSecondary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -375,7 +375,7 @@ struct PartnersCard: View {
                     ForEach(partners.prefix(3)) { person in
                         HStack(spacing: 10) {
                             PersonAvatar(person: person, size: 36)
-                            Text(person.name).font(.system(.subheadline, weight: .semibold))
+                            Text(person.name).font(Typo.subheadStrong)
                             Spacer(minLength: 8)
                             if let week = app.social.weeks[person.id], week.planned > 0 {
                                 Text("\(week.done) of \(week.planned) this week")
@@ -422,7 +422,7 @@ struct HistoryCard: View {
                     Button(expanded ? "Show Less" : "Show All") {
                         withAnimation(Motion.slide) { expanded.toggle() }
                     }
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
                 }
             }
@@ -436,7 +436,7 @@ struct HistoryCard: View {
         return HStack(spacing: 12) {
             KindBadge(kind)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session?.title ?? kind.label).font(.system(.callout, weight: .semibold))
+                Text(session?.title ?? kind.label).font(Typo.headline)
                 Text(subtitle(log)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 4)

@@ -81,20 +81,10 @@ struct StepMetric: Equatable {
     var caption: String
     var tone: Tone
 
-    var color: Color {
-        switch tone {
-        case .count: Palette.accent
-        case .amount, .time: Palette.teal
-        case .load: Palette.green
-        case .pace: Palette.recovery
-        case .effort(let level):
-            switch level {
-            case ...4: Palette.green
-            case 5...6: Palette.teal
-            case 7...8: Palette.accent
-            default: Palette.sim
-            }
-        }
+    /// Numbers take the colour of the kind of work (design system:
+    /// colour means something), so a run's numbers are blue and strength's teal.
+    func color(for kind: TrainingKind) -> Color {
+        kind == .rest ? Palette.textPrimary : kind.color
     }
 
     static func metrics(for b: PlanBlock) -> [StepMetric] {
@@ -108,24 +98,32 @@ struct StepMetric: Equatable {
             out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance", tone: .amount))
         }
         if let s = b.durationS {
-            out.append(StepMetric(value: duration(s), caption: sets != nil ? "each round" : "time", tone: .time))
+            let d = durationParts(s)
+            out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit, tone: .time))
         }
         if let kg = b.loadKg, kg > 0 {
             out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight", tone: .load))
         }
         if let pace = b.targetPaceSKm {
-            out.append(StepMetric(value: Pace.format(pace), caption: "min per km", tone: .pace))
+            out.append(StepMetric(value: Pace.format(pace), caption: "per km", tone: .pace))
         } else if let level = b.targetRpe {
             out.append(StepMetric(value: Effort.word(level), caption: Effort.short(level), tone: .effort(level)))
         }
         return out
     }
 
-    /// "45 sec", "1 min", "90 sec", "5 min", "1 min 30 sec" for longer odd times.
+    /// "45 seconds", "1 minute", "90 seconds", "5 minutes", "1 minute 30 seconds".
+    /// Plain words, no short forms.
     static func duration(_ s: Int) -> String {
-        if s < 60 || (s < 120 && s % 60 != 0) { return "\(s) sec" }
-        if s % 60 == 0 { return "\(s / 60) min" }
-        return "\(s / 60) min \(s % 60) sec"
+        let d = durationParts(s)
+        return "\(d.value) \(d.unit)"
+    }
+
+    /// A big number and its unit: (45, seconds), (5, minutes), (2:30, minutes).
+    static func durationParts(_ s: Int) -> (value: String, unit: String) {
+        if s < 60 || (s < 120 && s % 60 != 0) { return ("\(s)", s == 1 ? "second" : "seconds") }
+        if s % 60 == 0 { return ("\(s / 60)", s == 60 ? "minute" : "minutes") }
+        return (String(format: "%d:%02d", s / 60, s % 60), "minutes")
     }
 }
 
@@ -152,19 +150,19 @@ struct SessionSteps: View {
                 figure(step)
                     .overlay(alignment: .topLeading) {
                         Text("\(number)")
-                            .font(.system(.caption2, weight: .heavy)).monospacedDigit()
-                            .foregroundStyle(Palette.onAccent)
-                            .frame(width: 20, height: 20)
-                            .background(Palette.accent, in: Circle())
+                            .font(Typo.numberTiny).monospacedDigit()
+                            .foregroundStyle(Palette.card)
+                            .frame(width: 22, height: 22)
+                            .background(Palette.textPrimary, in: Circle())
                             .offset(x: -6, y: -6)
                             .accessibilityHidden(true)
                     }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(step.name).font(.system(.headline, weight: .bold))
+                    Text(step.name).font(Typo.headline)
                         .fixedSize(horizontal: false, vertical: true)
                     if step.metrics.isEmpty {
                         if !step.plainDose.isEmpty {
-                            Text(step.plainDose).font(.system(.subheadline, weight: .semibold))
+                            Text(step.plainDose).font(Typo.subheadStrong)
                                 .foregroundStyle(Palette.accentText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -173,10 +171,10 @@ struct SessionSteps: View {
                             ForEach(Array(step.metrics.enumerated()), id: \.offset) { _, metric in
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(metric.value)
-                                        .font(.system(.title3, design: .rounded, weight: .heavy)).monospacedDigit()
-                                        .foregroundStyle(metric.color)
+                                        .font(Typo.numberMedium).monospacedDigit()
+                                        .foregroundStyle(metric.color(for: step.kind))
                                     Text(metric.caption)
-                                        .font(.system(.caption, weight: .semibold))
+                                        .font(Typo.caption)
                                         .foregroundStyle(Palette.textSecondary)
                                 }
                             }
@@ -186,7 +184,7 @@ struct SessionSteps: View {
                 Spacer(minLength: 0)
                 if entry != nil {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.textSecondary)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .frame(width: 24, height: 24)
@@ -195,7 +193,7 @@ struct SessionSteps: View {
             }
             if let notes = step.notes {
                 Label(notes, systemImage: "info.circle.fill")
-                    .font(.system(.subheadline, weight: .medium))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.textPrimary)
                     .labelStyle(CueLabelStyle(color: Palette.accent))
                     .fixedSize(horizontal: false, vertical: true)
@@ -207,26 +205,26 @@ struct SessionSteps: View {
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(entry.cues, id: \.self) { cue in
                             Label(cue, systemImage: "checkmark.circle.fill")
-                                .font(.system(.subheadline, weight: .semibold))
-                                .labelStyle(CueLabelStyle(color: Palette.green))
+                                .font(Typo.subheadStrong)
+                                .labelStyle(CueLabelStyle(color: step.kind.color))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 } else {
                     Text("How to do it")
-                        .font(.system(.footnote, weight: .semibold))
+                        .font(Typo.captionStrong)
                         .foregroundStyle(Palette.accentText)
                 }
             }
         }
-        .padding(12)
+        .padding(Metrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.background, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .tileBackground()
         .contentShape(Rectangle())
         .onTapGesture {
             guard entry != nil else { return }
-            withAnimation(reduceMotion ? Motion.reduced : Motion.pop) {
+            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) {
                 if isOpen { openHowTo.remove(step.id) } else { openHowTo.insert(step.id) }
             }
         }
@@ -238,18 +236,18 @@ struct SessionSteps: View {
 
     @ViewBuilder
     private func figure(_ step: DayStep) -> some View {
-        let size: CGFloat = 56
+        let size = Metrics.figureWell
         Group {
             if let move = MoveFigure.Move(exerciseID: step.exerciseID) {
                 MoveFigure(move, size: size)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
             } else {
                 Image(systemName: MoveCard(id: step.id, name: step.name, amount: step.amount,
                                            exerciseID: step.exerciseID, kind: step.kind).symbol)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(Typo.title2)
                     .foregroundStyle(step.kind.color)
                     .frame(width: size, height: size)
-                    .background(step.kind.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(step.kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     .accessibilityHidden(true)
             }
         }
@@ -261,57 +259,55 @@ struct SessionSteps: View {
     }
 }
 
-/// Move, Skip and With a Friend under a session, where the "…" used to be.
+/// Move, Skip and With a Friend under a session: small secondary capsules.
 struct SessionActions: View {
     var canInvite = false
     var onAction: (SessionSheet.Mode) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            chip("Move", "calendar", fg: Palette.accentText, bg: Palette.blueTint) { onAction(.move) }
-            chip("Skip", "forward.fill", fg: Palette.textPrimary, bg: Palette.fill) { onAction(.skip) }
+        HStack(spacing: Metrics.space2) {
+            Button { onAction(.move) } label: { Label("Move", systemImage: "calendar") }
+            Button { onAction(.skip) } label: { Label("Skip", systemImage: "forward.fill") }
             if canInvite {
-                chip("With a Friend", "figure.2.arms.open", fg: Palette.tealText, bg: Palette.tealTint) { onAction(.invite) }
+                Button { onAction(.invite) } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
                     .accessibilityHint("Invite a training partner to this session")
             }
         }
-    }
-
-    private func chip(_ title: String, _ symbol: String, fg: Color, bg: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.system(.subheadline, weight: .semibold))
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(fg)
-                .background(bg, in: Capsule())
-        }
-        .buttonStyle(.plain)
+        .buttonStyle(.secondarySmall)
     }
 }
 
-/// The big Start Workout button: the brand gradient, so it's the first thing
-/// you see on the card.
+/// Start Workout: the white button on the hero card, or the primary
+/// accent button anywhere else.
 struct StartWorkoutButton: View {
+    var onHero = false
     var action: () -> Void
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            taps += 1
+            action()
+        } label: {
             Label("Start Workout", systemImage: "play.fill")
-                .font(.system(.title3, weight: .heavy))
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .foregroundStyle(.white)
-                .background(Palette.brandGradient, in: Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(onHero ? AnyButtonStyle(OnHeroButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
+}
+
+/// Type-erased button style, so one button can switch styles.
+struct AnyButtonStyle: ButtonStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: ButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
 
 struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -340,7 +336,7 @@ struct WeekPlanner: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Metrics.cardSpacing) {
             strip
             if let day = selected {
                 dayCard(day)
@@ -372,29 +368,29 @@ struct WeekPlanner: View {
     private func dayTile(_ day: DayPlan, index i: Int) -> some View {
         let isSelected = day.id == selected?.id
         return Button {
-            withAnimation(reduceMotion ? Motion.reduced : Motion.pop) { selection = day.id }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }
         } label: {
             VStack(spacing: 6) {
-                Text(day.letter).font(.system(.caption, weight: .bold))
+                Text(day.letter).font(Typo.micro)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
                 Image(systemName: day.done ? "checkmark" : day.kind.symbol)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(day.done ? .white : day.kind.color)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(day.done ? Palette.onAccent : day.kind.color)
                     .frame(width: 36, height: 36)
                     .background {
-                        // A finished day is a solid green-to-teal tile, so the
-                        // week reads like a progress bar.
+                        // A finished day is a solid green tile with a check, so
+                        // the week reads like a progress bar.
                         if day.done {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Celebrate.gradient)
+                            RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(Celebrate.gradient)
                         } else {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(day.kind.tint)
+                            RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(day.kind.tint)
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous)
                         .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
                                 lineWidth: isSelected ? 2.5 : 1.5))
-                    .scaleEffect(isSelected ? 1.08 : 1)
-                    .popIn(delay: 0.52 + Double(i) * 0.04)
+                    .scaleEffect(isSelected ? 1.06 : 1)
+                    .popIn(delay: 0.3 + Double(i) * Motion.stagger)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
@@ -406,78 +402,121 @@ struct WeekPlanner: View {
 
     // MARK: Day card
 
+    /// Today's session still to do: it becomes the screen's hero card.
+    private func heroSession(_ day: DayPlan) -> DaySession? {
+        guard day.isToday else { return nil }
+        return day.sessions.first { $0.status == nil && $0.canStart }
+    }
+
+    @ViewBuilder
     private func dayCard(_ day: DayPlan) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        if let hero = heroSession(day) {
+            VStack(spacing: Metrics.cardSpacing) {
+                heroCard(day, session: hero)
+                    .overlay(alignment: .topLeading) { droplet(Palette.hero) }
+                detailsCard(day, hero: hero)
+            }
+        } else {
+            plainCard(day)
+                .overlay(alignment: .topLeading) { droplet(Palette.card) }
+        }
+    }
+
+    /// The electric blue hero: kind and day, the title, the session length
+    /// rolling in, one line from the coach and Start Workout.
+    private func heroCard(_ day: DayPlan, session: DaySession) -> some View {
+        HeroCard {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                HStack(spacing: Metrics.space2) {
+                    HeroChip(session.kind.label, symbol: session.kind.symbol)
+                    HeroChip(day.heading)
+                }
+                Text(session.title).font(Typo.title2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if session.minutes > 0 {
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
+                        HeroNumber("\(session.minutes)")
+                        Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.title3)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                StartWorkoutButton(onHero: true) { onStart(session.id) }
+                    .padding(.top, Metrics.space1)
+            }
+        }
+    }
+
+    /// Under the hero: every exercise in full, why it's in the plan, log and
+    /// Move, Skip, With a Friend.
+    private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                details(hero)
+                ForEach(day.sessions.filter { $0.id != hero.id }) { other in
+                    Divider().overlay(Palette.separator)
+                    sessionView(other)
+                }
+            }
+        }
+    }
+
+    /// Any other day, or today once it's done.
+    private func plainCard(_ day: DayPlan) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 Text(day.isToday ? "Today · \(day.heading)" : day.heading)
-                    .font(.system(.footnote, weight: .bold))
+                    .font(Typo.captionStrong)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-                Spacer()
-            }
 
-            // One place says the day is done: the line of encouragement turns
-            // into a green banner with a seal, instead of three small markers.
-            if day.done {
-                Label {
-                    Text(day.motivation).font(.system(.headline, weight: .heavy))
+                // One place says the day is done: the coach's line turns into
+                // a solid green banner with a check.
+                if day.done {
+                    Label {
+                        Text(day.motivation).font(Typo.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").font(.title2.weight(.semibold))
+                            .symbolEffect(.bounce, value: day.done)
+                    }
+                    .foregroundStyle(Palette.onAccent)
+                    .padding(Metrics.space3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.success, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+                    .accessibilityLabel("Done. \(day.motivation)")
+                } else {
+                    Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "checkmark.seal.fill").font(.system(size: 22, weight: .bold))
                 }
-                .foregroundStyle(.white)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Celebrate.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityLabel("Done. \(day.motivation)")
-            } else {
-                Label {
-                    Text(day.motivation).font(.system(.subheadline, weight: .semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "sparkles").foregroundStyle(Palette.accent)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
 
-            if day.sessions.isEmpty {
-                HStack(spacing: 12) {
-                    IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
-                    Text("Rest day").font(Typo.headline)
+                if day.sessions.isEmpty {
+                    HStack(spacing: Metrics.space3) {
+                        IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
+                        Text("Rest day").font(Typo.headline)
+                    }
+                }
+                ForEach(day.sessions) { session in
+                    sessionView(session)
                 }
             }
-            ForEach(day.sessions) { session in
-                sessionView(session)
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .foregroundStyle(Palette.textPrimary)
-        .background(Palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-        .overlay {
-            // Today's card wears a thin brand ring, so it reads as the one to do.
-            if day.isToday {
-                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-                    .strokeBorder(Palette.cardGradient, lineWidth: 2)
-            }
+    }
+
+    private func droplet(_ color: Color) -> some View {
+        GeometryReader { geo in
+            Droplet()
+                .fill(color)
+                .frame(width: 28, height: 14)
+                .offset(x: tipX(width: geo.size.width) - 14, y: -13)
+                .animation(reduceMotion ? nil : Motion.smooth, value: selectedIndex)
         }
-        .overlay(alignment: .topLeading) {
-            GeometryReader { geo in
-                Droplet()
-                    .fill(Palette.card)
-                    .frame(width: 28, height: 14)
-                    .offset(x: tipX(width: geo.size.width) - 14, y: -13)
-                    .animation(reduceMotion ? nil : Motion.pop, value: selectedIndex)
-            }
-            .accessibilityHidden(true)
-        }
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private func sessionView(_ session: DaySession) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             SessionHeader(title: session.title, kind: session.kind, minutes: session.minutes,
                           exercises: session.steps.count)
             if let status = session.status {
@@ -486,29 +525,35 @@ struct WeekPlanner: View {
             if session.status == nil && session.canStart {
                 StartWorkoutButton { onStart(session.id) }
             }
-            if !session.steps.isEmpty {
-                SessionSteps(steps: session.steps)
-            } else if !session.chips.isEmpty {
-                FlowChips(chips: session.chips.map { PlainWords.clean($0) })
+            details(session)
+        }
+    }
+
+    /// Steps, why, log and actions for one session.
+    @ViewBuilder
+    private func details(_ session: DaySession) -> some View {
+        if !session.steps.isEmpty {
+            SessionSteps(steps: session.steps)
+        } else if !session.chips.isEmpty {
+            FlowChips(chips: session.chips.map { PlainWords.clean($0) })
+        }
+        if let why = session.rationale {
+            Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
+                .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if session.status == nil && session.canLog, let onLog {
+            Button { onLog(session.id) } label: {
+                Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
+                    .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
+                    .contentShape(Rectangle())
             }
-            if let why = session.rationale {
-                Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if session.status == nil && session.canLog, let onLog {
-                Button { onLog(session.id) } label: {
-                    Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .font(.system(.subheadline, weight: .semibold))
-                .foregroundStyle(Palette.accentText)
-            }
-            if session.canEdit, let onAction {
-                SessionActions(canInvite: session.canInvite) { onAction(session.id, $0) }
-            }
+            .buttonStyle(.plain)
+            .font(Typo.subheadStrong)
+            .foregroundStyle(Palette.accentText)
+        }
+        if session.canEdit, let onAction {
+            SessionActions(canInvite: session.canInvite) { onAction(session.id, $0) }
         }
     }
 }
@@ -523,13 +568,13 @@ struct SessionHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: kind.symbol)
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(kind.color)
                 .frame(width: 44, height: 44)
-                .background(kind.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(.title3, weight: .heavy))
+                Text(title).font(Typo.title3)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(meta).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
@@ -540,7 +585,7 @@ struct SessionHeader: View {
 
     private var meta: String {
         var parts = [kind.label]
-        if minutes > 0 { parts.append("\(minutes) min") }
+        if minutes > 0 { parts.append("\(minutes) minutes") }
         if exercises > 1 { parts.append("\(exercises) exercises") }
         return parts.joined(separator: " · ")
     }
@@ -549,9 +594,8 @@ struct SessionHeader: View {
 // MARK: - Celebrating done work
 
 enum Celebrate {
-    /// Green into teal: finished work.
-    static let gradient = LinearGradient(colors: [Palette.green, Palette.teal],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Finished work is solid green (success), always with a check.
+    static let gradient = Palette.success
 }
 
 /// "4 of 5 done this week" as a bar that fills green to teal, with a
@@ -567,13 +611,17 @@ struct WeekProgressBar: View {
         if due > 0 {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(done >= due ? "Week complete!" : "\(done) of \(due) done this week")
-                        .font(.system(.subheadline, weight: .heavy))
-                        .foregroundStyle(done > 0 ? Palette.greenText : Palette.textSecondary)
+                    HStack(spacing: Metrics.space1) {
+                        RollingNumber("\(done)", font: Typo.numberSmall)
+                            .foregroundStyle(done > 0 ? Palette.successText : Palette.textSecondary)
+                        Text(done >= due ? "of \(due) done. Week complete." : "of \(due) done this week")
+                            .font(Typo.subheadStrong)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
                     Spacer()
                     if done >= due {
                         Image(systemName: "trophy.fill")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Celebrate.gradient)
                             .symbolEffect(.bounce, value: done)
                     }
@@ -587,7 +635,7 @@ struct WeekProgressBar: View {
                         }
                     }
                 }
-                .frame(height: 12)
+                .frame(height: 8)
                 .animation(reduceMotion ? Motion.reduced : Motion.draw, value: done)
             }
             .accessibilityElement(children: .ignore)
@@ -606,7 +654,7 @@ struct DoneBanner: View {
 
     var body: some View {
         Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
-            .font(.system(.subheadline, weight: .bold))
+            .font(Typo.subheadStrong)
             .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
             .padding(.horizontal, 12).frame(minHeight: 36)
             .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())

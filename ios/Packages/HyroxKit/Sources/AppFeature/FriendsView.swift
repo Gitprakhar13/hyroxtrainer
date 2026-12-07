@@ -47,24 +47,24 @@ struct FriendsPreview: View {
     var body: some View {
         Screen(title: "Friends") {
             Button { invite() } label: {
-                Image(systemName: "plus").font(.system(size: 17, weight: .bold))
+                Image(systemName: "plus").font(.headline)
                     .frame(width: 36, height: 36)
                     .foregroundStyle(Palette.onAccent)
                     .background(Palette.accent, in: Circle())
             }
             .accessibilityLabel("Invite a friend")
         } content: {
-            GradientCard {
+            HeroCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         HStack(spacing: -12) {
-                            avatar("AL", fg: Color(hex: 0x0A5BC4), bg: .white).zIndex(1)
-                            avatar("SR", fg: Color(hex: 0x0B6F65), bg: Color(hex: 0xE0F5F2))
+                            avatar("AL", fg: Palette.accentText, bg: .white).zIndex(1)
+                            avatar("SR", fg: Palette.strengthText, bg: Palette.strengthTint)
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Doubles team · Preview").font(.system(.footnote, weight: .semibold))
-                                .foregroundStyle(Palette.onGradientSecondary)
-                            Text("Train together").font(.system(.title3, weight: .heavy))
+                            Text("Doubles team · Preview").font(Typo.captionStrong)
+                                .foregroundStyle(Palette.onHeroSecondary)
+                            Text("Train together").font(Typo.title3)
                         }
                         Spacer()
                     }
@@ -79,10 +79,10 @@ struct FriendsPreview: View {
                     }
                     if case .signedIn(let user) = app.auth.state, !user.isGuest {
                         Text("Friends need the HyroxTrainer service, which this build isn't set up for.")
-                            .font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
+                            .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                     } else {
                         Button("Sign Up to Add Friends") { app.startOwnPlan() }
-                            .buttonStyle(.onGradient)
+                            .buttonStyle(.onHero)
                     }
                 }
             }
@@ -95,16 +95,16 @@ struct FriendsPreview: View {
                         ZStack {
                             Circle().stroke(Palette.fill, lineWidth: 4)
                             DrawnArc(fraction: Double(p.done) / 5, color: p.ring, delay: 0.16 + Double(i) * 0.06)
-                            Text(p.initials).font(.system(size: 13, weight: .heavy)).foregroundStyle(p.fg)
+                            Text(p.initials).font(Typo.captionStrong).foregroundStyle(p.fg)
                                 .frame(width: 34, height: 34).background(p.bg, in: Circle())
                         }
                         .frame(width: 52, height: 52)
-                        Text(p.name).font(.system(.footnote, weight: .bold))
-                        Text("\(p.done) of 5").font(.system(.caption, weight: .semibold)).foregroundStyle(p.fg)
+                        Text(p.name).font(Typo.captionStrong)
+                        Text("\(p.done) of 5").font(Typo.micro).foregroundStyle(p.fg)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(p.name), \(p.done) of 5 sessions")
                     .popIn(delay: 0.16 + Double(i) * 0.06)
@@ -120,7 +120,7 @@ struct FriendsPreview: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 (Text(post.who).fontWeight(.semibold).foregroundColor(Palette.textPrimary) + Text(" · \(post.when)"))
                                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                                Text(post.what).font(.system(.subheadline, weight: .bold))
+                                Text(post.what).font(Typo.subheadStrong)
                             }
                             ReactionSummary(state: state)
                         }
@@ -129,7 +129,7 @@ struct FriendsPreview: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .riseIn(i, delay: 0.42)
                 }
             }
@@ -145,7 +145,7 @@ struct FriendsPreview: View {
     }
 
     private func avatar(_ initials: String, fg: Color, bg: Color) -> some View {
-        Text(initials).font(.system(size: 14, weight: .heavy)).foregroundStyle(fg)
+        Text(initials).font(Typo.subheadStrong).foregroundStyle(fg)
             .frame(width: 40, height: 40).background(bg, in: Circle())
             .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
     }

@@ -54,14 +54,14 @@ struct ProfileView: View {
         let done = plan == nil ? sample.thisWeek.filter(\.done).count + (sample.currentWeek - 1) * 5
                                : app.plans.history.filter { $0.status != .skipped }.count
         let predicted = plan == nil ? RaceTime.format(sample.predictedSeconds) : plan?.prediction.map { RaceTime.format($0.totalSeconds) } ?? "–"
-        return GradientCard {
+        return HeroCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(displayName(user)).font(.system(.title3, weight: .heavy))
-                        Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onGradientSecondary)
+                        Text(displayName(user)).font(Typo.title3)
+                        Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -76,12 +76,12 @@ struct ProfileView: View {
 
     private func stat(_ value: String, _ label: String, delay: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.onGradientSecondary)
+            Text(value).font(Typo.numberSmall).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(Typo.caption2).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .popIn(delay: delay)
     }
 
@@ -90,13 +90,13 @@ struct ProfileView: View {
     private func sharpenRow(_ item: (String, String, String, Color, Color), pill: Pill) -> some View {
         HStack(spacing: 12) {
             IconTile(item.2, color: item.3, tint: item.4, size: 34)
-            Text(item.0).font(.system(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(item.0).font(Typo.subheadStrong).lineLimit(1).minimumScaleFactor(0.8)
             Spacer()
             pill
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 44)
-        .background(Palette.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Palette.background, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -116,7 +116,7 @@ struct ProfileView: View {
                     .frame(width: 50, height: 50)
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sharpen your plan").font(.system(.headline, weight: .bold))
+                        Text("Sharpen your plan").font(Typo.headline)
                         Text(app.plans.activePlan == nil ? "Each one makes your paces more exact. Coming soon." : "Each one makes your paces more exact. Splits and gym are coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
@@ -146,11 +146,11 @@ struct ProfileView: View {
             EmptyView()
         case .notConnected:
             Button { Task { await app.health.connect() } } label: {
-                row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Color(hex: 0xE5484D), chevron: true)
+                row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Palette.health, chevron: true)
             }
             .buttonStyle(.plain)
         default:
-            row("Apple Health", value: "Connected", symbol: "heart.fill", color: Color(hex: 0xE5484D))
+            row("Apple Health", value: "Connected", symbol: "heart.fill", color: Palette.health)
                 .accessibilityHint("Change what HyroxTrainer reads in the Health app, under Sharing")
         }
     }
@@ -168,10 +168,10 @@ struct ProfileView: View {
                 }
             )) {
                 HStack(spacing: 12) {
-                    Image(systemName: "figure.run.circle.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    Image(systemName: "figure.run.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Coach data sharing").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                        Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                         Text("Daily summary from Apple Health").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
                     }
                 }
@@ -203,9 +203,9 @@ struct ProfileView: View {
 
     private var appearanceRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: "circle.lefthalf.filled").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text("Appearance").font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+            Image(systemName: "circle.lefthalf.filled").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            Text("Appearance").font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             Picker("Appearance", selection: $appearance) {
                 ForEach(Appearance.allCases) { Text($0.label).tag($0) }
@@ -255,7 +255,7 @@ struct ProfileView: View {
                 }
                 row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
                 if let email = user.email {
-                    row("Email", value: email, symbol: "lock.fill", color: Color(hex: 0x6E7A8A))
+                    row("Email", value: email, symbol: "lock.fill", color: Palette.rest)
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
                 Button(role: .destructive) {
@@ -294,15 +294,15 @@ struct ProfileView: View {
 
     private func row(_ title: String, value: String?, symbol: String, color: Color, chevron: Bool = false) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            Text(title).font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             if let value {
                 Text(value).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
             }
             if chevron {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.separator)
             }
         }
         .padding(.horizontal, 12)

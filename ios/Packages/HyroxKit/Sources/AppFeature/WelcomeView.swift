@@ -23,9 +23,9 @@ struct SplashView: View {
                     .scaleEffect(popped || reduceMotion ? 1 : 0.6)
                     .opacity(popped ? 1 : 0)
                 VStack(spacing: 6) {
-                    Text("HyroxTrainer").font(.system(size: 34, weight: .heavy)).kerning(-0.5)
+                    Text("HyroxTrainer").font(Typo.largeTitle).kerning(-0.5)
                     Text("Every station. Every week. Race ready.")
-                        .font(Typo.body).foregroundStyle(Palette.onGradientSecondary)
+                        .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .multilineTextAlignment(.center)
                 .opacity(wordmark ? 1 : 0)
@@ -72,7 +72,7 @@ struct IntroView: View {
                           text: "Each segment lights up when that station is on goal pace. The middle shows your predicted finish.") {
                     StationRing(lit: Array(repeating: true, count: 8), lineWidth: 18) {
                         VStack(spacing: 2) {
-                            Text("1:26:40").font(.system(size: 30, weight: .heavy)).monospacedDigit()
+                            Text("1:26:40").font(Typo.numberLarge).monospacedDigit()
                             Text("predicted finish").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
@@ -98,7 +98,7 @@ struct IntroView: View {
                             .onTapGesture { withAnimation(Motion.slide) { page = i } }
                     }
                 }
-                .animation(.easeOut(duration: 0.26), value: page)
+                .animation(Motion.smooth, value: page)
                 .accessibilityElement()
                 .accessibilityLabel("Page \(page + 1) of 3")
                 Spacer()
@@ -128,7 +128,7 @@ private struct IntroPage<Art: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             art.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text(title).font(.system(size: 30, weight: .heavy)).kerning(-0.3)
+            Text(title).font(Typo.largeTitle).kerning(-0.3)
             Text(text).font(Typo.body).foregroundStyle(Palette.textSecondary)
         }
         .padding(.horizontal, 24)
@@ -174,18 +174,17 @@ private struct FloatingBubbles: View {
 
     private func bubble(_ initials: String, _ title: String, _ subtitle: String, _ fg: Color, _ bg: Color, delay: Double) -> some View {
         HStack(spacing: 10) {
-            Text(initials).font(.system(size: 15, weight: .bold)).foregroundStyle(fg)
+            Text(initials).font(Typo.subheadStrong).foregroundStyle(fg)
                 .frame(width: 38, height: 38).background(bg, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(.subheadline, weight: .semibold))
+                Text(title).font(Typo.subheadStrong)
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color(hex: 0x102850, opacity: 0.08), radius: 10, y: 6)
-        .bobbing()
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .cardShadow()
         .popIn(delay: delay)
     }
 }
@@ -217,11 +216,11 @@ struct WelcomeView: View {
                 LogoMark()
                     .padding(14)
                     .frame(width: 84, height: 84)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(.white, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .popIn()
                     .padding(.top, 36)
                 VStack(spacing: 8) {
-                    Text("Train smarter for race day").font(.system(size: 32, weight: .heavy)).kerning(-0.3)
+                    Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
                     Text("Build a plan in a minute, or try the full sample plan first.")
                         .font(Typo.body).foregroundStyle(.white.opacity(0.86))
                 }
@@ -234,15 +233,15 @@ struct WelcomeView: View {
                         HStack(spacing: 12) {
                             IconTile(row.2, color: row.3, tint: row.4)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(row.0).font(.system(.callout, weight: .semibold))
+                                Text(row.0).font(Typo.headline)
                                 Text(row.1).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 12)
                         .padding(.horizontal, 14)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .shadow(color: Color(hex: 0x102850, opacity: 0.07), radius: 9, y: 6)
+                        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                        .cardShadow()
                         .accessibilityElement(children: .combine)
                         .riseIn(i, delay: 0.24)
                     }
@@ -258,7 +257,7 @@ struct WelcomeView: View {
                     Button(action: onExplore) {
                         HStack(spacing: 6) {
                             Text("Explore the App")
-                            Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold))
+                            Image(systemName: "arrow.right").font(.subheadline.weight(.semibold))
                         }
                         .font(.headline)
                         .foregroundStyle(Palette.accentText)

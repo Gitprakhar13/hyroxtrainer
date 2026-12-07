@@ -153,7 +153,7 @@ struct UserAvatar: View {
         ZStack {
             Circle().fill(onGradient ? Color.white : Palette.blueTint)
             Text(user?.initials ?? "G")
-                .font(.system(size: size * 0.36, weight: .heavy))
+                .font(.system(size: size * 0.36, weight: .bold)) // fixed art: scales with the avatar
                 .foregroundStyle(Palette.accentText)
             if let photo, let image = Image(photoData: photo) {
                 image.resizable().scaledToFill().transition(.opacity)

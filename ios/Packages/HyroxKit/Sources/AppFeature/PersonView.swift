@@ -101,7 +101,7 @@ struct PersonView: View {
             Button("Report", systemImage: "flag") { reporting = true }
             Button("Block", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.system(size: 17, weight: .semibold)).frame(minWidth: 44, minHeight: 44)
+            Image(systemName: "ellipsis.circle").font(.headline).frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("More")
     }
@@ -109,20 +109,20 @@ struct PersonView: View {
     // MARK: Hero
 
     private var hero: some View {
-        GradientCard {
+        HeroCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     PersonAvatar(person: shown, size: 64)
                         .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
                         .popIn(delay: 0.06)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(shown.name).font(.system(.title3, weight: .heavy)).lineLimit(2)
+                        Text(shown.name).font(Typo.title3).lineLimit(2)
                         HStack(spacing: 6) {
                             if let handle = shown.handle { Text(handle) }
                             if shown.isPrivate { Label("Private", systemImage: "lock.fill").labelStyle(.titleAndIcon) }
                         }
-                        .font(Typo.subhead).foregroundStyle(Palette.onGradientSecondary)
-                        if shown.followsMe == .accepted { Text("Follows you").font(Typo.caption).foregroundStyle(Palette.onGradientSecondary) }
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+                        if shown.followsMe == .accepted { Text("Follows you").font(Typo.caption).foregroundStyle(Palette.onHeroSecondary) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -147,7 +147,7 @@ struct PersonView: View {
             }
         } label: {
             Text(p.following == .accepted ? "Following" : p.following == .pending ? "Requested" : p.followsMe == .accepted ? "Follow Back" : "Follow")
-                .font(.system(.subheadline, weight: .heavy))
+                .font(Typo.subheadStrong)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(p.following == .none ? Palette.accentText : .white)
                 .background(p.following == .none ? Color.white : .white.opacity(0.2), in: Capsule())
@@ -160,12 +160,12 @@ struct PersonView: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit()
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.onGradientSecondary)
+            Text(value).font(Typo.numberSmall).monospacedDigit()
+            Text(label).font(Typo.caption2).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 
     // MARK: Goal and week
@@ -175,8 +175,8 @@ struct PersonView: View {
             HStack(spacing: 12) {
                 IconTile("flag.checkered", color: Palette.accentText, tint: Palette.blueTint, size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Race goal").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
-                    Text(goalLine(goal)).font(.system(.subheadline, weight: .bold))
+                    Text("Race goal").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                    Text(goalLine(goal)).font(Typo.subheadStrong)
                     if let date = goal.raceDate {
                         Text(date.date().formatted(date: .abbreviated, time: .omitted)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
@@ -204,8 +204,8 @@ struct PersonView: View {
                 .frame(width: 46, height: 46)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("This week").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
-                    Text("\(week.done) of \(week.planned) sessions done").font(.system(.subheadline, weight: .bold))
+                    Text("This week").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                    Text("\(week.done) of \(week.planned) sessions done").font(Typo.subheadStrong)
                 }
                 Spacer(minLength: 0)
             }
@@ -216,7 +216,7 @@ struct PersonView: View {
     private var lockedCard: some View {
         Card(background: Palette.blueTint) {
             HStack(spacing: 12) {
-                Image(systemName: "lock.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Palette.accentText)
+                Image(systemName: "lock.fill").font(.title3.weight(.semibold)).foregroundStyle(Palette.accentText)
                 Text(lockedText).font(Typo.subhead)
             }
         }

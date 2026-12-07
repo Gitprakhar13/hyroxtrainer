@@ -56,7 +56,7 @@ struct RemindersSheet: View {
                     if let next = reminders.scheduled.first {
                         Section {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(next.title).font(.system(.subheadline, weight: .semibold))
+                                Text(next.title).font(Typo.subheadStrong)
                                 Text(next.body).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                                 Text(next.fireAt.formatted(.dateTime.weekday(.wide).hour().minute()))
                                     .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
@@ -140,7 +140,7 @@ struct ReminderOfferCard: View {
                     .buttonStyle(.primary)
                     .accessibilityIdentifier("turnOnReminders")
                 Button("Not Now") { withAnimation { app.reminders.dismissOffer() } }
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(minWidth: 88, minHeight: 44)
             }

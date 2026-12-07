@@ -33,10 +33,10 @@ struct TrainInviteSheet: View {
                         Card {
                             VStack(alignment: .leading, spacing: 12) {
                                 DatePicker("When", selection: $startsAt, in: Date()...Date().addingTimeInterval(120 * 86_400))
-                                    .font(.system(.callout, weight: .semibold))
+                                    .font(Typo.headline)
                                 Divider()
                                 TextField("Where (gym or meeting spot)", text: $place)
-                                    .font(.system(.callout, weight: .semibold))
+                                    .font(Typo.headline)
                                     .onChange(of: place) { _, v in if v.count > 80 { place = String(v.prefix(80)) } }
                                 Divider()
                                 TextField("Note (optional)", text: $note, axis: .vertical)
@@ -89,9 +89,9 @@ struct TrainInviteSheet: View {
                 IconTile("figure.2.arms.open", color: Palette.tealText, tint: Palette.tealTint, size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(who.map { "With \($0.name)" } ?? "Pick a partner").font(.system(.footnote, weight: .semibold))
+                Text(who.map { "With \($0.name)" } ?? "Pick a partner").font(Typo.captionStrong)
                     .foregroundStyle(Palette.tealText)
-                Text(title).font(.system(size: 22, weight: .heavy)).lineLimit(2)
+                Text(title).font(Typo.title2).lineLimit(2)
                 if let session, session.targetMinutes > 0 {
                     Text("\(session.targetMinutes) min · from your plan").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
@@ -117,11 +117,11 @@ struct TrainInviteSheet: View {
                                 PersonAvatar(person: p, size: 48)
                                     .overlay(Circle().stroke(on ? Palette.accent : .clear, lineWidth: 3))
                                 Text(p.displayName?.split(separator: " ").first.map(String.init) ?? p.name)
-                                    .font(.system(.footnote, weight: .bold)).lineLimit(1)
+                                    .font(Typo.captionStrong).lineLimit(1)
                             }
                             .frame(width: 80)
                             .padding(.vertical, 10)
-                            .background(on ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(on ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.name)
@@ -135,12 +135,12 @@ struct TrainInviteSheet: View {
     }
 
     private var sentCard: some View {
-        GradientCard {
+        HeroCard {
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "paperplane.fill").font(.system(size: 26, weight: .bold))
-                Text("Invite sent").font(.system(.title3, weight: .heavy))
+                Image(systemName: "paperplane.fill").font(.title.weight(.semibold))
+                Text("Invite sent").font(Typo.title3)
                 Text("You'll see \(who?.name ?? "their") answer in the Friends tab, and on Today once it's on.")
-                    .font(Typo.subhead).foregroundStyle(Palette.onGradientSecondary)
+                    .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
             }
         }
     }

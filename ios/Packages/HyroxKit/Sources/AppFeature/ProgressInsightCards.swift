@@ -27,9 +27,10 @@ extension ProgressInsights.Tone {
 
 extension Palette {
     /// Amber for "watch" verdicts: a nudge, not an error.
-    static let caution = Color(light: 0xF5A623, dark: 0xFFB340)
-    static let cautionText = Color(light: 0x9A5B00, dark: 0xFFB340)
-    static let cautionTint = Color(light: 0xFFF3DC, dark: 0x3D2A0A)
+    /// "Worth watching" is neutral (design system: no amber).
+    static let caution = Palette.textSecondary
+    static let cautionText = Palette.textSecondary
+    static let cautionTint = Palette.fill
 }
 
 // MARK: - Race readiness (B)
@@ -51,8 +52,8 @@ struct ReadinessCard: View {
                 HStack(spacing: 16) {
                     ring.frame(width: 88, height: 88)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(caption).font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
-                        Text(insights.headline).font(.system(.title3, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                        Text(caption).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
+                        Text(insights.headline).font(Typo.title3).fixedSize(horizontal: false, vertical: true)
                         Text(insights.headlineDetail).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -63,9 +64,9 @@ struct ReadinessCard: View {
                     ForEach(insights.pillars) { pillar in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline) {
-                                Text(pillar.title).font(.system(.subheadline, weight: .bold))
+                                Text(pillar.title).font(Typo.subheadStrong)
                                 Spacer(minLength: 8)
-                                Text(pillar.verdict).font(.system(.subheadline, weight: .semibold))
+                                Text(pillar.verdict).font(Typo.subheadStrong)
                                     .foregroundStyle(pillar.tone.text)
                             }
                             GeometryReader { geo in
@@ -101,12 +102,12 @@ struct ReadinessCard: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 if let n = summary.planWeek, summary.planWeeks > 0 {
-                    Text("\(n)/\(summary.planWeeks)").font(.system(size: 20, weight: .heavy)).monospacedDigit()
+                    Text("\(n)/\(summary.planWeeks)").font(Typo.numberSmall).monospacedDigit()
                         .minimumScaleFactor(0.7)
-                    Text("weeks").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    Text("weeks").font(Typo.micro).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text("\(summary.thisWeekDone)").font(.system(size: 22, weight: .heavy)).monospacedDigit()
-                    Text("this week").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    Text("\(summary.thisWeekDone)").font(Typo.numberMedium).monospacedDigit()
+                    Text("this week").font(Typo.micro).foregroundStyle(Palette.textSecondary)
                 }
             }
         }
@@ -125,7 +126,7 @@ struct ThisWeekCard: View {
                 ForEach(lines) { line in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: symbol(line.kind))
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(color(line.kind).0)
                             .frame(width: 28, height: 28)
                             .background(color(line.kind).1, in: Circle())
@@ -173,7 +174,7 @@ struct EasyRunningCard: View {
                 ConnectHealthRow()
             } else {
                 if !insights.easyWeeks.isEmpty { chart }
-                Text(insights.easyCaption).font(.system(.subheadline, weight: .semibold))
+                Text(insights.easyCaption).font(Typo.subheadStrong)
                     .foregroundStyle(insights.easyTone == .watch ? Palette.cautionText : Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Easy running grows the engine that carries you through 8 × 1 km. Keep your heart rate under \(insights.easyCapBPM), walking when you need to. Hard days stay hard.")
@@ -192,7 +193,7 @@ struct EasyRunningCard: View {
                           yStart: .value("Low", 75), yEnd: .value("High", 85))
                 .foregroundStyle(Palette.tealTint)
                 .annotation(position: .overlay, alignment: .leading) {
-                    Text("Target 75–85%").font(.system(.caption2, weight: .bold)).foregroundStyle(Palette.tealText)
+                    Text("Target 75–85%").font(Typo.micro).foregroundStyle(Palette.tealText)
                         .padding(.leading, 6)
                 }
             ForEach(insights.easyWeeks) { week in
@@ -201,7 +202,7 @@ struct EasyRunningCard: View {
                     .cornerRadius(5)
                     .annotation(position: .top) {
                         if week.id == last?.id {
-                            Text(ProgressInsights.percent(week.share)).font(.system(.caption, weight: .heavy))
+                            Text(ProgressInsights.percent(week.share)).font(Typo.micro)
                         }
                     }
             }
@@ -226,7 +227,7 @@ struct ConnectHealthRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                IconTile("heart.fill", color: .white, tint: Color(hex: 0xE5484D))
+                IconTile("heart.fill", color: Palette.recovery, tint: Palette.recoveryTint)
                 Text("Connect Apple Health to see how easy your runs are and how your engine is changing.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -253,7 +254,7 @@ struct FitnessSignalCard: View {
                 if insights.restingHR.count > 1 { chart }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let verdict = insights.fitnessVerdict {
-                        Text(verdict + ".").font(.system(.subheadline, weight: .bold)).foregroundStyle(insights.fitnessTone.text)
+                        Text(verdict + ".").font(Typo.subheadStrong).foregroundStyle(insights.fitnessTone.text)
                     }
                     Text(insights.fitnessCaption).font(Typo.subhead)
                 }
@@ -286,7 +287,7 @@ struct FitnessSignalCard: View {
                     .foregroundStyle(Palette.recovery)
                     .symbolSize(90)
                     .annotation(position: .top, alignment: .trailing) {
-                        Text("\(Int(last.value.rounded())) a minute").font(.system(.caption, weight: .heavy))
+                        Text("\(Int(last.value.rounded())) a minute").font(Typo.micro)
                     }
             }
         }
@@ -414,16 +415,16 @@ struct StreakCard: View {
                     ForEach(insights.bars) { bar in
                         VStack(spacing: 4) {
                             ZStack(alignment: .bottom) {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
                                     .fill(bar.isFuture ? Color.clear : Palette.blueTint)
                                     .overlay {
                                         if bar.isFuture || bar.isCurrent {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
                                                 .strokeBorder(bar.isCurrent ? Palette.accent : Palette.separator,
                                                               style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                                         }
                                     }
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
                                     .fill(bar.onPlan ? Palette.accent : Palette.accent.opacity(0.55))
                                     .frame(height: 56 * (drawn ? bar.fraction : 0))
                             }
@@ -437,7 +438,7 @@ struct StreakCard: View {
                         .accessibilityValue(bar.isFuture ? "Coming up" : "\(bar.done) of \(bar.planned) sessions")
                     }
                     Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.headline)
                         .foregroundStyle(insights.streakBadgeEarned ? Palette.teal : Palette.rest)
                         .frame(width: 40, height: 40)
                         .background(insights.streakBadgeEarned ? Palette.tealTint : Palette.restTint, in: Circle())
@@ -446,7 +447,7 @@ struct StreakCard: View {
                 }
             }
         } accessory: {
-            Text(insights.streakTitle).font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
+            Text(insights.streakTitle).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
         }
         .onAppear {
             withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.25)) { drawn = true }
@@ -467,11 +468,11 @@ struct PredictionCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Predicted finish").font(Typo.headline).accessibilityAddTraits(.isHeader)
                 if let predicted = summary.predictedSeconds {
-                    Text(RaceTime.format(predicted)).font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                    Text(RaceTime.format(predicted)).font(Typo.numberLarge).monospacedDigit()
                     if let goal = summary.goalSeconds {
                         Text(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
                                                : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.")
-                            .font(.system(.subheadline, weight: .semibold))
+                            .font(Typo.subheadStrong)
                             .foregroundStyle(predicted <= goal ? Palette.greenText : Palette.textPrimary)
                     }
                     HStack {
@@ -481,7 +482,7 @@ struct PredictionCard: View {
                         Spacer(minLength: 8)
                         if !sample {
                             Button("Update 5 km Time") { entering = true }
-                                .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.accentText)
+                                .font(Typo.captionStrong).foregroundStyle(Palette.accentText)
                         }
                     }
                 } else {
@@ -521,7 +522,7 @@ struct FiveKSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Your recent 5 km time").font(.system(.title2, weight: .heavy))
+                Text("Your recent 5 km time").font(Typo.title2)
                 Text("We use it to predict your finish and set your run paces. Your sessions stay the same.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -537,7 +538,7 @@ struct FiveKSheet: View {
                 }
                 .frame(height: 170)
                 Text("That's \(Pace.format((minutes * 60 + seconds) / 5)) per km.")
-                    .font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity)
                 if let failed {
                     Label(failed, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)

@@ -58,8 +58,8 @@ public struct RootView: View {
                 SplashView().transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.35), value: stage)
-        .animation(.easeOut(duration: 0.35), value: returnSplash)
+        .animation(Motion.smooth, value: stage)
+        .animation(Motion.smooth, value: returnSplash)
         .task {
             try? await Task.sleep(for: .milliseconds(1500))
             splashDone = true

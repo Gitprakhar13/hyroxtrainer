@@ -3,13 +3,15 @@ import SwiftUI
 
 // MARK: - Cards
 
-/// Rounded card used for every block of content.
+/// The one container: `card` fill, 28 pt continuous corners, 16 padding,
+/// a soft shadow in light mode only.
 public struct Card<Content: View>: View {
     private let background: Color
     private let padding: CGFloat
     private let content: Content
+    @Environment(\.colorScheme) private var scheme
 
-    public init(background: Color = Palette.card, padding: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    public init(background: Color = Palette.card, padding: CGFloat = Metrics.cardPadding, @ViewBuilder content: () -> Content) {
         self.background = background
         self.padding = padding
         self.content = content()
@@ -20,30 +22,201 @@ public struct Card<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
             .background(background, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .cardShadow()
     }
 }
 
-/// Blue-to-teal card for the one thing that matters most on a screen
-/// (today's session, the plan summary). White text, a soft circle in the corner.
-public struct GradientCard<Content: View>: View {
+/// The hero: the ONE electric blue card on a screen (today's session, the
+/// predicted finish, finish and milestone cards). White text, one huge
+/// rolling number, one white button. Same blue in light and dark.
+public struct HeroCard<Content: View>: View {
+    private let padding: CGFloat
     private let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    public init(padding: CGFloat = Metrics.space5, @ViewBuilder content: () -> Content) {
+        self.padding = padding
         self.content = content()
     }
 
     public var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .foregroundStyle(.white)
-            .background {
-                ZStack(alignment: .topTrailing) {
-                    Palette.cardGradient
-                    Circle().fill(.white.opacity(0.10)).frame(width: 140, height: 140).offset(x: 30, y: -30)
+            .padding(padding)
+            .foregroundStyle(Palette.onHero)
+            .tint(Palette.onHero)
+            .background(Palette.hero, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+    }
+}
+
+/// Translucent capsule tag on a hero card ("Week 3 · Build").
+public struct HeroChip: View {
+    private let text: String
+    private let symbol: String?
+
+    public init(_ text: String, symbol: String? = nil) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            Text(text)
+        }
+        .font(Typo.captionStrong)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 30)
+        .foregroundStyle(Palette.onHero)
+        .background(Palette.onHeroFill, in: Capsule())
+    }
+}
+
+struct CardShadow: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: Color(hex: 0x102850, opacity: scheme == .dark ? 0 : 0.04), radius: 1, y: 1)
+            .shadow(color: Color(hex: 0x102850, opacity: scheme == .dark ? 0 : 0.06), radius: 10, y: 6)
+    }
+}
+
+public extension View {
+    /// The card shadow (light mode only; dark mode relies on surface contrast).
+    func cardShadow() -> some View { modifier(CardShadow()) }
+
+    /// Row-card background: `card`, 20 pt continuous corners, card shadow.
+    func rowCard(_ background: Color = Palette.card) -> some View {
+        self.background(background, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .cardShadow()
+    }
+
+    /// Tile background inside a card: `surface2`, 12 pt continuous corners.
+    func tileBackground(_ background: Color = Palette.surface2) -> some View {
+        self.background(background, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+    }
+}
+
+// MARK: - Numbers
+
+/// A number that rolls into place digit by digit, like an odometer, the
+/// first time it appears and whenever it changes. Takes any text: digits roll,
+/// everything else stays put ("1:25:00", "3 of 5", "6:10").
+public struct RollingNumber: View {
+    private let text: String
+    private let font: Font
+    private let delay: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: String
+
+    public init(_ text: String, font: Font = Typo.numberLarge, delay: Double = 0) {
+        self.text = text
+        self.font = font
+        self.delay = delay
+        _shown = State(initialValue: Self.zeroed(text))
+    }
+
+    public var body: some View {
+        Text(reduceMotion ? text : shown)
+            .font(font)
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: false))
+            .accessibilityLabel(text)
+            .onAppear { roll(to: text, delay: delay) }
+            .onChange(of: text) { _, new in roll(to: new, delay: 0) }
+    }
+
+    private func roll(to value: String, delay: Double) {
+        guard !reduceMotion else { shown = value; return }
+        withAnimation(Motion.roll.delay(delay)) { shown = value }
+    }
+
+    /// Digits become 0 so they can roll up to the real value.
+    static func zeroed(_ text: String) -> String {
+        String(text.map { $0.isNumber ? "0" : $0 })
+    }
+}
+
+/// The hero's huge number: 64 pt SF Pro Expanded bold that scales with
+/// Dynamic Type, rolling in.
+public struct HeroNumber: View {
+    private let text: String
+    private let size: CGFloat
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
+    public init(_ text: String, size: CGFloat = 64) {
+        self.text = text
+        self.size = size
+    }
+
+    public var body: some View {
+        RollingNumber(text, font: .system(size: size * scale, weight: .bold).width(.expanded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .kerning(-1)
+    }
+}
+
+/// A number in the colour of what it measures with a plain-word unit under it
+/// (Apple Fitness style). `large` for tiles, otherwise inline in rows.
+public struct Metric: View {
+    private let value: String
+    private let unit: String
+    private let color: Color
+    private let large: Bool
+    private let rolling: Bool
+
+    public init(_ value: String, unit: String, color: Color = Palette.textPrimary, large: Bool = false, rolling: Bool = false) {
+        self.value = value
+        self.unit = unit
+        self.color = color
+        self.large = large
+        self.rolling = rolling
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                if rolling {
+                    RollingNumber(value, font: large ? Typo.numberLarge : Typo.numberMedium)
+                } else {
+                    Text(value).font(large ? Typo.numberLarge : Typo.numberMedium).monospacedDigit()
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Text(unit)
+                .font(Typo.caption)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A metric in a `surface2` tile with a small title above it.
+public struct MetricTile: View {
+    private let title: String
+    private let value: String
+    private let unit: String
+    private let color: Color
+
+    public init(_ title: String, value: String, unit: String, color: Color) {
+        self.title = title
+        self.value = value
+        self.unit = unit
+        self.color = color
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+            Metric(value, unit: unit, color: color, large: true, rolling: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.space3)
+        .tileBackground()
     }
 }
 
@@ -65,10 +238,10 @@ public struct IconTile: View {
 
     public var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.45, weight: .semibold))
+            .font(.system(size: size * 0.45, weight: .semibold)) // fixed art: scales with the tile
             .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(tint, in: RoundedRectangle(cornerRadius: size * 0.325, style: .continuous))
+            .background(tint, in: RoundedRectangle(cornerRadius: size >= 48 ? Metrics.tileRadius : Metrics.iconRadius, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -88,8 +261,14 @@ public struct KindBadge: View {
     }
 }
 
-/// Small capsule tag: "Sample", "65 days to go", "Today".
+/// Small capsule tag: "Sample", "65 days to go", "Today". State pills
+/// always carry an icon: `.onTrack`, `.watch`, `.behind`.
 public struct Pill: View {
+    public static func onTrack(_ text: String) -> Pill { Pill(text, symbol: "checkmark", foreground: Palette.successText, background: Palette.successTint) }
+    /// "Worth watching": neutral with an eye, so green and red keep their weight.
+    public static func watch(_ text: String) -> Pill { Pill(text, symbol: "eye", foreground: Palette.textSecondary, background: Palette.fill) }
+    public static func behind(_ text: String) -> Pill { Pill(text, symbol: "exclamationmark.circle", foreground: Palette.danger, background: Palette.dangerTint) }
+
     private let text: String
     private let symbol: String?
     private let foreground: Color
@@ -104,12 +283,12 @@ public struct Pill: View {
 
     public var body: some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
+            if let symbol { Image(systemName: symbol).imageScale(.small) }
             Text(text)
         }
-        .font(.system(.footnote, weight: .bold))
-        .padding(.horizontal, 10)
-        .frame(minHeight: 26)
+        .font(Typo.captionStrong)
+        .padding(.horizontal, 12)
+        .frame(minHeight: Metrics.chipHeight - 4)
         .foregroundStyle(foreground)
         .background(background, in: Capsule())
     }
@@ -131,15 +310,14 @@ public struct ScreenHeader<Trailing: View>: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 if let eyebrow {
-                    Text(eyebrow).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    Text(eyebrow).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 8)
             trailing.padding(.bottom, 6)
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 8)
+        .padding(.top, Metrics.space2)
     }
 }
 
@@ -310,7 +488,17 @@ public struct LogoTile: View {
 
 // MARK: - Buttons
 
-/// Filled capsule for the one main action on a screen.
+/// Shared press feel: scale to 0.97 with the snappy spring.
+private struct Pressable: ViewModifier {
+    let pressed: Bool
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed ? 0.97 : 1)
+            .animation(Motion.snappy, value: pressed)
+    }
+}
+
+/// Filled accent capsule for the one main action on a screen.
 public struct PrimaryButtonStyle: ButtonStyle {
     private let background: Color
     private let foreground: Color
@@ -323,27 +511,32 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
             .foregroundStyle(foreground)
             .background(background.opacity(isEnabled ? 1 : 0.4), in: Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .modifier(Pressable(pressed: configuration.isPressed))
     }
 }
 
-/// Teal-tinted capsule for the second choice (Sign Up).
+/// Accent-tint capsule for alternatives (Sign In, Move, Skip). `small` is
+/// 40 pt tall for rows of up to three side by side.
 public struct SecondaryButtonStyle: ButtonStyle {
-    public init() {}
+    private let small: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    public init(small: Bool = false) { self.small = small }
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-            .foregroundStyle(Palette.tealText)
-            .background(Palette.tealTint, in: Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .font(small ? Typo.subheadStrong : Typo.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, small ? 12 : 20)
+            .frame(maxWidth: .infinity, minHeight: small ? Metrics.smallButtonHeight : Metrics.buttonHeight)
+            .foregroundStyle(Palette.accentText)
+            .background(Palette.blueTint.opacity(isEnabled ? 1 : 0.5), in: Capsule())
+            .modifier(Pressable(pressed: configuration.isPressed))
     }
 }
 
@@ -353,28 +546,43 @@ public struct OutlineButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
             .foregroundStyle(Palette.textPrimary)
             .background(Palette.card, in: Capsule())
             .overlay(Capsule().stroke(Palette.separator, lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .modifier(Pressable(pressed: configuration.isPressed))
     }
 }
 
-/// White capsule with blue text, for actions on a gradient card.
-public struct OnGradientButtonStyle: ButtonStyle {
+/// Danger-tint capsule for destructive actions (Delete Account).
+public struct DestructiveButtonStyle: ButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(Color(hex: 0x0A5BC4))
-            .background(.white, in: Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .font(Typo.headline)
+            .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
+            .foregroundStyle(Palette.danger)
+            .background(Palette.dangerTint, in: Capsule())
+            .modifier(Pressable(pressed: configuration.isPressed))
+    }
+}
+
+/// White capsule with an electric blue label: the button on a hero card
+/// (Start Workout, Next, Share). `secondary` is translucent white (Pause).
+public struct OnHeroButtonStyle: ButtonStyle {
+    private let secondary: Bool
+
+    public init(secondary: Bool = false) { self.secondary = secondary }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Typo.headline)
+            .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
+            .foregroundStyle(secondary ? Palette.onHero : Palette.hero)
+            .background(secondary ? Palette.onHeroFill : Palette.onHero, in: Capsule())
+            .modifier(Pressable(pressed: configuration.isPressed))
     }
 }
 
@@ -384,14 +592,20 @@ public extension ButtonStyle where Self == PrimaryButtonStyle {
 
 public extension ButtonStyle where Self == SecondaryButtonStyle {
     static var secondary: SecondaryButtonStyle { SecondaryButtonStyle() }
+    static var secondarySmall: SecondaryButtonStyle { SecondaryButtonStyle(small: true) }
 }
 
 public extension ButtonStyle where Self == OutlineButtonStyle {
     static var outline: OutlineButtonStyle { OutlineButtonStyle() }
 }
 
-public extension ButtonStyle where Self == OnGradientButtonStyle {
-    static var onGradient: OnGradientButtonStyle { OnGradientButtonStyle() }
+public extension ButtonStyle where Self == DestructiveButtonStyle {
+    static var destructive: DestructiveButtonStyle { DestructiveButtonStyle() }
+}
+
+public extension ButtonStyle where Self == OnHeroButtonStyle {
+    static var onHero: OnHeroButtonStyle { OnHeroButtonStyle() }
+    static var onHeroSecondary: OnHeroButtonStyle { OnHeroButtonStyle(secondary: true) }
 }
 
 // MARK: - Motion
@@ -407,12 +621,12 @@ struct RiseIn: ViewModifier {
             .opacity(shown ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 8)
             .onAppear {
-                withAnimation(reduceMotion ? Motion.reduced : Motion.rise.delay(delay)) { shown = true }
+                withAnimation(reduceMotion ? Motion.reduced : Motion.smooth.delay(delay)) { shown = true }
             }
     }
 }
 
-/// Tiles and badges pop in with a slight overshoot.
+/// Tiles and badges pop in (snappy spring, from 0.9).
 struct PopIn: ViewModifier {
     let delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -421,32 +635,17 @@ struct PopIn: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.9)
             .onAppear {
-                withAnimation(reduceMotion ? Motion.reduced : Motion.pop.delay(delay)) { shown = true }
-            }
-    }
-}
-
-/// A gentle 4 pt bob every 2.8 s (today's session icon).
-struct Bob: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var up = false
-
-    func body(content: Content) -> some View {
-        content
-            .offset(y: up ? -4 : 0)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { up = true }
+                withAnimation(reduceMotion ? Motion.reduced : Motion.snappy.delay(delay)) { shown = true }
             }
     }
 }
 
 public extension View {
-    /// Rise into place. `index` staggers rows 45 ms apart after `delay`.
+    /// Rise into place. `index` staggers rows 40 ms apart after `delay`.
     func riseIn(_ index: Int = 0, delay: Double = 0) -> some View {
-        modifier(RiseIn(delay: delay + Double(index) * 0.045))
+        modifier(RiseIn(delay: delay + Double(index) * Motion.stagger))
     }
 
     /// Pop into place after `delay` seconds.
@@ -454,7 +653,4 @@ public extension View {
         modifier(PopIn(delay: delay))
     }
 
-    func bobbing() -> some View {
-        modifier(Bob())
-    }
 }

@@ -24,7 +24,7 @@ struct PlayfulAvatar: View {
                     .position(x: size * bubble.x, y: size * bubble.y)
             }
             Text(art.mascot.emoji)
-                .font(.system(size: size * 0.56))
+                .font(.system(size: size * 0.56)) // fixed art: scales with the avatar
                 .rotationEffect(.degrees(art.tilt))
                 .shadow(color: .black.opacity(0.18), radius: size * 0.03, y: size * 0.03)
         }

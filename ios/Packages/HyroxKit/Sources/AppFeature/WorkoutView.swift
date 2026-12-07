@@ -36,7 +36,7 @@ struct WorkoutView: View {
                 live.transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.35), value: finishedMinutes)
+        .animation(Motion.smooth, value: finishedMinutes)
         .onAppear {
             app.activeWorkout = run
             run.start()
@@ -56,16 +56,16 @@ struct WorkoutView: View {
             VStack(spacing: 0) {
                 HStack {
                     Button { confirmEnd = true } label: {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .bold))
+                        Image(systemName: "xmark").font(.headline)
                             .frame(width: 44, height: 44)
                             .background(.white.opacity(0.16), in: Circle())
                     }
                     .accessibilityLabel("End workout")
                     Spacer()
-                    Text(plan.title).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.onGradientSecondary)
+                    Text(plan.title).font(Typo.subheadStrong).foregroundStyle(Palette.onHeroSecondary)
                     Spacer()
                     Text(Self.clock(elapsed(at: context.date)))
-                        .font(.system(.subheadline, weight: .bold)).monospacedDigit()
+                        .font(Typo.numberDetail).monospacedDigit()
                         .frame(minWidth: 44, alignment: .trailing)
                         .accessibilityLabel("Elapsed time")
                 }
@@ -75,7 +75,7 @@ struct WorkoutView: View {
                         PartBar(fill: fill(ofPart: i, at: context.date), isCurrent: i == step.part)
                     }
                 }
-                .animation(.easeOut(duration: 0.3), value: current)
+                .animation(Motion.smooth, value: current)
                 .padding(.top, 14)
                 .accessibilityHidden(true)
 
@@ -92,20 +92,20 @@ struct WorkoutView: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 12) {
-                    Text("Up next").font(.system(.footnote, weight: .bold)).foregroundStyle(.white.opacity(0.75))
+                    Text("Up next").font(Typo.captionStrong).foregroundStyle(.white.opacity(0.75))
                     Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
-                        .font(.system(.subheadline, weight: .semibold)).lineLimit(1)
+                        .font(Typo.subheadStrong).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                 .padding(.bottom, 18)
 
                 HStack(spacing: 12) {
                     Button(action: togglePause) {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.title2.weight(.semibold))
                             .frame(width: 64, height: 64)
                             .background(.white.opacity(0.2), in: Circle())
                     }
@@ -113,9 +113,9 @@ struct WorkoutView: View {
                     Button(action: advance) {
                         HStack(spacing: 8) {
                             Text(nextLabel(step))
-                            Image(systemName: isLast ? "checkmark" : "arrow.right").font(.system(size: 17, weight: .heavy))
+                            Image(systemName: isLast ? "checkmark" : "arrow.right").font(.headline)
                         }
-                        .font(.system(size: 19, weight: .heavy))
+                        .font(Typo.title3)
                         .foregroundStyle(Color(hex: 0x0A5BC4))
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(.white, in: Capsule())
@@ -127,7 +127,7 @@ struct WorkoutView: View {
             .padding(.top, 8)
             .padding(.bottom, 20)
             .background(background(for: step).ignoresSafeArea())
-            .animation(.easeOut(duration: 0.4), value: current)
+            .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: current)
@@ -221,7 +221,7 @@ private struct PartBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(isCurrent ? 0.35 : 0.22))
                 Capsule().fill(.white).frame(width: geo.size.width * fill)
-                    .animation(.linear(duration: 1), value: fill)
+                    .animation(Motion.tick, value: fill)
             }
         }
         .frame(height: 6)
@@ -237,7 +237,7 @@ private struct BlockFace: View {
     var body: some View {
         VStack(spacing: 18) {
             Text(step.tag)
-                .font(.system(.subheadline, weight: .bold))
+                .font(Typo.subheadStrong)
                 .padding(.horizontal, 14).frame(minHeight: 30)
                 .background(.white.opacity(0.18), in: Capsule())
             ZStack {
@@ -246,10 +246,10 @@ private struct BlockFace: View {
                     .trim(from: 0, to: progress)
                     .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: progress)
+                    .animation(Motion.tick, value: progress)
                 VStack(spacing: 2) {
                     Text(remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
-                        .font(.system(size: 44, weight: .heavy)).monospacedDigit()
+                        .font(Typo.numberLarge).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
                     Text(remaining != nil ? "left" : step.amountCaption ?? "at your pace")
@@ -260,9 +260,9 @@ private struct BlockFace: View {
             .frame(width: 230, height: 230)
             .accessibilityElement(children: .combine)
             VStack(spacing: 6) {
-                Text(step.title).font(.system(size: 28, weight: .heavy))
+                Text(step.title).font(Typo.title)
                 if !step.detail.isEmpty {
-                    Text(step.detail).font(Typo.body).foregroundStyle(Palette.onGradientSecondary)
+                    Text(step.detail).font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
             }
             .multilineTextAlignment(.center)
@@ -301,7 +301,7 @@ private struct WorkoutSummary: View {
                             .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9).delay(0.12 + Double(k % 3) * 0.04), value: burst)
                     }
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 96))
+                        .font(.system(size: 96)) // fixed art
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Palette.green)
                         .popIn()
@@ -322,11 +322,11 @@ private struct WorkoutSummary: View {
 
             Card(padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("How did it feel?").font(.system(.headline, weight: .bold))
+                    Text("How did it feel?").font(Typo.headline)
                     HStack(spacing: 8) {
                         ForEach(feels.indices, id: \.self) { i in
                             Button(feels[i].0) { withAnimation(Motion.pop) { feel = i } }
-                                .font(.system(.subheadline, weight: .bold))
+                                .font(Typo.subheadStrong)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundStyle(feel == i ? Palette.accentText : Palette.textPrimary)
                                 .background(feel == i ? Palette.blueTint : Palette.card, in: Capsule())
@@ -374,13 +374,13 @@ private struct WorkoutSummary: View {
 
     private func stat(_ value: String, _ label: String, _ color: Color, delay: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(color)
+            Text(value).font(Typo.numberMedium).monospacedDigit().foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.7)
             Text(label).font(Typo.caption2).foregroundStyle(Palette.textSecondary).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .popIn(delay: delay)
     }
 

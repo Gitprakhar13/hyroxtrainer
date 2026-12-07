@@ -47,7 +47,7 @@ struct FollowButton: View {
             if on { confirmUnfollow = true } else { Task { working = true; await app.social.follow(person); working = false } }
         } label: {
             Label(label.0, systemImage: label.1)
-                .font(.system(.subheadline, weight: .bold))
+                .font(Typo.subheadStrong)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
                 .foregroundStyle(on ? Palette.accentText : Palette.onAccent)
@@ -82,9 +82,9 @@ struct PersonRow<Trailing: View>: View {
                     PersonAvatar(person: person, size: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
-                            Text(person.name).font(.system(.subheadline, weight: .bold)).lineLimit(1)
+                            Text(person.name).font(Typo.subheadStrong).lineLimit(1)
                             if person.isPrivate {
-                                Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
+                                Image(systemName: "lock.fill").font(.caption2.weight(.bold))
                                     .foregroundStyle(Palette.textSecondary).accessibilityLabel("Private account")
                             }
                         }
@@ -104,7 +104,7 @@ struct PersonRow<Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
 
@@ -131,7 +131,7 @@ struct FeedCard: View {
                 NavigationLink(value: item.user) {
                     ZStack(alignment: .bottomTrailing) {
                         PersonAvatar(person: item.user, size: 44)
-                        Image(systemName: style.0).font(.system(size: 10, weight: .bold)).foregroundStyle(style.1)
+                        Image(systemName: style.0).font(.caption2.weight(.bold)).foregroundStyle(style.1)
                             .frame(width: 20, height: 20).background(style.2, in: Circle())
                             .overlay(Circle().stroke(Palette.card, lineWidth: 2))
                             .offset(x: 4, y: 4)
@@ -147,7 +147,7 @@ struct FeedCard: View {
                     (Text(showsAuthor ? (mine ? "You" : item.user.name) : "").fontWeight(.semibold).foregroundColor(Palette.textPrimary)
                      + Text(showsAuthor ? " · " : "") + Text(item.completedAt, format: .relative(presentation: .named)))
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                    Text(item.title).font(.system(.subheadline, weight: .bold)).lineLimit(2)
+                    Text(item.title).font(Typo.subheadStrong).lineLimit(2)
                     let detail = item.detail(metric: Locale.current.measurementSystem != .us)
                     if !detail.isEmpty { Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
                 }
@@ -167,7 +167,7 @@ struct FeedCard: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
 
@@ -183,8 +183,8 @@ struct InviteCard: View {
                     PersonAvatar(person: other, size: 40)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(headline).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.tealText)
-                    Text(invite.title).font(.system(.subheadline, weight: .bold)).lineLimit(2)
+                    Text(headline).font(Typo.captionStrong).foregroundStyle(Palette.tealText)
+                    Text(invite.title).font(Typo.subheadStrong).lineLimit(2)
                     Text(whenWhere).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -204,7 +204,7 @@ struct InviteCard: View {
                     Button(invite.role == .host ? "Call It Off" : "Can't Make It Now") {
                         Task { await app.social.answer(invite, .cancel) }
                     }
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.warning)
                     .frame(minHeight: 44)
                 }
@@ -212,8 +212,8 @@ struct InviteCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tealTint.opacity(0.6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.teal.opacity(0.25), lineWidth: 1))
+        .background(Palette.tealTint.opacity(0.6), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).stroke(Palette.teal.opacity(0.25), lineWidth: 1))
     }
 
     private var headline: String {
@@ -241,8 +241,8 @@ struct ReactionSummary: View {
             ForEach(state.reactions, id: \.emoji) { r in
                 let mine = r.emoji == state.myReaction
                 HStack(spacing: 3) {
-                    Text(r.emoji.emoji).font(.system(size: 13))
-                    Text("\(r.count)").font(.system(.caption, weight: .heavy)).monospacedDigit()
+                    Text(r.emoji.emoji).font(.system(size: 13)) // fixed art: emoji
+                    Text("\(r.count)").font(Typo.numberTiny).monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 .padding(.horizontal, 8)
@@ -270,12 +270,12 @@ struct ReactButton: View {
         Button { picking = true } label: {
             ZStack {
                 if let mine = state.myReaction {
-                    Text(mine.emoji).font(.system(size: 22)).transition(.scale.combined(with: .opacity))
+                    Text(mine.emoji).font(.system(size: 22)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
-                    Image(systemName: "face.smiling").font(.system(size: 19, weight: .semibold))
+                    Image(systemName: "face.smiling").font(.title3.weight(.semibold))
                         .foregroundStyle(Palette.accentText)
                         .overlay(alignment: .topTrailing) {
-                            Image(systemName: "plus").font(.system(size: 8, weight: .black))
+                            Image(systemName: "plus").font(.caption2.weight(.bold))
                                 .foregroundStyle(Palette.onAccent)
                                 .frame(width: 13, height: 13).background(Palette.accent, in: Circle())
                                 .offset(x: 5, y: -4)
@@ -311,7 +311,7 @@ struct ReactionPicker: View {
             ForEach(Array(Reaction.allCases.enumerated()), id: \.element) { i, reaction in
                 let on = reaction == selected
                 Button { pick(on ? nil : reaction) } label: {
-                    Text(reaction.emoji).font(.system(size: 28))
+                    Text(reaction.emoji).font(.system(size: 28)) // fixed art: emoji
                         .frame(width: 46, height: 46)
                         .background(on ? Palette.blueTint : .clear, in: Circle())
                         .overlay(Circle().stroke(on ? Palette.accent : .clear, lineWidth: 2))
@@ -348,7 +348,7 @@ struct MuteButton: View {
             Task { await app.social.setMuted(person, !person.muted) }
         } label: {
             Image(systemName: person.muted ? "bell.slash.fill" : "bell.fill")
-                .font(.system(size: 14, weight: .bold))
+                .font(.subheadline.weight(.semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(person.muted ? Palette.textSecondary : Palette.accentText)
                 .frame(width: 36, height: 36)

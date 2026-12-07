@@ -34,7 +34,7 @@ struct LivePlanView: View {
         Screen(title: "Plan", eyebrow: plan.name) {
             Button { showPlans = true } label: {
                 Image(systemName: "rectangle.stack.fill")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .frame(width: 36, height: 36)
                     .foregroundStyle(Palette.accentText)
                     .background(Palette.blueTint, in: Circle())
@@ -67,7 +67,7 @@ struct LivePlanView: View {
                 .disabled(number >= plan.weeks.count)
                 .accessibilityLabel("Next week")
             }
-            .font(.system(size: 17, weight: .bold))
+            .font(Typo.headline)
             .foregroundStyle(Palette.accentText)
 
             if let week {
@@ -266,7 +266,7 @@ private struct EarlierRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.accentText)
                     .frame(width: 30, height: 30)
                     .background(Palette.blueTint, in: Circle())
@@ -276,7 +276,7 @@ private struct EarlierRow: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
             }
@@ -339,7 +339,7 @@ struct PlansListSheet: View {
                     } label: { Label("Build a New Plan", systemImage: "plus.circle.fill") }
                 }
             }
-            .animation(.snappy, value: app.plans.plans.map(\.id))
+            .animation(Motion.smooth, value: app.plans.plans.map(\.id))
             .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("My Plans")

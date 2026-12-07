@@ -131,14 +131,14 @@ struct SessionSheet: View {
         HStack(spacing: 12) {
             IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.headerLine).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
-                Text(model.title).font(.system(size: 22, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.85)
+                Text(model.headerLine).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                Text(model.title).font(Typo.title2).lineLimit(2).minimumScaleFactor(0.85)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button { onClose() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .frame(width: 30, height: 30)
                     .background(Palette.fill, in: Circle())
@@ -156,7 +156,7 @@ struct SessionSheet: View {
             MoveFigure(figure, size: size)
         } else {
             Image(systemName: move.symbol)
-                .font(.system(size: size * 0.38, weight: .bold))
+                .font(.system(size: size * 0.38, weight: .bold)) // fixed art: scales with the avatar
                 .foregroundStyle(move.kind.color)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
@@ -171,7 +171,7 @@ struct SessionSheet: View {
                 if let why = model.why {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Why it's in your plan", systemImage: "lightbulb.fill")
-                            .font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.accentText)
+                            .font(Typo.captionStrong).foregroundStyle(Palette.accentText)
                         Text(why).font(Typo.subhead)
                     }
                     .padding(14)
@@ -193,9 +193,9 @@ struct SessionSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 figure(move, size: 76)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(move.name).font(.system(.headline, weight: .bold))
+                    Text(move.name).font(Typo.headline)
                     HStack(spacing: 6) {
                         pill(move.amount, color: Palette.textPrimary, background: Palette.fill)
                         if let target = move.target { pill(target, color: move.kind.color, background: move.kind.tint) }
@@ -205,7 +205,7 @@ struct SessionSheet: View {
             }
             if let notes = move.notes {
                 Label(notes, systemImage: "info.circle.fill")
-                    .font(.system(.subheadline, weight: .semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -215,7 +215,7 @@ struct SessionSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(entry.cues, id: \.self) { cue in
                         Label(cue, systemImage: "checkmark.circle.fill")
-                            .font(.system(.subheadline, weight: .semibold))
+                            .font(Typo.subheadStrong)
                             .labelStyle(CueLabelStyle(color: Palette.green))
                     }
                 }
@@ -229,7 +229,7 @@ struct SessionSheet: View {
 
     private func pill(_ text: String, color: Color, background: Color) -> some View {
         Text(text)
-            .font(.system(.caption, weight: .bold))
+            .font(Typo.micro)
             .padding(.horizontal, 8).frame(minHeight: 22)
             .foregroundStyle(color)
             .background(background, in: Capsule())
@@ -274,14 +274,14 @@ struct SessionSheet: View {
                     let isOn = chosenDay == option.day
                     Button { chosenDay = option.day } label: {
                         VStack(spacing: 4) {
-                            Text(option.day.weekdayShort()).font(.system(.headline, weight: .heavy))
+                            Text(option.day.weekdayShort()).font(Typo.headline)
                             Text(option.day.date().formatted(.dateTime.day().month(.abbreviated))).font(Typo.caption2)
                             Text(option.note).font(Typo.caption2).foregroundStyle(isOn ? Palette.onAccent.opacity(0.85) : Palette.textSecondary)
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 76)
                         .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
-                        .background(isOn ? Palette.accent : Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(isOn ? Palette.accent : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -308,7 +308,7 @@ struct SessionSheet: View {
                 ForEach(SkipReason.allCases) { r in
                     let isOn = reason == r
                     Button(r.rawValue) { reason = r }
-                        .font(.system(.subheadline, weight: .semibold))
+                        .font(Typo.subheadStrong)
                         .padding(.horizontal, 12).frame(minHeight: 36)
                         .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
                         .background(isOn ? Palette.accent : Palette.card, in: Capsule())
@@ -360,10 +360,10 @@ struct UndoBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
-            Text(text).font(.system(.subheadline, weight: .semibold)).lineLimit(2)
+            Text(text).font(Typo.subheadStrong).lineLimit(2)
             Spacer(minLength: 8)
             Button("Undo", action: onUndo)
-                .font(.system(.subheadline, weight: .bold))
+                .font(Typo.subheadStrong)
                 .foregroundStyle(Palette.accentText)
                 .frame(minHeight: 44)
         }

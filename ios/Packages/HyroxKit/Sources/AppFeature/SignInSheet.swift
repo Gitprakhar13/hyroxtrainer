@@ -26,7 +26,7 @@ struct SignInSheet: View {
             HStack {
                 Spacer()
                 Button(action: onDone) {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                    Image(systemName: "xmark").font(.subheadline.weight(.semibold))
                         .frame(width: 36, height: 36)
                         .background(Palette.fill, in: Circle())
                 }
@@ -102,7 +102,7 @@ struct AccountButtons: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Text("G").font(.system(size: 20, weight: .black)).foregroundStyle(Palette.accent)
+                    Text("G").font(Typo.title3).foregroundStyle(Palette.accent)
                     Text(intent == .signIn ? "Sign In with Google" : intent == .signUp ? "Sign Up with Google" : "Continue with Google")
                 }
             }

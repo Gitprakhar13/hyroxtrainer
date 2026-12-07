@@ -79,7 +79,7 @@ struct RaceRingCard: View {
                     .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     title
-                        .font(.system(.subheadline, weight: .bold)).monospacedDigit()
+                        .font(Typo.numberDetail).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.8)
                     Text(detail).font(Typo.caption2).foregroundStyle(Palette.textSecondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -140,7 +140,7 @@ struct FlowChips: View {
     private var chipViews: some View {
         ForEach(chips, id: \.self) { chip in
             Text(chip)
-                .font(.system(.footnote, weight: .semibold))
+                .font(Typo.captionStrong)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 28)

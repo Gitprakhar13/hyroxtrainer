@@ -20,7 +20,7 @@ struct PlanPreviewView: View {
                     VStack(spacing: 14) {
                         StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
                             VStack(spacing: 0) {
-                                Text("\(plan.weeks.count)").font(.system(size: 40, weight: .bold)).monospacedDigit()
+                                Text("\(plan.weeks.count)").font(Typo.numberLarge).monospacedDigit()
                                 Text("weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                         }
@@ -117,15 +117,15 @@ struct PlanHeroCard: View {
     var daysToRace: Int? = nil
 
     var body: some View {
-        GradientCard {
+        HeroCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text(plan.name).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.onGradientSecondary)
+                Text(plan.name).font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
                 if let daysToRace {
                     Text("\(max(0, daysToRace)) days to go").font(Typo.title)
                 } else {
                     Text("\(plan.weeks.count) weeks").font(Typo.title)
                 }
-                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
+                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
             }
         }
     }
@@ -179,7 +179,7 @@ struct JourneyCard: View {
         Card(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(.system(.headline, weight: .bold))
+                    Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(Typo.headline)
                     Spacer()
                     if let shown {
                         Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
@@ -198,7 +198,7 @@ struct JourneyCard: View {
                                     Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
                                 }
                             }
-                            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: shown)
+                            .animation(Motion.snappy, value: shown)
                             .frame(maxHeight: .infinity)
                             .contentShape(Rectangle())
                             .onTapGesture { onSelect?(week) }
@@ -212,7 +212,7 @@ struct JourneyCard: View {
                     let unit = geo.size.width / Double(max(totalWeeks, 1))
                     ForEach(phases) { phase in
                         Text(phase.name)
-                            .font(.system(.caption, weight: .semibold))
+                            .font(Typo.micro)
                             .foregroundStyle(Palette.phase(phase.type))
                             .brightness(-0.12)
                             .lineLimit(1).minimumScaleFactor(0.7)
@@ -235,7 +235,7 @@ struct TargetsCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Race targets").font(.system(.headline, weight: .bold))
+                Text("Race targets").font(Typo.headline)
                 row("Running, 8 x 1 km", color: Palette.accent, seconds: targets.runSeconds.reduce(0, +),
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
@@ -258,11 +258,11 @@ struct TargetsCard: View {
             Text(name).font(Typo.subhead)
             Spacer()
             if let gap, gap > 0 {
-                Text("+\(Pace.format(gap))").font(.system(.footnote, weight: .bold)).foregroundStyle(Palette.warning)
+                Text("+\(Pace.format(gap))").font(Typo.captionStrong).foregroundStyle(Palette.warning)
                     .accessibilityLabel("\(gap) seconds to find")
             }
             Text(seconds >= 3600 ? RaceTime.format(seconds) : Pace.format(seconds))
-                .font(.system(.subheadline, weight: .bold)).monospacedDigit()
+                .font(Typo.numberDetail).monospacedDigit()
         }
     }
 }
@@ -344,7 +344,7 @@ struct SessionRowView: View {
         HStack(alignment: lines.isEmpty ? .center : .top, spacing: 12) {
             KindBadge(kind)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(.callout, weight: .semibold))
+                Text(title).font(Typo.headline)
                     .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(isSkipped)
                     .fixedSize(horizontal: false, vertical: true)
@@ -357,7 +357,7 @@ struct SessionRowView: View {
                                 Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                                 Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
-                                    .font(.system(.subheadline))
+                                    .font(Typo.subhead)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -381,7 +381,7 @@ struct SessionRowView: View {
                 }
                 if isDone {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 24))
+                        .font(.title.weight(.semibold))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Palette.green)
                         .popIn(delay: 0.3)
@@ -403,7 +403,7 @@ struct SessionRowView: View {
     }
 
     private var star: some View {
-        Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(Palette.accent)
+        Image(systemName: "star.fill").font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent)
             .accessibilityLabel("Key session")
     }
 }

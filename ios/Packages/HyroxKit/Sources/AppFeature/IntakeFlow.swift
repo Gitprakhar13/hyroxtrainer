@@ -52,7 +52,7 @@ struct IntakeFlow: View {
                     }
                 }
             }
-            .animation(.easeOut(duration: 0.3), value: askToSave)
+            .animation(Motion.smooth, value: askToSave)
             .foregroundStyle(Palette.textPrimary)
             // Fill the sheet so no white shows at the sides of short screens.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,7 +89,7 @@ struct IntakeFlow: View {
                 .frame(height: 6)
                 .animation(Motion.slide, value: step)
                 .accessibilityHidden(true)
-                Text("Step \(step + 1) of \(titles.count)").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                Text("Step \(step + 1) of \(titles.count)").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
             }
             .padding(.horizontal, Metrics.gutter)
 
@@ -97,7 +97,7 @@ struct IntakeFlow: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 4) {
                         if step == 0, let first = app.auth.state.user?.firstName {
-                            Text("Hi, \(first)").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.accentText)
+                            Text("Hi, \(first)").font(Typo.subheadStrong).foregroundStyle(Palette.accentText)
                         }
                         Text(titles[step]).font(Typo.title)
                         Text(subtitles[step]).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -241,9 +241,9 @@ struct IntakeFlow: View {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Goal time").font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                            Text("Goal time").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
                             Text(RaceTime.format(targetMinutes * 60))
-                                .font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                                .font(Typo.numberLarge).monospacedDigit()
                                 .contentTransition(.numericText())
                                 .animation(Motion.pop, value: targetMinutes)
                         }
@@ -263,7 +263,7 @@ struct IntakeFlow: View {
         VStack(alignment: .leading, spacing: 14) {
             Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $answers.daysPerWeek)
             Segmented(title: "Longest session", options: [("45 min", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
-            Text("Your 5 km time right now").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            Text("Your 5 km time right now").font(Typo.headline).padding(.top, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(IntakeAnswers.FiveKBand.allCases) { band in
                     Tile(title: band.label, isOn: answers.fiveK == band) { answers.fiveK = band }
@@ -288,7 +288,7 @@ struct IntakeFlow: View {
                     NumberRow(title: "Weight", unit: "kg", value: $answers.weightKg, range: 35...200)
                 }
             }
-            Text("Anything to go easy on?").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            Text("Anything to go easy on?").font(Typo.headline).padding(.top, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(IntakeAnswers.BodyArea.allCases) { area in
                     Tile(title: area.label, isOn: answers.injuries.contains(area)) {
@@ -297,13 +297,13 @@ struct IntakeFlow: View {
                 }
             }
             Toggle("A doctor asked me to keep my effort moderate", isOn: $answers.keepEffortModerate)
-                .font(.system(.subheadline, weight: .semibold))
+                .font(Typo.subheadStrong)
                 .tint(Palette.accent)
             if !answers.injuries.isEmpty || answers.keepEffortModerate {
                 Card(background: Palette.blueTint, padding: 14) {
                     VStack(alignment: .leading, spacing: 6) {
                         Toggle("Use this to shape my plan", isOn: $answers.useHealthInfo)
-                            .font(.system(.subheadline, weight: .semibold)).tint(Palette.accent)
+                            .font(Typo.subheadStrong).tint(Palette.accent)
                         Text("This is health data. It's stored encrypted and used only to build your plan. Turn it off and the plan won't know about it.")
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
@@ -321,7 +321,7 @@ struct IntakeFlow: View {
             Card(padding: 14) {
                 TimeRow(title: "Finish time", placeholder: "1:32:10", text: $finishText)
             }
-            Text("Station times").font(.system(.headline, weight: .bold)).padding(.top, 4)
+            Text("Station times").font(Typo.headline).padding(.top, 4)
             Card(padding: 14) {
                 VStack(spacing: 10) {
                     ForEach(0..<8, id: \.self) { i in
@@ -345,7 +345,7 @@ private struct NumberRow: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.system(.subheadline, weight: .semibold))
+            Text(title).font(Typo.subheadStrong)
             Spacer()
             TextField("Optional", value: Binding(get: { value }, set: { v in value = v.map { min(max($0, range.lowerBound), range.upperBound) } }),
                       format: .number)
@@ -366,7 +366,7 @@ private struct TimeRow: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.system(.subheadline, weight: .semibold))
+            Text(title).font(Typo.subheadStrong)
             Spacer()
             TextField(placeholder, text: $text)
                 .multilineTextAlignment(.trailing)
@@ -464,7 +464,7 @@ private struct SavePlanView: View {
             Spacer()
             VStack(spacing: 14) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 80))
+                    .font(.system(size: 80)) // fixed art
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, Palette.green)
                     .popIn()
@@ -505,12 +505,12 @@ struct ChoiceRow: View {
             HStack(spacing: 12) {
                 IconTile(symbol, color: color, tint: tint)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(.callout, weight: .semibold))
+                    Text(title).font(Typo.headline)
                     Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(isOn ? Palette.accent : Palette.separator)
                     .contentTransition(.symbolEffect(.replace))
             }
@@ -536,7 +536,7 @@ struct Segmented<Value: Hashable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            Text(title).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
             HStack(spacing: 2) {
                 ForEach(options, id: \.1) { label, value in
                     Button {
@@ -549,7 +549,7 @@ struct Segmented<Value: Hashable>: View {
                             .foregroundStyle(Palette.textPrimary)
                             .background {
                                 if selection == value {
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
                                         .fill(Palette.card)
                                         .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
                                         .matchedGeometryEffect(id: "thumb", in: thumb)
@@ -561,7 +561,7 @@ struct Segmented<Value: Hashable>: View {
                 }
             }
             .padding(2)
-            .background(Palette.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .background(Palette.fill, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
         }
     }
 }
@@ -574,11 +574,11 @@ struct Tile: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(.subheadline, weight: .semibold))
+                .font(Typo.subheadStrong)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(isOn ? Palette.accentText : Palette.textPrimary)
-                .background(isOn ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .background(isOn ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
                     .stroke(isOn ? Palette.accent : Palette.fill, lineWidth: 2))
         }
         .buttonStyle(.plain)
