@@ -58,7 +58,7 @@ struct FollowButton: View {
         .buttonStyle(.plain)
         .disabled(working)
         .opacity(working ? 0.6 : 1)
-        .animation(Motion.pop, value: person.following)
+        .animation(Motion.snappy, value: person.following)
         .sensoryFeedback(.success, trigger: person.following)
         .confirmationDialog(person.following == .pending ? "Take back your request?" : "Unfollow \(person.name)?",
                             isPresented: $confirmUnfollow, titleVisibility: .visible) {
@@ -157,7 +157,7 @@ struct FeedCard: View {
                         .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
                 }
             }
-            .animation(Motion.pop, value: item.reactions.total > 0)
+            .animation(Motion.snappy, value: item.reactions.total > 0)
             Spacer(minLength: 0)
             if !mine {
                 ReactButton(state: item.reactions) { reaction in
@@ -253,7 +253,7 @@ struct ReactionSummary: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
-        .animation(Motion.pop, value: state)
+        .animation(Motion.snappy, value: state)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Reactions: " + state.reactions.map { "\($0.count) \($0.emoji.label)" }.joined(separator: ", "))
     }
@@ -287,7 +287,7 @@ struct ReactButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .animation(Motion.pop, value: state.myReaction)
+        .animation(Motion.snappy, value: state.myReaction)
         .sensoryFeedback(.impact(weight: .light), trigger: state.myReaction)
         .popover(isPresented: $picking, arrowEdge: .bottom) {
             ReactionPicker(selected: state.myReaction) { reaction in
@@ -334,7 +334,7 @@ private struct ReactionPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 1.25 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
 

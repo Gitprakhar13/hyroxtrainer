@@ -237,7 +237,7 @@ public enum Reminders {
 
     /// "Today: Easy run (30 min)." / "Today: Strength (45 min), then Easy run (20 min)."
     static func sessionLine(_ sessions: [ReminderSession]) -> String {
-        "Today: " + sessions.prefix(2).map { "\($0.shortTitle) (\($0.minutes) min)" }.joined(separator: ", then ") + "."
+        "Today: " + sessions.prefix(2).map { "\($0.shortTitle) (\($0.minutes) minutes)" }.joined(separator: ", then ") + "."
     }
 
     /// "47 days to race day." with the goal time when there is one.

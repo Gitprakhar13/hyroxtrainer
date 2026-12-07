@@ -64,14 +64,16 @@ struct ProgressCards: View {
     var sample = false
 
     var body: some View {
-        ReadinessCard(summary: summary, insights: insights).riseIn()
-        ThisWeekCard(lines: insights.lines).riseIn(delay: 0.05)
-        EasyRunningCard(insights: insights, sample: sample).riseIn(delay: 0.1)
-        StationsInsightCard(summary: summary, insights: insights).riseIn(delay: 0.12)
-        FitnessSignalCard(insights: insights, sample: sample).riseIn(delay: 0.14)
-        StreakCard(insights: insights).riseIn(delay: 0.16)
-        PredictionCard(summary: summary, insights: insights, sample: sample).riseIn(delay: 0.18)
-        BadgesCard(badges: summary.badges).riseIn(delay: 0.2)
+        // The hero is the answer: predicted finish (or this week) rolling in,
+        // with the weekly bars rising under it.
+        ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
+        ReadinessCard(summary: summary, insights: insights).riseIn(1)
+        ThisWeekCard(lines: insights.lines).riseIn(2)
+        EasyRunningCard(insights: insights, sample: sample).riseIn(3)
+        StationsInsightCard(summary: summary, insights: insights).riseIn(4)
+        FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
+        StreakCard(insights: insights).riseIn(6)
+        BadgesCard(badges: summary.badges).riseIn(7)
     }
 }
 
@@ -95,9 +97,9 @@ struct SectionCard<Content: View, Accessory: View>: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(Typo.headline).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
+                    Text(title).font(Typo.title3).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if let detail {
                         Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -420,7 +422,7 @@ struct HistoryCard: View {
                 }
                 if logs.count > 5 {
                     Button(expanded ? "Show Less" : "Show All") {
-                        withAnimation(Motion.slide) { expanded.toggle() }
+                        withAnimation(Motion.smooth) { expanded.toggle() }
                     }
                     .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
@@ -451,7 +453,7 @@ struct HistoryCard: View {
     private func subtitle(_ log: WorkoutLog) -> String {
         var parts = [log.completedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())]
         if log.status != .completed { parts.append(log.status.label) }
-        if let m = log.durationMinutes { parts.append("\(m) min") }
+        if let m = log.durationMinutes { parts.append("\(m) minutes") }
         if let rpe = log.rpe { parts.append(Effort.short(rpe)) }
         if log.painFlag { parts.append("pain noted") }
         return parts.joined(separator: " · ")

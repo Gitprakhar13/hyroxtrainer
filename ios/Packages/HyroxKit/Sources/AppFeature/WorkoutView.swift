@@ -58,7 +58,7 @@ struct WorkoutView: View {
                     Button { confirmEnd = true } label: {
                         Image(systemName: "xmark").font(.headline)
                             .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.16), in: Circle())
+                            .background(Palette.onHeroFill, in: Circle())
                     }
                     .accessibilityLabel("End workout")
                     Spacer()
@@ -92,14 +92,14 @@ struct WorkoutView: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 12) {
-                    Text("Up next").font(Typo.captionStrong).foregroundStyle(.white.opacity(0.75))
+                    Text("Up next").font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
                     Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
                         .font(Typo.subheadStrong).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                 .padding(.bottom, 18)
 
                 HStack(spacing: 12) {
@@ -107,7 +107,7 @@ struct WorkoutView: View {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
                             .font(.title2.weight(.semibold))
                             .frame(width: 64, height: 64)
-                            .background(.white.opacity(0.2), in: Circle())
+                            .background(Palette.onHeroFill, in: Circle())
                     }
                     .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
                     Button(action: advance) {
@@ -116,9 +116,9 @@ struct WorkoutView: View {
                             Image(systemName: isLast ? "checkmark" : "arrow.right").font(.headline)
                         }
                         .font(Typo.title3)
-                        .foregroundStyle(Color(hex: 0x0A5BC4))
+                        .foregroundStyle(Palette.hero)
                         .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(.white, in: Capsule())
+                        .background(Palette.onHero, in: Capsule())
                     }
                 }
             }
@@ -157,7 +157,7 @@ struct WorkoutView: View {
 
     /// Timed steps move on by themselves (see WorkoutRun.catchUp).
     private func catchUp(to now: Date) {
-        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { _ = run.catchUp(to: now) }
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { _ = run.catchUp(to: now) }
     }
 
     /// 3, 2, 1 in the last seconds of a timed step (0 otherwise), for a tick.
@@ -178,7 +178,7 @@ struct WorkoutView: View {
 
     private func advance() {
         var last = false
-        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { last = run.advance() }
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { last = run.advance() }
         if last { finish() }
     }
 
@@ -198,12 +198,10 @@ struct WorkoutView: View {
 
     private func remaining(of step: WorkoutPlan.Step, at date: Date) -> TimeInterval? { run.remaining(of: step, at: date) }
 
-    private func background(for step: WorkoutPlan.Step) -> LinearGradient {
-        let (a, b): (UInt32, UInt32) = step.isBreak ? (0x0A4A6E, 0x0B6F8F)
-            : step.isEasy ? (0x0A4FB8, 0x0A66D8)
-            : step.part.isMultiple(of: 2) ? (0x0A66D8, 0x0E8FC9) : (0x0B8478, 0x0FA89A)
-        return LinearGradient(colors: [Color(hex: a), Color(hex: b)],
-                              startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1))
+    /// The whole screen is the hero: electric blue while you work, the deep
+    /// blue during rests.
+    private func background(for step: WorkoutPlan.Step) -> Color {
+        step.isBreak ? Palette.heroDeep : Palette.hero
     }
 
     static func clock(_ seconds: TimeInterval) -> String {
@@ -219,7 +217,7 @@ private struct PartBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(isCurrent ? 0.35 : 0.22))
+                Capsule().fill(isCurrent ? Palette.onHeroFill : Palette.heroDeep)
                 Capsule().fill(.white).frame(width: geo.size.width * fill)
                     .animation(Motion.tick, value: fill)
             }
@@ -239,21 +237,18 @@ private struct BlockFace: View {
             Text(step.tag)
                 .font(Typo.subheadStrong)
                 .padding(.horizontal, 14).frame(minHeight: 30)
-                .background(.white.opacity(0.18), in: Capsule())
+                .background(Palette.onHeroFill, in: Capsule())
             ZStack {
-                Circle().stroke(.white.opacity(0.18), lineWidth: 14)
+                Circle().stroke(Palette.onHeroFill, lineWidth: 14)
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(Motion.tick, value: progress)
                 VStack(spacing: 2) {
-                    Text(remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
-                        .font(Typo.numberLarge).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .contentTransition(.numericText())
+                    HeroNumber(remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
                     Text(remaining != nil ? "left" : step.amountCaption ?? "at your pace")
-                        .font(Typo.subhead).foregroundStyle(.white.opacity(0.8))
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .padding(.horizontal, 24)
             }
@@ -282,50 +277,38 @@ private struct WorkoutSummary: View {
     @State private var feel = 1
     @State private var pain = false
     @State private var saving = false
-    @State private var burst = false
+    @State private var shown = false
     @State private var saved = 0
 
     private let feels = [("Easy", 4), ("Just right", 6), ("Hard", 8)]
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 14) {
-                ZStack {
-                    ForEach(0..<10, id: \.self) { k in
-                        let angle = Double(k) / 10 * 2 * .pi
-                        RoundedRectangle(cornerRadius: k.isMultiple(of: 2) ? 2 : 5)
-                            .fill([Palette.accent, Palette.teal, Palette.green, Palette.stations[1], Palette.stations[6]][k % 5])
-                            .frame(width: 10, height: 10)
-                            .offset(x: burst ? cos(angle) * 110 : 0, y: burst ? sin(angle) * 80 : 0)
-                            .opacity(burst ? 0 : 1)
-                            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9).delay(0.12 + Double(k % 3) * 0.04), value: burst)
-                    }
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 96)) // fixed art
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Palette.green)
-                        .popIn()
+            // Swipeable hero cards: the workout, then this week and any
+            // milestone. Numbers roll in as each card settles. No confetti.
+            TabView {
+                ForEach(cards) { card in
+                    ShareCard(card: card)
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.bottom, Metrics.space8)
                 }
-                .accessibilityHidden(true)
-                Text("Workout done!").font(Typo.title).riseIn(delay: 0.38)
-                Text("\(plan.title) · \(minutes) min").font(Typo.body).foregroundStyle(Palette.textSecondary).riseIn(delay: 0.44)
             }
-            .padding(.top, 48)
+            .tabViewStyleIfAvailable()
+            .frame(height: 380)
+            .padding(.top, Metrics.space6)
 
-            HStack(spacing: 8) {
-                stat("\(minutes)", "minutes", Palette.accent, delay: 0.52)
-                stat("\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises", Palette.teal, delay: 0.57)
-                stat(minutes <= plan.targetMinutes + 5 ? "On plan" : "+\(minutes - plan.targetMinutes)", "vs \(plan.targetMinutes) min planned",
-                     Palette.greenText, delay: 0.62)
+            ShareLink(item: shareImage, preview: SharePreview("My workout", image: shareImage)) {
+                Label("Share", systemImage: "square.and.arrow.up")
             }
-            .padding(.top, 26)
+            .buttonStyle(.secondary)
+            .padding(.top, Metrics.space2)
 
-            Card(padding: 14) {
-                VStack(alignment: .leading, spacing: 10) {
+            Card {
+                VStack(alignment: .leading, spacing: Metrics.space3) {
                     Text("How did it feel?").font(Typo.headline)
                     HStack(spacing: 8) {
                         ForEach(feels.indices, id: \.self) { i in
-                            Button(feels[i].0) { withAnimation(Motion.pop) { feel = i } }
+                            Button(feels[i].0) { withAnimation(Motion.snappy) { feel = i } }
                                 .font(Typo.subheadStrong)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundStyle(feel == i ? Palette.accentText : Palette.textPrimary)
@@ -342,8 +325,8 @@ private struct WorkoutSummary: View {
                     .frame(minHeight: 32)
                 }
             }
-            .padding(.top, 12)
-            .riseIn(delay: 0.64)
+            .padding(.top, Metrics.space4)
+            .riseIn(delay: 0.3)
 
             if let message = app.plans.errorMessage, saving == false, saved == 0, plan.session != nil {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
@@ -369,19 +352,50 @@ private struct WorkoutSummary: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .sensoryFeedback(.success, trigger: saved)
-        .onAppear { if !reduceMotion { burst = true } }
+        .sensoryFeedback(.success, trigger: shown)
+        .onAppear { shown = true }
     }
 
-    private func stat(_ value: String, _ label: String, _ color: Color, delay: Double) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(Typo.numberMedium).monospacedDigit().foregroundStyle(color)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.textSecondary).lineLimit(2)
+    /// The cards to swipe through.
+    private var cards: [ShareCard.Model] {
+        let onPlan = minutes <= plan.targetMinutes + 5
+        var out = [ShareCard.Model(
+            id: "workout", chip: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)), word: "DONE",
+            number: "\(minutes)", unit: minutes == 1 ? "minute" : "minutes", detail: plan.title,
+            stats: [("\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises"),
+                    (onPlan ? "On plan" : "+\(minutes - plan.targetMinutes)",
+                     onPlan ? "\(plan.targetMinutes) minutes planned" : "minutes over plan")])]
+        if let week = weekLine {
+            out.append(ShareCard.Model(id: "week", chip: "This week", word: week.done >= week.due ? "WEEK DONE" : "KEEP GOING",
+                                       number: "\(week.done)", unit: "of \(week.due) sessions",
+                                       detail: week.done >= week.due ? "Every session this week. That's how race day gets easier."
+                                                                     : "\(week.due - week.done) to go this week.",
+                                       stats: []))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .popIn(delay: delay)
+        let total = app.plans.history.count + (plan.session == nil ? 0 : 1)
+        if [10, 25, 50, 75, 100, 150, 200, 250, 300].contains(total) {
+            out.append(ShareCard.Model(id: "milestone", chip: "Milestone", word: "\(total) CLUB",
+                                       number: "\(total)", unit: "sessions", detail: "That's a habit now.", stats: []))
+        }
+        return out
+    }
+
+    /// This week's sessions done (counting this one) and due, when there's a plan.
+    private var weekLine: (done: Int, due: Int)? {
+        guard let session = plan.session, let tree = app.plans.activePlan,
+              let week = tree.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) else { return nil }
+        let due = week.sessions.filter { $0.status == .planned && $0.kind != .rest && $0.scheduledOn >= week.startDate }
+        let done = due.filter { app.plans.isLogged($0.id) || $0.id == session.id }.count
+        return due.isEmpty ? nil : (done, due.count)
+    }
+
+    /// The workout card as a picture, for Share.
+    @MainActor
+    private var shareImage: Image {
+        let renderer = ImageRenderer(content: ShareCard(card: cards[0], animated: false).frame(width: 360))
+        renderer.scale = 3
+        if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
+        return Image(systemName: "figure.run")
     }
 
     private func save() {
@@ -403,4 +417,71 @@ private struct WorkoutSummary: View {
 #Preview {
     let app = AppModel.preview()
     return WorkoutView(plan: WorkoutPlan(sample: SamplePlan.racer().today)) {}.environment(app)
+}
+
+/// One swipeable finish card (design system: the step-counter share card):
+/// an outlined word behind, a chip, one huge rolling number, its unit, a line,
+/// and up to two small stats.
+struct ShareCard: View {
+    struct Model: Identifiable {
+        var id: String
+        var chip: String
+        var word: String
+        var number: String
+        var unit: String
+        var detail: String
+        var stats: [(String, String)]
+    }
+
+    let card: Model
+    var animated = true
+    @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HeroCard(padding: Metrics.space6) {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
+                HeroChip(card.chip)
+                Text(card.word)
+                    .font(.system(size: 64, weight: .bold).width(.expanded)) // fixed art: texture, not information
+                    .foregroundStyle(Palette.onHero.opacity(0.14))
+                    .lineLimit(2).minimumScaleFactor(0.5)
+                    .offset(y: settled || !animated || reduceMotion ? 0 : 12)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                if animated { HeroNumber(card.number) } else {
+                    Text(card.number).font(.system(size: 64, weight: .bold).width(.expanded)).monospacedDigit() // fixed art: share image
+                }
+                Text(card.unit).font(Typo.title3)
+                Text(card.detail).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !card.stats.isEmpty {
+                    HStack(spacing: Metrics.space6) {
+                        ForEach(card.stats.indices, id: \.self) { i in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(card.stats[i].0).font(Typo.numberMedium).monospacedDigit()
+                                Text(card.stats[i].1).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+                            }
+                        }
+                    }
+                    .padding(.top, Metrics.space1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+        }
+        .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { settled = true } }
+    }
+}
+
+extension View {
+    /// Paged, with dots, where the platform has it.
+    @ViewBuilder
+    func tabViewStyleIfAvailable() -> some View {
+        #if os(iOS)
+        tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+        #else
+        self
+        #endif
+    }
 }

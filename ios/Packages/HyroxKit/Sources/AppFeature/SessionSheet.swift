@@ -49,7 +49,7 @@ struct SessionSheetModel: Identifiable, Equatable {
 
     var headerLine: String {
         var parts = [dayLabel]
-        if minutes > 0 { parts.append("\(minutes) min") }
+        if minutes > 0 { parts.append("\(minutes) minutes") }
         if let rpe { parts.append(Effort.label(rpe)) }
         if !moves.isEmpty { parts.append("\(moves.count) move\(moves.count == 1 ? "" : "s")") }
         return parts.joined(separator: " · ")

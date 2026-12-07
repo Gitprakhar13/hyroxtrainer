@@ -263,9 +263,4 @@ public enum Motion {
     public static let reduced = Animation.easeOut(duration: 0.2)
     /// Row stagger.
     public static let stagger: Double = 0.04
-
-    // Aliases (older names)
-    public static let pop = snappy
-    public static let rise = smooth
-    public static let slide = smooth
 }

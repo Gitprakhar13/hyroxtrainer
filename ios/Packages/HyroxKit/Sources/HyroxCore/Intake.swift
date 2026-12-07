@@ -23,11 +23,11 @@ public struct IntakeAnswers: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .under20: "Under 20 min"
-            case .from20to25: "20-25 min"
-            case .from25to30: "25-30 min"
-            case .from30to35: "30-35 min"
-            case .over35: "35+ min"
+            case .under20: "Under 20 minutes"
+            case .from20to25: "20 to 25 minutes"
+            case .from25to30: "25 to 30 minutes"
+            case .from30to35: "30 to 35 minutes"
+            case .over35: "Over 35 minutes"
             }
         }
 

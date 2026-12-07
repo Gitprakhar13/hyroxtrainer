@@ -166,7 +166,7 @@ final class CoreAPIModelTests: XCTestCase {
         XCTAssertEqual(block { $0.sets = 6; $0.distanceM = 1000; $0.targetPaceSKm = 275 }, "6 x 1 km at 4:35 per km")
         XCTAssertEqual(block { $0.sets = 3; $0.distanceM = 50; $0.loadKg = 24 }, "3 x 50 m 24 kg")
         XCTAssertEqual(block { $0.sets = 4; $0.reps = 5; $0.targetRpe = 7 }, "4 x 5 · hard effort (7 of 10)")
-        XCTAssertEqual(block { $0.durationS = 1200 }, "20 min")
+        XCTAssertEqual(block { $0.durationS = 1200 }, "20 minutes")
     }
 }
 

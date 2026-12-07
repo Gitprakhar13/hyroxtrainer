@@ -94,12 +94,12 @@ struct Screen<Content: View, Trailing: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Metrics.cardSpacing) {
                 ScreenHeader(title, eyebrow: eyebrow) { trailing }
                 content
             }
             .padding(.horizontal, Metrics.gutter)
-            .padding(.bottom, 24)
+            .padding(.bottom, Metrics.space8)
         }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
@@ -172,7 +172,7 @@ struct UserAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().stroke(onGradient ? Color.white.opacity(0.6) : Palette.separator.opacity(0.6), lineWidth: 1))
-        .animation(Motion.pop, value: seed)
+        .animation(Motion.snappy, value: seed)
         .accessibilityHidden(true)
     }
 }

@@ -449,6 +449,6 @@ private struct BouncyPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
-            .animation(Motion.pop, value: configuration.isPressed)
+            .animation(Motion.snappy, value: configuration.isPressed)
     }
 }

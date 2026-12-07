@@ -87,7 +87,7 @@ struct IntakeFlow: View {
                     }
                 }
                 .frame(height: 6)
-                .animation(Motion.slide, value: step)
+                .animation(Motion.smooth, value: step)
                 .accessibilityHidden(true)
                 Text("Step \(step + 1) of \(titles.count)").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
             }
@@ -176,7 +176,7 @@ struct IntakeFlow: View {
 
     private func go(_ delta: Int) {
         forward = delta > 0
-        withAnimation(reduceMotion ? Motion.reduced : Motion.slide) { step += delta }
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { step += delta }
     }
 
     private func next() {
@@ -220,7 +220,7 @@ struct IntakeFlow: View {
             Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.division)
             Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.category)
         }
-        .animation(Motion.slide, value: hasRace)
+        .animation(Motion.smooth, value: hasRace)
     }
 
     // MARK: Step 2: goal
@@ -245,7 +245,7 @@ struct IntakeFlow: View {
                             Text(RaceTime.format(targetMinutes * 60))
                                 .font(Typo.numberLarge).monospacedDigit()
                                 .contentTransition(.numericText())
-                                .animation(Motion.pop, value: targetMinutes)
+                                .animation(Motion.snappy, value: targetMinutes)
                         }
                         Spacer()
                         Stepper("Goal time", value: $targetMinutes, in: 50...200, step: 5).labelsHidden()
@@ -254,7 +254,7 @@ struct IntakeFlow: View {
                 .transition(.opacity)
             }
         }
-        .animation(Motion.slide, value: answers.goal == .finish)
+        .animation(Motion.smooth, value: answers.goal == .finish)
     }
 
     // MARK: Step 3: running and time
@@ -262,7 +262,7 @@ struct IntakeFlow: View {
     private var runningStep: some View {
         VStack(alignment: .leading, spacing: 14) {
             Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $answers.daysPerWeek)
-            Segmented(title: "Longest session", options: [("45 min", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
+            Segmented(title: "Longest session", options: [("45 minutes", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
             Text("Your 5 km time right now").font(Typo.headline).padding(.top, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(IntakeAnswers.FiveKBand.allCases) { band in
@@ -311,7 +311,7 @@ struct IntakeFlow: View {
                 .transition(.opacity)
             }
         }
-        .animation(Motion.slide, value: answers.injuries.isEmpty && !answers.keepEffortModerate)
+        .animation(Motion.smooth, value: answers.injuries.isEmpty && !answers.keepEffortModerate)
     }
 
     // MARK: Step 5: last race
@@ -522,7 +522,7 @@ struct ChoiceRow: View {
             .foregroundStyle(Palette.textPrimary)
         }
         .buttonStyle(.plain)
-        .animation(Motion.pop, value: isOn)
+        .animation(Motion.snappy, value: isOn)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -540,7 +540,7 @@ struct Segmented<Value: Hashable>: View {
             HStack(spacing: 2) {
                 ForEach(options, id: \.1) { label, value in
                     Button {
-                        withAnimation(Motion.pop) { selection = value }
+                        withAnimation(Motion.snappy) { selection = value }
                     } label: {
                         Text(label)
                             .font(.system(.subheadline, weight: selection == value ? .semibold : .regular))
@@ -582,7 +582,7 @@ struct Tile: View {
                     .stroke(isOn ? Palette.accent : Palette.fill, lineWidth: 2))
         }
         .buttonStyle(.plain)
-        .animation(Motion.pop, value: isOn)
+        .animation(Motion.snappy, value: isOn)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

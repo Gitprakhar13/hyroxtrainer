@@ -318,7 +318,7 @@ struct StationsInsightCard: View {
     var body: some View {
         SectionCard(title: "Stations", detail: current == .practice ? "sessions, last 12 weeks" : "\(summary.stationsOnPace) of 8 on goal pace") {
             if summary.hasStationData {
-                Picker("Show", selection: Binding(get: { current }, set: { m in withAnimation(Motion.slide) { mode = m } })) {
+                Picker("Show", selection: Binding(get: { current }, set: { m in withAnimation(Motion.smooth) { mode = m } })) {
                     ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -337,7 +337,7 @@ struct StationsInsightCard: View {
                      ?? "Every station is on goal pace. Keep it there.")
                     .font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
                 StationRadar(stations: summary.stations, selected: selected ?? summary.focus ?? 0) { i in
-                    withAnimation(Motion.pop) { selected = i }
+                    withAnimation(Motion.snappy) { selected = i }
                 }
                 .frame(maxWidth: .infinity)
                 if let station = summary.stations[safe: selected ?? summary.focus ?? 0] {
@@ -404,100 +404,109 @@ struct PracticeRadar: View {
 
 struct StreakCard: View {
     let insights: ProgressInsights
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn = false
 
     var body: some View {
         SectionCard(title: "Streak") {
-            Text(insights.streakCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
-            if !insights.bars.isEmpty {
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(insights.bars) { bar in
-                        VStack(spacing: 4) {
-                            ZStack(alignment: .bottom) {
-                                RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
-                                    .fill(bar.isFuture ? Color.clear : Palette.blueTint)
-                                    .overlay {
-                                        if bar.isFuture || bar.isCurrent {
-                                            RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
-                                                .strokeBorder(bar.isCurrent ? Palette.accent : Palette.separator,
-                                                              style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                                        }
-                                    }
-                                RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
-                                    .fill(bar.onPlan ? Palette.accent : Palette.accent.opacity(0.55))
-                                    .frame(height: 56 * (drawn ? bar.fraction : 0))
-                            }
-                            .frame(height: 56)
-                            Text("Wk \(bar.number)").font(.system(.caption2, weight: bar.isCurrent ? .bold : .regular))
-                                .foregroundStyle(bar.isCurrent ? Palette.accentText : Palette.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Week \(bar.number)")
-                        .accessibilityValue(bar.isFuture ? "Coming up" : "\(bar.done) of \(bar.planned) sessions")
-                    }
-                    Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
-                        .font(.headline)
-                        .foregroundStyle(insights.streakBadgeEarned ? Palette.teal : Palette.rest)
-                        .frame(width: 40, height: 40)
-                        .background(insights.streakBadgeEarned ? Palette.tealTint : Palette.restTint, in: Circle())
-                        .padding(.bottom, 20)
-                        .accessibilityLabel(insights.streakBadgeEarned ? "4-week streak badge earned" : "4-week streak badge, locked")
-                }
+            HStack(alignment: .center, spacing: Metrics.space3) {
+                Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
+                    .font(.headline)
+                    .foregroundStyle(insights.streakBadgeEarned ? Palette.success : Palette.rest)
+                    .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                    .background(insights.streakBadgeEarned ? Palette.successTint : Palette.restTint,
+                                in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    .accessibilityLabel(insights.streakBadgeEarned ? "4-week streak badge earned" : "4-week streak badge, locked")
+                Text(insights.streakCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
             }
         } accessory: {
             Text(insights.streakTitle).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
         }
-        .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.25)) { drawn = true }
-        }
     }
 }
 
-// MARK: - Predicted finish (C)
+// MARK: - Hero: predicted finish and the weeks behind it
 
-struct PredictionCard: View {
+/// Progress's hero card (design system): the predicted finish rolls in, or,
+/// before there's a 5 km time, this week's sessions. The last weeks' bars
+/// rise under it, like the step-counter share card.
+struct ProgressHeroCard: View {
     let summary: ProgressSummary
     let insights: ProgressInsights
     var sample = false
     @State private var entering = false
+    @State private var drawn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Card(background: summary.predictedSeconds == nil ? Palette.simTint : Palette.card) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Predicted finish").font(Typo.headline).accessibilityAddTraits(.isHeader)
+        HeroCard {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 if let predicted = summary.predictedSeconds {
-                    Text(RaceTime.format(predicted)).font(Typo.numberLarge).monospacedDigit()
+                    HeroChip("Predicted finish", symbol: "flag.checkered")
+                    HeroNumber(RaceTime.format(predicted))
                     if let goal = summary.goalSeconds {
-                        Text(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
-                                               : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.")
+                        Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
+                                                : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.",
+                              systemImage: predicted <= goal ? "checkmark.circle.fill" : "arrow.down.right")
                             .font(Typo.subheadStrong)
-                            .foregroundStyle(predicted <= goal ? Palette.greenText : Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack {
-                        Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
-                             ?? "From the running time in your plan.")
-                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        Spacer(minLength: 8)
-                        if !sample {
-                            Button("Update 5 km Time") { entering = true }
-                                .font(Typo.captionStrong).foregroundStyle(Palette.accentText)
-                        }
-                    }
+                    Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
+                         ?? "From the running time in your plan.")
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 } else {
-                    Text("Locked until we know your running speed. One 5 km time unlocks your finish estimate and station times against your goal.")
-                        .font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
-                    Text("Not sure? Run 5 km at a steady, hard-but-even effort and use that time.")
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    HeroChip("This week", symbol: "calendar")
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
+                        HeroNumber("\(summary.thisWeekDone)")
+                        Text("of \(summary.thisWeekPlanned) sessions").font(Typo.title3)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text("Add a recent 5 km time to see your predicted finish and station times against your goal.")
+                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Enter 5 km Time") { entering = true }
-                        .buttonStyle(PrimaryButtonStyle(background: Palette.sim, foreground: .white))
-                        .disabled(sample)
+                }
+                if !insights.bars.isEmpty { bars }
+                if !sample {
+                    Button(summary.predictedSeconds == nil ? "Enter 5 km Time" : "Update 5 km Time") { entering = true }
+                        .buttonStyle(summary.predictedSeconds == nil ? OnHeroButtonStyle() : OnHeroButtonStyle(secondary: true))
+                        .padding(.top, Metrics.space1)
                 }
             }
         }
+        .onAppear {
+            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2)) { drawn = true }
+        }
         .sheet(isPresented: $entering) { FiveKSheet(current: insights.fiveKmSeconds) }
+    }
+
+    /// One bar per week: white for sessions done, the deep blue track for the
+    /// week's plan. Bars rise one after another.
+    private var bars: some View {
+        VStack(alignment: .leading, spacing: Metrics.space1) {
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(Array(insights.bars.enumerated()), id: \.element.id) { i, bar in
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Palette.heroDeep)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Palette.onHero)
+                            .frame(height: 72 * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
+                            .animation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2 + Double(i) * 0.03), value: drawn)
+                    }
+                    .frame(height: 72)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Week \(bar.number)")
+                    .accessibilityValue(bar.isFuture ? "Coming up" : "\(bar.done) of \(bar.planned) sessions")
+                }
+            }
+            HStack {
+                Text("Week \(insights.bars.first?.number ?? 1)")
+                Spacer()
+                Text("Week \(insights.bars.last?.number ?? 1)")
+            }
+            .font(Typo.caption2)
+            .foregroundStyle(Palette.onHeroSecondary)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -528,11 +537,11 @@ struct FiveKSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     Picker("Minutes", selection: $minutes) {
-                        ForEach(12...90, id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach(12...90, id: \.self) { Text("\($0) minutes").tag($0) }
                     }
                     .fiveKPickerStyle()
                     Picker("Seconds", selection: $seconds) {
-                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d sec", $0)).tag($0) }
+                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d seconds", $0)).tag($0) }
                     }
                     .fiveKPickerStyle()
                 }

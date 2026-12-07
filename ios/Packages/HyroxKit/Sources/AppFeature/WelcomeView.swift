@@ -95,7 +95,7 @@ struct IntroView: View {
                         Capsule()
                             .fill(i == page ? Palette.accent : Palette.separator)
                             .frame(width: i == page ? 24 : 8, height: 8)
-                            .onTapGesture { withAnimation(Motion.slide) { page = i } }
+                            .onTapGesture { withAnimation(Motion.smooth) { page = i } }
                     }
                 }
                 .animation(Motion.smooth, value: page)
@@ -103,7 +103,7 @@ struct IntroView: View {
                 .accessibilityLabel("Page \(page + 1) of 3")
                 Spacer()
                 Button(page < 2 ? "Next" : "Get Started") {
-                    if page < 2 { withAnimation(Motion.slide) { page += 1 } } else { onFinish() }
+                    if page < 2 { withAnimation(Motion.smooth) { page += 1 } } else { onFinish() }
                 }
                 .font(.headline)
                 .padding(.horizontal, 28)
@@ -148,7 +148,7 @@ private struct PhaseBars: View {
                 Capsule()
                     .fill(Palette.phase(i < 4 ? "base" : i < 10 ? "build" : i < 13 ? "peak" : "taper"))
                     .frame(width: 14, height: grown ? h : 8)
-                    .animation(reduceMotion ? Motion.reduced : Motion.pop.delay(Double(i) * 0.035), value: grown)
+                    .animation(reduceMotion ? Motion.reduced : Motion.snappy.delay(Double(i) * 0.035), value: grown)
             }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)

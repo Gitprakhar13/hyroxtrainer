@@ -192,7 +192,7 @@ struct LiveTodayView: View {
 
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
         if let log {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
+            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) minutes" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
         if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) {
             return "Done · syncs when you're online"

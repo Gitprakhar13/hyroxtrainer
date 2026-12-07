@@ -52,7 +52,7 @@ struct SignInSheet: View {
                 .id(mode)
                 .riseIn(delay: 0.22)
             Button {
-                withAnimation(Motion.slide) { mode = mode == .signIn ? .signUp : .signIn }
+                withAnimation(Motion.smooth) { mode = mode == .signIn ? .signUp : .signIn }
             } label: {
                 Text(mode == .signIn ? "New here? " : "Already have an account? ").foregroundStyle(Palette.textSecondary)
                     + Text(mode == .signIn ? "Sign Up" : "Sign In").fontWeight(.semibold)

@@ -153,7 +153,7 @@ struct PersonView: View {
                 .background(p.following == .none ? Color.white : .white.opacity(0.2), in: Capsule())
         }
         .buttonStyle(.plain)
-        .animation(Motion.pop, value: p.following)
+        .animation(Motion.snappy, value: p.following)
         .sensoryFeedback(.success, trigger: p.following)
         .accessibilityHint(p.following == .none ? (p.isPrivate ? "Sends a request they approve" : "") : "Tap to unfollow")
     }

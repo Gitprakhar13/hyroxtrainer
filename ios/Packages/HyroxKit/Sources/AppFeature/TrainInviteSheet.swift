@@ -126,7 +126,7 @@ struct TrainInviteSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.name)
                         .accessibilityAddTraits(on ? .isSelected : [])
-                        .animation(Motion.pop, value: on)
+                        .animation(Motion.snappy, value: on)
                     }
                 }
             }
@@ -155,7 +155,7 @@ struct TrainInviteSheet: View {
                                     title: session == nil ? "Train together" : nil,
                                     place: trimmedPlace.isEmpty ? nil : trimmedPlace,
                                     note: trimmedNote.isEmpty ? nil : trimmedNote)
-        if await app.social.send(invite) { withAnimation(Motion.pop) { sent = true } }
+        if await app.social.send(invite) { withAnimation(Motion.snappy) { sent = true } }
     }
 
     /// 6 PM on the session's day (or tomorrow), never in the past.

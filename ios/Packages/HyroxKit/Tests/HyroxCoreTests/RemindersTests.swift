@@ -39,7 +39,7 @@ final class RemindersTests: XCTestCase {
         let monday = notes.first { $0.id == "reminder.2026-11-30" }
         XCTAssertEqual(monday?.kind, .planForToday)
         XCTAssertEqual(monday?.fireAt, time("2026-11-30", 8))
-        XCTAssertTrue(monday?.body.hasPrefix("Today: Easy run (30 min).") ?? false)
+        XCTAssertTrue(monday?.body.hasPrefix("Today: Easy run (30 minutes).") ?? false)
         XCTAssertFalse(monday?.body.contains("30 minutes of it") ?? true, "short sessions don't need the squeeze-in line")
     }
 
@@ -82,7 +82,7 @@ final class RemindersTests: XCTestCase {
         let notes = plan(i, now: time("2026-11-29", 6))
         let sun = notes.first { $0.id == "reminder.2026-11-29" }
         XCTAssertEqual(sun?.title, "Warm-up day")
-        XCTAssertTrue(sun?.body.hasPrefix("Today: Mobility and stretching (20 min).") ?? false)
+        XCTAssertTrue(sun?.body.hasPrefix("Today: Mobility and stretching (20 minutes).") ?? false)
         XCTAssertFalse(sun?.body.contains("logged") ?? true, "a skipped warm-up is never a missed session")
         let mon = notes.first { $0.id == "reminder.2026-11-30" }
         XCTAssertFalse(mon?.body.contains("logged") ?? true)

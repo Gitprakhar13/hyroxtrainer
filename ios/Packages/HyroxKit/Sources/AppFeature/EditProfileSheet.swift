@@ -32,7 +32,7 @@ struct EditProfileSheet: View {
                         VStack(spacing: 12) {
                             UserAvatar(user: app.auth.state.user, size: 96, photo: profile.photo, seed: profile.me?.avatarSeed)
                                 .scaleEffect(bounce ? 1.08 : 1)
-                                .animation(Motion.pop, value: bounce)
+                                .animation(Motion.snappy, value: bounce)
                             if !hasPhoto, profile.me?.avatarSeed != nil {
                                 Button {
                                     Task {

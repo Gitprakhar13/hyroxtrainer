@@ -39,13 +39,13 @@ public struct RootView: View {
                 SplashView()
                     .transition(.opacity)
             case .intro:
-                IntroView { withAnimation(Motion.slide) { hasSeenIntro = true } }
+                IntroView { withAnimation(Motion.smooth) { hasSeenIntro = true } }
                     .transition(.opacity)
             case .welcome:
                 WelcomeView(
                     onSignUp: { app.startOwnPlan() },
                     onSignIn: { app.accountSheet = .signIn },
-                    onExplore: { withAnimation(Motion.slide) { hasSeenWelcome = true } }
+                    onExplore: { withAnimation(Motion.smooth) { hasSeenWelcome = true } }
                 )
                 .transition(.opacity)
             case .home:

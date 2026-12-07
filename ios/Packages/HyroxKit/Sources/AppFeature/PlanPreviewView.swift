@@ -36,7 +36,7 @@ struct PlanPreviewView: View {
                     .padding(.top, 8)
 
                     JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil,
-                                viewingWeek: viewing, onSelect: { w in withAnimation(Motion.slide) { viewing = w } })
+                                viewingWeek: viewing, onSelect: { w in withAnimation(Motion.smooth) { viewing = w } })
                         .riseIn(delay: 0.55)
                     weekCarousel.riseIn(delay: 0.6)
                     if let targets = plan.targets {
@@ -176,8 +176,8 @@ struct JourneyCard: View {
     var body: some View {
         let shown = viewingWeek ?? currentWeek
         let current = shown.flatMap { w in phases.first { w >= $0.firstWeek && w <= $0.lastWeek } }
-        Card(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
+        Card {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 HStack {
                     Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(Typo.headline)
                     Spacer()
@@ -234,8 +234,8 @@ struct TargetsCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Race targets").font(Typo.headline)
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                Text("Race targets").font(Typo.title2)
                 row("Running, 8 x 1 km", color: Palette.accent, seconds: targets.runSeconds.reduce(0, +),
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
@@ -258,7 +258,8 @@ struct TargetsCard: View {
             Text(name).font(Typo.subhead)
             Spacer()
             if let gap, gap > 0 {
-                Text("+\(Pace.format(gap))").font(Typo.captionStrong).foregroundStyle(Palette.warning)
+                Label("+\(Pace.format(gap))", systemImage: "exclamationmark.circle")
+                    .font(Typo.numberTiny).foregroundStyle(Palette.danger)
                     .accessibilityLabel("\(gap) seconds to find")
             }
             Text(seconds >= 3600 ? RaceTime.format(seconds) : Pace.format(seconds))
@@ -293,7 +294,7 @@ struct PlannedSessionRow: View {
     static func meta(_ session: PlannedSession) -> String {
         var parts = [session.scheduledOn.weekdayShort()]
         if session.status == .skipped { return (parts + ["Skipped"]).joined(separator: " · ") }
-        if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) min") }
+        if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) minutes") }
         if let rpe = session.targetRpe { parts.append(Effort.label(rpe)) }
         return parts.joined(separator: " · ")
     }
@@ -393,12 +394,13 @@ struct SessionRowView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, lines.isEmpty ? 8 : 14)
-        .frame(minHeight: 56)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .padding(.vertical, lines.isEmpty ? 10 : 14)
+        .frame(minHeight: 60)
+        .rowCard()
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .stroke(isToday ? Palette.accent : .clear, lineWidth: 2))
+            .strokeBorder(isToday ? Palette.accent : .clear, lineWidth: 2))
         .accessibilityElement(children: .combine)
     }
 

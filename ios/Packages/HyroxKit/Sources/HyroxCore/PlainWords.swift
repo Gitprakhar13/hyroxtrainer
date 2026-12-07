@@ -49,9 +49,11 @@ public enum PlainWords {
         // "5:30/km", "5:30 /km", "6:00/km pace"
         (#"(\d)\s*/\s*km\b"#, "$1 per km"),
         // "90 s", "90s", "30-45 s" (not "5 sets" or "10 s/km", which is gone above)
-        (#"(\d)\s?s\b(?![-'’])"#, "$1 sec"),
-        (#"(\d)\s?secs?\b"#, "$1 sec"),
-        (#"(\d)\s?mins\b"#, "$1 min"),
+        (#"(\d)\s?s\b(?![-'’])"#, "$1 seconds"),
+        (#"(\d)\s?secs?\b"#, "$1 seconds"),
+        (#"(\d)\s?mins?\b"#, "$1 minutes"),
+        // Singular after 1 ("1 minutes" from the rules above).
+        (#"(?<![\d.])1 (second|minute)s\b"#, "1 $1"),
     ]
 
     // Compiled once; NSRegularExpression is immutable and safe to share.

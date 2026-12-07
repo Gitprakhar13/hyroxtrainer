@@ -42,42 +42,47 @@ struct LivePlanView: View {
             .accessibilityLabel("My plans")
         } content: {
             JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
-                        viewingWeek: number, onSelect: { w in withAnimation(Motion.slide) { weekNumber = w } })
+                        viewingWeek: number, onSelect: { w in withAnimation(Motion.smooth) { weekNumber = w } })
                 .riseIn()
 
-            HStack {
-                Button { withAnimation(Motion.slide) { weekNumber = max(1, number - 1) } } label: {
-                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
-                }
-                .disabled(number <= 1)
-                .accessibilityLabel("Previous week")
-                Spacer()
-                VStack(spacing: 2) {
-                    Text("Week \(number) · \(plan.phase(ofWeek: number)?.name ?? "")").font(Typo.title3)
+            Card {
+                VStack(spacing: Metrics.space3) {
+                    HStack {
+                        Button { withAnimation(Motion.smooth) { weekNumber = max(1, number - 1) } } label: {
+                            Image(systemName: "chevron.left").frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+                        }
+                        .disabled(number <= 1)
+                        .accessibilityLabel("Previous week")
+                        Spacer()
+                        VStack(spacing: 2) {
+                            Text("Week \(number) of \(plan.weeks.count)").font(Typo.headline)
+                            Text(plan.phase(ofWeek: number)?.name ?? "").font(Typo.caption)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                        .foregroundStyle(Palette.textPrimary)
+                        Spacer()
+                        Button { withAnimation(Motion.smooth) { weekNumber = min(plan.weeks.count, number + 1) } } label: {
+                            Image(systemName: "chevron.right").frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+                        }
+                        .disabled(number >= plan.weeks.count)
+                        .accessibilityLabel("Next week")
+                    }
+                    .font(Typo.headline)
+                    .foregroundStyle(Palette.accentText)
                     if let week {
-                        Text(weekDetail(week, number: number, todayWeek: todayWeek))
-                            .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                        weekProgress(week, number: number, todayWeek: todayWeek)
                     }
                 }
-                .foregroundStyle(Palette.textPrimary)
-                Spacer()
-                Button { withAnimation(Motion.slide) { weekNumber = min(plan.weeks.count, number + 1) } } label: {
-                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
-                }
-                .disabled(number >= plan.weeks.count)
-                .accessibilityLabel("Next week")
             }
-            .font(Typo.headline)
-            .foregroundStyle(Palette.accentText)
 
             if let week {
                 let split = Self.split(week.sessions, today: today, isCurrentWeek: number == todayWeek)
-                VStack(spacing: 10) {
+                VStack(spacing: Metrics.rowSpacing) {
                     if !split.earlier.isEmpty {
                         EarlierRow(count: split.earlier.count,
                                    done: split.earlier.filter { app.plans.isLogged($0.id) }.count,
                                    expanded: showEarlier) {
-                            withAnimation(Motion.slide) { showEarlier.toggle() }
+                            withAnimation(Motion.smooth) { showEarlier.toggle() }
                         }
                         if showEarlier {
                             ForEach(split.earlier) { session in
@@ -165,7 +170,7 @@ struct LivePlanView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(Motion.pop, value: banner)
+        .animation(Motion.smooth, value: banner)
     }
 
     private func row(_ session: PlannedSession, in week: PlanWeek, isToday: Bool) -> some View {
@@ -215,6 +220,20 @@ struct LivePlanView: View {
         let current = plan.weeks.flatMap(\.sessions).first { $0.id == b.session.id } ?? b.session
         Task {
             if let day = b.undoTo { await app.plans.move(current, to: day) } else { await app.plans.skip(current) }
+        }
+    }
+
+    /// This week: "3 of 5 done" with a bar. Other weeks: lighter week or
+    /// when it starts.
+    @ViewBuilder
+    private func weekProgress(_ week: PlanWeek, number: Int, todayWeek: Int) -> some View {
+        if number == todayWeek && !week.isDeload {
+            let due = week.sessions.filter { $0.status == .planned && $0.kind != .rest }
+            let done = due.filter { app.plans.isLogged($0.id) }.count
+            WeekProgressBar(done: done, due: due.count)
+        } else {
+            Text(weekDetail(week, number: number, todayWeek: todayWeek))
+                .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -282,7 +301,7 @@ private struct EarlierRow: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .rowCard()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
