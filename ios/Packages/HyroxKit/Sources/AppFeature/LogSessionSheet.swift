@@ -27,11 +27,11 @@ struct LogSessionSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Metrics.space3) {
                         KindBadge(session.kind, size: 40)
                         VStack(alignment: .leading) {
                             Text(session.title).font(Typo.headline)
-                            Text("Planned \(session.targetMinutes) min\(session.targetRpe.map { ", \(Effort.label($0).lowercased())" } ?? "")")
+                            Text("Planned \(session.targetMinutes) minutes\(session.targetRpe.map { ", \(Effort.label($0).lowercased())" } ?? "")")
                                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
@@ -62,7 +62,7 @@ struct LogSessionSheet: View {
                     }
                 }
                 if let message = app.plans.errorMessage, saving == false {
-                    Section { Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning) }
+                    Section { Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.danger) }
                 }
             }
             .scrollContentBackground(.hidden)

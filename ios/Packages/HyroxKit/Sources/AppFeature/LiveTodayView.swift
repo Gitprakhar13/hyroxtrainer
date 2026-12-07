@@ -84,7 +84,7 @@ struct LiveTodayView: View {
                 }
             }
             if let message = app.plans.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .refreshable {
@@ -237,7 +237,7 @@ struct PrePlanCard: View {
     var body: some View {
         let days = today.days(until: start)
         let startText = start.date().formatted(.dateTime.weekday(.wide).day().month())
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             Text("Today · \(today.date().formatted(.dateTime.weekday(.wide).day().month()))")
                 .font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
 
@@ -250,12 +250,12 @@ struct PrePlanCard: View {
             } icon: {
                 Image(systemName: "sparkles").foregroundStyle(Palette.accent)
             }
-            .padding(12)
+            .padding(Metrics.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
 
             if warmups.isEmpty {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
                     Text("Rest day").font(Typo.headline)
                 }
@@ -265,7 +265,7 @@ struct PrePlanCard: View {
                               exercises: warmup.blocks.count)
                 if isDone(warmup) {
                     Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(.headline).foregroundStyle(Palette.greenText)
+                        .font(Typo.headline).foregroundStyle(Palette.greenText)
                 } else {
                     StartWorkoutButton { onStart(warmup) }
                 }
@@ -291,7 +291,7 @@ struct PrePlanCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(Metrics.space4)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }

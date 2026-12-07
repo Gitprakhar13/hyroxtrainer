@@ -16,7 +16,7 @@ struct LiveFriendsView: View {
 
     var body: some View {
         Screen(title: "Friends") {
-            HStack(spacing: 4) {
+            HStack(spacing: Metrics.space1) {
                 shareButton
                 peopleMenu
             }
@@ -44,7 +44,7 @@ struct LiveFriendsView: View {
                 } else {
                     if social.feedFailed { retryCard }
                     SectionTitle(title: "Activity")
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: Metrics.space2) {
                         ForEach(Array(social.feed.enumerated()), id: \.element.id) { i, item in
                             FeedCard(item: item)
                                 .riseIn(min(i, 6), delay: 0.2)
@@ -54,7 +54,7 @@ struct LiveFriendsView: View {
                 }
             }
             if let message = social.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .refreshable { await social.refresh() }
@@ -73,8 +73,8 @@ struct LiveFriendsView: View {
     // MARK: Search
 
     private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.textSecondary)
+        HStack(spacing: Metrics.space3) {
+            Image(systemName: "magnifyingglass").font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
             TextField("Find people by name or @username", text: $query)
                 .font(Typo.headline)
                 .focused($searching)
@@ -93,7 +93,7 @@ struct LiveFriendsView: View {
                 .frame(minHeight: 44)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Metrics.space4)
         .frame(minHeight: 50)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .animation(Motion.snappy, value: searching)
@@ -104,18 +104,18 @@ struct LiveFriendsView: View {
         if SocialModel.searchable(query) == nil {
             Text("Type at least 2 letters of a name or @username.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary).frame(maxWidth: .infinity)
-                .padding(.top, 8)
+                .padding(.top, Metrics.space2)
         } else if social.results.isEmpty {
-            VStack(spacing: 6) {
-                Image(systemName: "person.crop.circle.badge.questionmark").font(.largeTitle.weight(.semibold)).foregroundStyle(Palette.textSecondary)
+            VStack(spacing: Metrics.space2) {
+                Image(systemName: "person.crop.circle.badge.questionmark").font(Typo.largeTitle).foregroundStyle(Palette.textSecondary)
                 Text("No one found for \u{201C}\(query)\u{201D}").font(Typo.headline)
                 Text("People appear here once they've signed up and set a name or username.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
+            .padding(.vertical, Metrics.space6)
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: Metrics.space2) {
                 ForEach(Array(social.results.enumerated()), id: \.element.id) { i, person in
                     PersonRow(person: person) { FollowButton(person: person) }
                         .riseIn(min(i, 6))
@@ -128,7 +128,7 @@ struct LiveFriendsView: View {
 
     private var requestsBanner: some View {
         NavigationLink(value: PeopleList.requests) {
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.space3) {
                 HStack(spacing: -10) {
                     ForEach(social.requests.prefix(3)) { PersonAvatar(person: $0, size: 34).overlay(Circle().stroke(Palette.card, lineWidth: 2)) }
                 }
@@ -138,9 +138,9 @@ struct LiveFriendsView: View {
                     Text("Approve who sees your training").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
             }
-            .padding(12)
+            .padding(Metrics.space3)
             .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -151,7 +151,7 @@ struct LiveFriendsView: View {
     /// profile; the last bubble finds more people.
     private var followingCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Metrics.space4) {
                 ForEach(Array(social.following.enumerated()), id: \.element.id) { i, person in
                     NavigationLink(value: person) {
                         FollowingThumb(person: person, week: social.weeks[person.id], index: i)
@@ -160,8 +160,8 @@ struct LiveFriendsView: View {
                     .popIn(delay: 0.05 + Double(min(i, 8)) * 0.05)
                 }
                 Button { searching = true } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: "plus").font(.title3.weight(.semibold))
+                    VStack(spacing: Metrics.space2) {
+                        Image(systemName: "plus").font(Typo.title3)
                             .foregroundStyle(Palette.accentText)
                             .frame(width: 58, height: 58)
                             .background(Palette.blueTint, in: Circle())
@@ -174,7 +174,7 @@ struct LiveFriendsView: View {
                 .accessibilityLabel("Find people to follow")
                 .popIn(delay: 0.05 + Double(min(social.following.count, 8)) * 0.05)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Metrics.space1)
         }
         .scrollClipDisabled()
         .accessibilityElement(children: .contain)
@@ -183,8 +183,8 @@ struct LiveFriendsView: View {
 
     private var emptyState: some View {
         HeroCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: "person.2.wave.2.fill").font(.largeTitle.weight(.semibold))
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                Image(systemName: "person.2.wave.2.fill").font(Typo.largeTitle)
                 Text("Find your training crew").font(Typo.title3)
                 Text("Search for friends by name or @username and follow them. Their finished workouts show up here, and people who follow you back can train together with you.")
                     .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
@@ -223,7 +223,7 @@ struct LiveFriendsView: View {
             headerIcon("ellipsis")
                 .overlay(alignment: .topTrailing) {
                     if social.requests.count > 0 {
-                        Circle().fill(Palette.warning).frame(width: 10, height: 10).offset(x: -4, y: 4)
+                        Circle().fill(Palette.accent).frame(width: 10, height: 10).offset(x: -4, y: 4)
                     }
                 }
         }
@@ -231,7 +231,7 @@ struct LiveFriendsView: View {
     }
 
     private func headerIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.headline)
+        Image(systemName: symbol).font(Typo.headline)
             .frame(width: 36, height: 36)
             .foregroundStyle(Palette.onAccent)
             .background(Palette.accent, in: Circle())
@@ -240,8 +240,8 @@ struct LiveFriendsView: View {
 
     /// Shown when the feed didn't load, in place of an endless spinner.
     private var retryCard: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "wifi.exclamationmark").font(.title.weight(.semibold)).foregroundStyle(Palette.textSecondary)
+        VStack(spacing: Metrics.space3) {
+            Image(systemName: "wifi.exclamationmark").font(Typo.title).foregroundStyle(Palette.textSecondary)
             Text("Activity didn't load").font(Typo.headline)
             Text("Your friends' workouts will show here. Check your connection and try again.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -255,7 +255,7 @@ struct LiveFriendsView: View {
             .disabled(social.isLoading)
         }
         .frame(maxWidth: .infinity)
-        .padding(18)
+        .padding(Metrics.space5)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
@@ -291,17 +291,17 @@ struct PeopleListView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: Metrics.space2) {
                 if loaded && shown.isEmpty {
                     Text(list.empty).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, Metrics.space10)
                 }
                 ForEach(shown) { person in
                     row(person)
                 }
             }
             .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, 12)
+            .padding(.vertical, Metrics.space3)
         }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
@@ -321,13 +321,13 @@ struct PeopleListView: View {
         switch list {
         case .requests:
             PersonRow(person: person) {
-                HStack(spacing: 6) {
+                HStack(spacing: Metrics.space2) {
                     Button { Task { await app.social.answer(request: person, accept: true) } } label: {
-                        Text("Approve").font(Typo.subheadStrong).padding(.horizontal, 12).frame(minHeight: 36)
+                        Text("Approve").font(Typo.subheadStrong).padding(.horizontal, Metrics.space3).frame(minHeight: 36)
                             .foregroundStyle(Palette.onAccent).background(Palette.accent, in: Capsule())
                     }
                     Button { Task { await app.social.answer(request: person, accept: false) } } label: {
-                        Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 36, height: 36)
+                        Image(systemName: "xmark").font(Typo.captionStrong).frame(width: 36, height: 36)
                             .foregroundStyle(Palette.textSecondary).background(Palette.fill, in: Circle())
                     }
                     .accessibilityLabel("Decline \(person.name)")
@@ -345,7 +345,7 @@ struct PeopleListView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis").font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
+                    Image(systemName: "ellipsis").font(Typo.subheadStrong).frame(width: 44, height: 44)
                         .foregroundStyle(Palette.textSecondary)
                 }
                 .accessibilityLabel("Options for \(person.name)")
@@ -360,7 +360,7 @@ struct PeopleListView: View {
                 }
             }
         case .blocked:
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.space3) {
                 PersonAvatar(person: person, size: 44)
                 Text(person.name).font(Typo.subheadStrong)
                 Spacer()
@@ -371,7 +371,7 @@ struct PeopleListView: View {
                 }
                 .font(Typo.subheadStrong).foregroundStyle(Palette.accentText).frame(minHeight: 44)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.horizontal, Metrics.space3).padding(.vertical, Metrics.space2)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
     }
@@ -409,7 +409,7 @@ private struct FollowingThumb: View {
     private var done: Bool { week.map { $0.planned > 0 && $0.done >= $0.planned } ?? false }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Metrics.space2) {
             ZStack {
                 Circle().stroke(Palette.fill, lineWidth: 3)
                 if week != nil {
@@ -421,7 +421,7 @@ private struct FollowingThumb: View {
             .frame(width: 58, height: 58)
             .overlay(alignment: .bottomTrailing) {
                 if done {
-                    Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(Typo.micro).foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(Palette.green, in: Circle())
                         .overlay(Circle().stroke(Palette.background, lineWidth: 2))

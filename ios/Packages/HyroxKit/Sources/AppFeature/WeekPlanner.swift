@@ -135,7 +135,7 @@ struct SessionSteps: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
                 row(step, number: i + 1)
             }
@@ -145,8 +145,8 @@ struct SessionSteps: View {
     private func row(_ step: DayStep, number: Int) -> some View {
         let entry = MoveLibrary.entry(step.exerciseID)
         let isOpen = openHowTo.contains(step.id)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(alignment: .top, spacing: Metrics.space3) {
                 figure(step)
                     .overlay(alignment: .topLeading) {
                         Text("\(number)")
@@ -157,7 +157,7 @@ struct SessionSteps: View {
                             .offset(x: -6, y: -6)
                             .accessibilityHidden(true)
                     }
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Metrics.space2) {
                     Text(step.name).font(Typo.headline)
                         .fixedSize(horizontal: false, vertical: true)
                     if step.metrics.isEmpty {
@@ -167,7 +167,7 @@ struct SessionSteps: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
-                        FlowLayout(spacing: 14) {
+                        FlowLayout(spacing: Metrics.space4) {
                             ForEach(Array(step.metrics.enumerated()), id: \.offset) { _, metric in
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(metric.value)
@@ -184,7 +184,7 @@ struct SessionSteps: View {
                 Spacer(minLength: 0)
                 if entry != nil {
                     Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.semibold))
+                        .font(Typo.captionStrong)
                         .foregroundStyle(Palette.textSecondary)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .frame(width: 24, height: 24)
@@ -200,7 +200,7 @@ struct SessionSteps: View {
             }
             if let entry {
                 if isOpen {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Metrics.space2) {
                         Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(entry.cues, id: \.self) { cue in
@@ -352,8 +352,8 @@ struct WeekPlanner: View {
     // MARK: Strip
 
     private var strip: some View {
-        Card(padding: 12) {
-            VStack(spacing: 12) {
+        Card(padding: Metrics.space3) {
+            VStack(spacing: Metrics.space3) {
                 HStack(spacing: 0) {
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
                         dayTile(day, index: i)
@@ -370,11 +370,11 @@ struct WeekPlanner: View {
         return Button {
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: Metrics.space2) {
                 Text(day.letter).font(Typo.micro)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
                 Image(systemName: day.done ? "checkmark" : day.kind.symbol)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(day.done ? Palette.onAccent : day.kind.color)
                     .frame(width: 36, height: 36)
                     .background {
@@ -477,7 +477,7 @@ struct WeekPlanner: View {
                         Text(day.motivation).font(Typo.headline)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "checkmark.circle.fill").font(.title2.weight(.semibold))
+                        Image(systemName: "checkmark.circle.fill").font(Typo.title2)
                             .symbolEffect(.bounce, value: day.done)
                     }
                     .foregroundStyle(Palette.onAccent)
@@ -566,9 +566,9 @@ struct SessionHeader: View {
     var exercises = 0
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             Image(systemName: kind.symbol)
-                .font(.title3.weight(.semibold))
+                .font(Typo.title3)
                 .foregroundStyle(kind.color)
                 .frame(width: 44, height: 44)
                 .background(kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
@@ -609,7 +609,7 @@ struct WeekProgressBar: View {
 
     var body: some View {
         if due > 0 {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
                 HStack {
                     HStack(spacing: Metrics.space1) {
                         RollingNumber("\(done)", font: Typo.numberSmall)
@@ -621,7 +621,7 @@ struct WeekProgressBar: View {
                     Spacer()
                     if done >= due {
                         Image(systemName: "trophy.fill")
-                            .font(.subheadline.weight(.semibold))
+                            .font(Typo.subheadStrong)
                             .foregroundStyle(Celebrate.gradient)
                             .symbolEffect(.bounce, value: done)
                     }
@@ -656,7 +656,7 @@ struct DoneBanner: View {
         Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
             .font(Typo.subheadStrong)
             .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
-            .padding(.horizontal, 12).frame(minHeight: 36)
+            .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
             .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())
     }
 }

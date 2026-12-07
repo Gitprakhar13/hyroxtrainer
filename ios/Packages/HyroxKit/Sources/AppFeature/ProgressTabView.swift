@@ -162,7 +162,7 @@ struct StationRadar: View {
                 let isSelected = s.index == selected
                 Circle()
                     .fill(s.onPace ? Palette.stations[s.index] : Palette.card)
-                    .overlay(Circle().stroke(s.onPace ? .clear : Palette.warning, lineWidth: 2.5))
+                    .overlay(Circle().stroke(s.onPace ? .clear : Palette.danger, lineWidth: 2.5))
                     .frame(width: isSelected ? 14 : 9, height: isSelected ? 14 : 9)
                     .position(p)
                     .opacity(shown ? 1 : 0)
@@ -172,9 +172,9 @@ struct StationRadar: View {
                 Button { onSelect(s.index) } label: {
                     Text(Self.short[safe: s.index] ?? s.name)
                         .font(.system(.caption2, weight: isSelected ? .bold : .semibold))
-                        .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.warning)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
+                        .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.danger)
+                        .padding(.horizontal, Metrics.space2)
+                        .padding(.vertical, Metrics.space1)
                         .background(isSelected ? Palette.blueTint : .clear, in: Capsule())
                         .frame(width: 84, height: 32)
                         .contentShape(Rectangle())
@@ -188,7 +188,7 @@ struct StationRadar: View {
         }
         .frame(width: size.width, height: size.height)
         .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.52, dampingFraction: 0.7).delay(0.2)) { shown = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy.delay(0.2)) { shown = true }
         }
     }
 }
@@ -235,8 +235,8 @@ struct StationDetail: View {
     let support: [ProgressSummary.Support]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
                 Text("\(station.index + 1)").font(Typo.headline).foregroundStyle(Palette.onAccent)
                     .frame(width: 40, height: 40)
                     .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
@@ -257,10 +257,10 @@ struct StationDetail: View {
                     } else {
                         Text("+\(Pace.format(station.gapSeconds ?? 0))")
                             .font(Typo.captionStrong)
-                            .foregroundStyle(Palette.warning)
-                            .padding(.horizontal, 10)
+                            .foregroundStyle(Palette.danger)
+                            .padding(.horizontal, Metrics.space3)
                             .frame(minHeight: 26)
-                            .overlay(Capsule().stroke(Palette.warningBorder, lineWidth: 1))
+                            .overlay(Capsule().stroke(Palette.dangerBorder, lineWidth: 1))
                     }
                 }
             }
@@ -271,7 +271,7 @@ struct StationDetail: View {
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 } else {
                     Text("Coming up in your plan").font(Typo.micro).foregroundStyle(Palette.textSecondary)
-                    FlowLayout(spacing: 6) {
+                    FlowLayout(spacing: Metrics.space2) {
                         ForEach(support) { s in
                             Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.tealText, background: Palette.tealTint)
                         }
@@ -337,12 +337,12 @@ struct BadgesCard: View {
 
     var body: some View {
         SectionCard(title: "Badges", detail: "\(badges.filter(\.earned).count) of \(badges.count)") {
-            HStack(alignment: .top, spacing: 4) {
+            HStack(alignment: .top, spacing: Metrics.space1) {
                 ForEach(Array(badges.enumerated()), id: \.element.id) { i, badge in
                     let (color, tint) = colors[i % colors.count]
-                    VStack(spacing: 6) {
+                    VStack(spacing: Metrics.space2) {
                         Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(.title3.weight(.semibold))
+                            .font(Typo.title3)
                             .foregroundStyle(badge.earned ? color : Palette.rest)
                             .frame(width: 46, height: 46)
                             .background(badge.earned ? tint : Palette.restTint, in: Circle())
@@ -373,9 +373,9 @@ struct PartnersCard: View {
         let partners = app.social.partners
         if !partners.isEmpty {
             SectionCard(title: "Training partners") {
-                VStack(spacing: 10) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(partners.prefix(3)) { person in
-                        HStack(spacing: 10) {
+                        HStack(spacing: Metrics.space3) {
                             PersonAvatar(person: person, size: 36)
                             Text(person.name).font(Typo.subheadStrong)
                             Spacer(minLength: 8)
@@ -409,13 +409,13 @@ struct HistoryCard: View {
                 Pill("\(pending) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
             if logs.isEmpty {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     IconTile("clock.arrow.circlepath", color: Palette.accent, tint: Palette.blueTint)
                     Text("Workouts you log show up here. Start today's session from Today.")
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(Array(logs.prefix(expanded ? 60 : 5).enumerated()), id: \.element.id) { i, log in
                         row(log).riseIn(min(i, 10))
                     }
@@ -435,7 +435,7 @@ struct HistoryCard: View {
     private func row(_ log: WorkoutLog) -> some View {
         let session = plan?.weeks.flatMap(\.sessions).first { $0.id == log.sessionId }
         let kind = session?.kind ?? TrainingKind(rawValue: log.kind) ?? .run
-        return HStack(spacing: 12) {
+        return HStack(spacing: Metrics.space3) {
             KindBadge(kind)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session?.title ?? kind.label).font(Typo.headline)

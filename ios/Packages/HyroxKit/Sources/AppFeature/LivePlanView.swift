@@ -34,7 +34,7 @@ struct LivePlanView: View {
         Screen(title: "Plan", eyebrow: plan.name) {
             Button { showPlans = true } label: {
                 Image(systemName: "rectangle.stack.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Typo.subheadStrong)
                     .frame(width: 36, height: 36)
                     .foregroundStyle(Palette.accentText)
                     .background(Palette.blueTint, in: Circle())
@@ -105,7 +105,7 @@ struct LivePlanView: View {
                     .frame(maxWidth: .infinity)
             }
             if let message = app.plans.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -166,7 +166,7 @@ struct LivePlanView: View {
             if let banner {
                 UndoBanner(text: banner.text) { undo(banner) }
                     .padding(.horizontal, Metrics.gutter)
-                    .padding(.top, 8)
+                    .padding(.top, Metrics.space2)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -283,9 +283,9 @@ private struct EarlierRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Metrics.space3) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Typo.subheadStrong)
                     .foregroundStyle(Palette.accentText)
                     .frame(width: 30, height: 30)
                     .background(Palette.blueTint, in: Circle())
@@ -295,12 +295,12 @@ private struct EarlierRow: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
+                    .font(Typo.captionStrong)
                     .foregroundStyle(Palette.textSecondary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Metrics.space4)
+            .padding(.vertical, Metrics.space3)
             .rowCard()
             .contentShape(Rectangle())
         }
@@ -397,7 +397,7 @@ struct PlansListSheet: View {
             }
             Spacer()
             if plan.status == .active {
-                Pill("Active", foreground: Palette.greenText, background: Palette.greenTint)
+                Pill.onTrack("Active")
             } else {
                 Button(plan.status == .draft ? "Start" : "Switch") { switchTo(plan) }
                     .buttonStyle(.bordered)

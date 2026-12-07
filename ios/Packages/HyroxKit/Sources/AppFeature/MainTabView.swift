@@ -68,7 +68,7 @@ struct MakeItMineButton: View {
             app.startOwnPlan()
         }
         .font(compact ? .system(.subheadline, weight: .semibold) : .system(.subheadline, weight: .semibold))
-        .padding(.horizontal, compact ? 14 : 8)
+        .padding(.horizontal, compact ? Metrics.space4 : Metrics.space2)
         .frame(minHeight: compact ? 32 : 44)
         .foregroundStyle(compact ? Palette.onAccent : Palette.accentText)
         .background(compact ? Palette.accent : .clear, in: Capsule())
@@ -130,8 +130,8 @@ struct SectionTitle: View {
             Spacer()
             if let detail { Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+        .padding(.horizontal, Metrics.space1)
+        .padding(.top, Metrics.space1)
     }
 }
 

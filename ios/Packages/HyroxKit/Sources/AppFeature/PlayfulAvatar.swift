@@ -51,10 +51,10 @@ struct AIAvatarSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
+            VStack(spacing: Metrics.space5) {
                 Text("Pick your look. It's made on your iPhone and shared with friends as your avatar.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space4), GridItem(.flexible(), spacing: Metrics.space4)], spacing: Metrics.space4) {
                     ForEach(Array(images.enumerated()), id: \.offset) { i, image in
                         Button {
                             Task { await pick(image) }
@@ -76,15 +76,15 @@ struct AIAvatarSheet: View {
                 }
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.circle.fill")
-                        .font(Typo.caption).foregroundStyle(Palette.warning).multilineTextAlignment(.center)
+                        .font(Typo.caption).foregroundStyle(Palette.danger).multilineTextAlignment(.center)
                 }
                 if !working {
                     Button("Make New Ones") { attempt += 1 }
-                        .font(.headline)
+                        .font(Typo.headline)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(20)
+            .padding(Metrics.space5)
             .navigationTitle("Create Avatar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -149,7 +149,7 @@ private struct AIAvatarButton: View {
     var body: some View {
         if supported {
             Button { showing = true } label: {
-                Label("Create with Apple Intelligence", systemImage: "sparkles").font(.headline)
+                Label("Create with Apple Intelligence", systemImage: "sparkles").font(Typo.headline)
             }
             .buttonStyle(.borderless)
             .sheet(isPresented: $showing) { AIAvatarSheet(art: art, onPick: onPick) }

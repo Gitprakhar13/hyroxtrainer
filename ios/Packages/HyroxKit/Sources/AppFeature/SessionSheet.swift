@@ -87,12 +87,12 @@ struct SessionSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Metrics.space4) {
                 header
                 writeUp
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
+            .padding(.horizontal, Metrics.space5)
+            .padding(.top, Metrics.space6)
             VStack(spacing: 0) {
                 Divider().overlay(Palette.separator)
                 ZStack {
@@ -102,10 +102,10 @@ struct SessionSheet: View {
                     case .skip: skipPicker.transition(slide)
                     }
                 }
-                .animation(reduceMotion ? Motion.reduced : .easeOut(duration: 0.28), value: mode)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
+                .animation(reduceMotion ? Motion.reduced : Motion.smooth, value: mode)
+                .padding(.horizontal, Metrics.space5)
+                .padding(.top, Metrics.space4)
+                .padding(.bottom, Metrics.space3)
             }
         }
         .foregroundStyle(Palette.textPrimary)
@@ -128,7 +128,7 @@ struct SessionSheet: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.headerLine).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
@@ -138,7 +138,7 @@ struct SessionSheet: View {
             Spacer(minLength: 0)
             Button { onClose() } label: {
                 Image(systemName: "xmark")
-                    .font(.footnote.weight(.semibold))
+                    .font(Typo.captionStrong)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(width: 30, height: 30)
                     .background(Palette.fill, in: Circle())
@@ -167,14 +167,14 @@ struct SessionSheet: View {
 
     private var writeUp: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 if let why = model.why {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Metrics.space2) {
                         Label("Why it's in your plan", systemImage: "lightbulb.fill")
                             .font(Typo.captionStrong).foregroundStyle(Palette.accentText)
                         Text(why).font(Typo.subhead)
                     }
-                    .padding(14)
+                    .padding(Metrics.space4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .riseIn()
@@ -183,20 +183,20 @@ struct SessionSheet: View {
                     exerciseCard(move).riseIn(i + 1)
                 }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, Metrics.space2)
         }
         .scrollIndicators(.hidden)
     }
 
     private func exerciseCard(_ move: MoveCard) -> some View {
         let entry = MoveLibrary.entry(move.exerciseID)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                figure(move, size: 76)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(alignment: .top, spacing: Metrics.space3) {
+                figure(move, size: Metrics.figureWell)
+                    .tileBackground()
+                VStack(alignment: .leading, spacing: Metrics.space2) {
                     Text(move.name).font(Typo.headline)
-                    HStack(spacing: 6) {
+                    HStack(spacing: Metrics.space2) {
                         pill(move.amount, color: Palette.textPrimary, background: Palette.fill)
                         if let target = move.target { pill(target, color: move.kind.color, background: move.kind.tint) }
                     }
@@ -212,16 +212,16 @@ struct SessionSheet: View {
             if let entry {
                 Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Metrics.space2) {
                     ForEach(entry.cues, id: \.self) { cue in
                         Label(cue, systemImage: "checkmark.circle.fill")
                             .font(Typo.subheadStrong)
-                            .labelStyle(CueLabelStyle(color: Palette.green))
+                            .labelStyle(CueLabelStyle(color: Palette.accent))
                     }
                 }
             }
         }
-        .padding(14)
+        .padding(Metrics.space4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -230,7 +230,7 @@ struct SessionSheet: View {
     private func pill(_ text: String, color: Color, background: Color) -> some View {
         Text(text)
             .font(Typo.micro)
-            .padding(.horizontal, 8).frame(minHeight: 22)
+            .padding(.horizontal, Metrics.space2).frame(minHeight: 22)
             .foregroundStyle(color)
             .background(background, in: Capsule())
             .lineLimit(1)
@@ -239,21 +239,21 @@ struct SessionSheet: View {
     // MARK: Actions
 
     private var actions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Metrics.space3) {
             if model.canStart {
                 Button { onStart() } label: { Label("Start Workout", systemImage: "play.fill") }
                     .buttonStyle(.primary)
             }
             if model.canEdit {
-                HStack(spacing: 10) {
+                HStack(spacing: Metrics.space3) {
                     Button { mode = .move } label: { Label("Move", systemImage: "calendar") }
-                        .buttonStyle(TintButtonStyle(foreground: Palette.accentText, background: Palette.blueTint))
+                        .buttonStyle(.secondary)
                         .disabled(model.moveOptions.isEmpty)
                     Button { mode = .skip } label: { Label("Skip", systemImage: "forward.fill") }
-                        .buttonStyle(TintButtonStyle(foreground: Palette.textPrimary, background: Palette.fill))
+                        .buttonStyle(.outline)
                     if trainTogether != nil {
                         Button { inviting = true } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
-                            .buttonStyle(TintButtonStyle(foreground: Palette.tealText, background: Palette.tealTint))
+                            .buttonStyle(.secondary)
                             .accessibilityLabel("Train together")
                             .accessibilityHint("Invite a training partner to this session")
                     }
@@ -267,13 +267,13 @@ struct SessionSheet: View {
     }
 
     private var movePicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             Text("Move to").font(Typo.headline)
-            HStack(spacing: 8) {
+            HStack(spacing: Metrics.space2) {
                 ForEach(model.moveOptions) { option in
                     let isOn = chosenDay == option.day
                     Button { chosenDay = option.day } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: Metrics.space1) {
                             Text(option.day.weekdayShort()).font(Typo.headline)
                             Text(option.day.date().formatted(.dateTime.day().month(.abbreviated))).font(Typo.caption2)
                             Text(option.note).font(Typo.caption2).foregroundStyle(isOn ? Palette.onAccent.opacity(0.85) : Palette.textSecondary)
@@ -287,7 +287,7 @@ struct SessionSheet: View {
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Metrics.space3) {
                 Button { mode = .actions } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.outline).frame(width: 72).accessibilityLabel("Back")
                 Button(chosenDay.map { "Move to \($0.date().formatted(.dateTime.weekday(.wide)))" } ?? "Pick a Day") {
@@ -300,26 +300,26 @@ struct SessionSheet: View {
     }
 
     private var skipPicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
             Text("Why skip?").font(Typo.headline)
             Text("Your weekly check-in uses this to suggest how to rebalance. Nothing changes on its own.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-            HStack(spacing: 8) {
+            HStack(spacing: Metrics.space2) {
                 ForEach(SkipReason.allCases) { r in
                     let isOn = reason == r
                     Button(r.rawValue) { reason = r }
                         .font(Typo.subheadStrong)
-                        .padding(.horizontal, 12).frame(minHeight: 36)
+                        .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
                         .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
                         .background(isOn ? Palette.accent : Palette.card, in: Capsule())
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Metrics.space3) {
                 Button { mode = .actions } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.outline).frame(width: 72).accessibilityLabel("Back")
                 Button("Skip Session") { onSkip(reason ?? .other) }
-                    .buttonStyle(TintButtonStyle(foreground: .white, background: Palette.textSecondary))
+                    .buttonStyle(.primary)
             }
         }
     }
@@ -329,26 +329,10 @@ struct SessionSheet: View {
 struct CueLabelStyle: LabelStyle {
     var color: Color
     func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
             configuration.icon.foregroundStyle(color)
             configuration.title
         }
-    }
-}
-
-/// A full-width capsule button on a tint.
-struct TintButtonStyle: ButtonStyle {
-    var foreground: Color
-    var background: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-            .foregroundStyle(foreground)
-            .background(background, in: Capsule())
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
 
@@ -358,7 +342,7 @@ struct UndoBanner: View {
     var onUndo: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Metrics.space3) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
             Text(text).font(Typo.subheadStrong).lineLimit(2)
             Spacer(minLength: 8)
@@ -367,9 +351,9 @@ struct UndoBanner: View {
                 .foregroundStyle(Palette.accentText)
                 .frame(minHeight: 44)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Metrics.space4)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+        .cardShadow()
     }
 }
 

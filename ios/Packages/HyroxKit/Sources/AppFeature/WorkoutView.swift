@@ -56,7 +56,7 @@ struct WorkoutView: View {
             VStack(spacing: 0) {
                 HStack {
                     Button { confirmEnd = true } label: {
-                        Image(systemName: "xmark").font(.headline)
+                        Image(systemName: "xmark").font(Typo.headline)
                             .frame(width: 44, height: 44)
                             .background(Palette.onHeroFill, in: Circle())
                     }
@@ -70,13 +70,13 @@ struct WorkoutView: View {
                         .accessibilityLabel("Elapsed time")
                 }
 
-                HStack(spacing: 4) {
+                HStack(spacing: Metrics.space1) {
                     ForEach(plan.parts.indices, id: \.self) { i in
                         PartBar(fill: fill(ofPart: i, at: context.date), isCurrent: i == step.part)
                     }
                 }
                 .animation(Motion.smooth, value: current)
-                .padding(.top, 14)
+                .padding(.top, Metrics.space4)
                 .accessibilityHidden(true)
 
                 Spacer(minLength: 12)
@@ -91,29 +91,29 @@ struct WorkoutView: View {
                         removal: .opacity))
                 Spacer(minLength: 12)
 
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     Text("Up next").font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
                     Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
                         .font(Typo.subheadStrong).lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.horizontal, Metrics.space4)
+                .padding(.vertical, Metrics.space3)
                 .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                .padding(.bottom, 18)
+                .padding(.bottom, Metrics.space5)
 
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     Button(action: togglePause) {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
-                            .font(.title2.weight(.semibold))
+                            .font(Typo.title2)
                             .frame(width: 64, height: 64)
                             .background(Palette.onHeroFill, in: Circle())
                     }
                     .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
                     Button(action: advance) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: Metrics.space2) {
                             Text(nextLabel(step))
-                            Image(systemName: isLast ? "checkmark" : "arrow.right").font(.headline)
+                            Image(systemName: isLast ? "checkmark" : "arrow.right").font(Typo.headline)
                         }
                         .font(Typo.title3)
                         .foregroundStyle(Palette.hero)
@@ -124,8 +124,8 @@ struct WorkoutView: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, Metrics.gutter)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(.top, Metrics.space2)
+            .padding(.bottom, Metrics.space5)
             .background(background(for: step).ignoresSafeArea())
             .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
@@ -233,10 +233,10 @@ private struct BlockFace: View {
     let remaining: TimeInterval?
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Metrics.space5) {
             Text(step.tag)
                 .font(Typo.subheadStrong)
-                .padding(.horizontal, 14).frame(minHeight: 30)
+                .padding(.horizontal, Metrics.space4).frame(minHeight: 30)
                 .background(Palette.onHeroFill, in: Capsule())
             ZStack {
                 Circle().stroke(Palette.onHeroFill, lineWidth: 14)
@@ -250,11 +250,11 @@ private struct BlockFace: View {
                     Text(remaining != nil ? "left" : step.amountCaption ?? "at your pace")
                         .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Metrics.space6)
             }
             .frame(width: 230, height: 230)
             .accessibilityElement(children: .combine)
-            VStack(spacing: 6) {
+            VStack(spacing: Metrics.space2) {
                 Text(step.title).font(Typo.title)
                 if !step.detail.isEmpty {
                     Text(step.detail).font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
@@ -306,7 +306,7 @@ private struct WorkoutSummary: View {
             Card {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
                     Text("How did it feel?").font(Typo.headline)
-                    HStack(spacing: 8) {
+                    HStack(spacing: Metrics.space2) {
                         ForEach(feels.indices, id: \.self) { i in
                             Button(feels[i].0) { withAnimation(Motion.snappy) { feel = i } }
                                 .font(Typo.subheadStrong)
@@ -321,7 +321,7 @@ private struct WorkoutSummary: View {
                         pain.toggle()
                     }
                     .font(Typo.subhead)
-                    .foregroundStyle(pain ? Palette.greenText : Palette.accentText)
+                    .foregroundStyle(Palette.accentText)
                     .frame(minHeight: 32)
                 }
             }
@@ -329,13 +329,13 @@ private struct WorkoutSummary: View {
             .riseIn(delay: 0.3)
 
             if let message = app.plans.errorMessage, saving == false, saved == 0, plan.session != nil {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
-                    .padding(.top, 8)
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
+                    .padding(.top, Metrics.space2)
             }
 
             Spacer()
 
-            VStack(spacing: 4) {
+            VStack(spacing: Metrics.space1) {
                 Button(action: save) {
                     if saving { ProgressView().tint(Palette.onAccent) } else { Text(plan.session == nil ? "Done" : "Save Workout") }
                 }
@@ -347,8 +347,8 @@ private struct WorkoutSummary: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 20)
+        .padding(.horizontal, Metrics.space5)
+        .padding(.bottom, Metrics.space5)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .sensoryFeedback(.success, trigger: saved)

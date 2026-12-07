@@ -22,7 +22,7 @@ struct CoachCard: View {
             }
             if let message = coach.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(Typo.caption).foregroundStyle(Palette.warning)
+                    .font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .animation(Motion.smooth, value: coach.pending.first?.id)
@@ -30,7 +30,7 @@ struct CoachCard: View {
 
     private var offer: some View {
         Button { app.coach.showConsent = true } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.space3) {
                 IconTile("figure.run.circle.fill", color: Palette.accent, tint: Palette.blueTint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Let your coach adapt your plan").font(Typo.headline).foregroundStyle(Palette.textPrimary)
@@ -38,9 +38,9 @@ struct CoachCard: View {
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
             }
-            .padding(14)
+            .padding(Metrics.space4)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -53,10 +53,10 @@ struct ReadinessRow: View {
     var estimated: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             Circle().fill(color).frame(width: 14, height: 14)
                 .overlay(Circle().stroke(color.opacity(0.3), lineWidth: 6))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Metrics.space3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(readiness.line).font(Typo.subheadStrong)
                 if let detail = readiness.detail {
@@ -66,7 +66,7 @@ struct ReadinessRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 12).padding(.trailing, 12)
+        .padding(.vertical, Metrics.space3).padding(.trailing, Metrics.space3)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness \(readiness.status.rawValue). \(readiness.line)")
@@ -76,7 +76,7 @@ struct ReadinessRow: View {
         switch readiness.status {
         case .green: Palette.green
         case .amber: Palette.textSecondary
-        case .red: Palette.warning
+        case .red: Palette.danger
         }
     }
 }
@@ -102,10 +102,10 @@ struct SuggestionCard: View {
         let busy = app.coach.working == suggestion.id
         let progress = min(1, max(0, offset / threshold))
         Card {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 // One VoiceOver element for the suggestion, carrying Dismiss.
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: Metrics.space3) {
+                    HStack(spacing: Metrics.space2) {
                         Image(systemName: symbol).foregroundStyle(tint)
                         Text("Coach suggests").font(Typo.captionStrong).foregroundStyle(tint)
                         Spacer(minLength: 0)
@@ -126,7 +126,7 @@ struct SuggestionCard: View {
                     .buttonStyle(.primary)
                     .disabled(busy)
                     .overlay { if busy { ProgressView() } }
-                HStack(spacing: 6) {
+                HStack(spacing: Metrics.space2) {
                     Image(systemName: "hand.draw")
                     Text("Swipe right to dismiss. Nothing changes unless you accept.")
                 }
@@ -150,13 +150,13 @@ struct SuggestionCard: View {
 
     /// Shows behind the card as it moves right.
     private func dismissBadge(progress: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "xmark.circle.fill").font(.title3.weight(.semibold))
+        HStack(spacing: Metrics.space2) {
+            Image(systemName: "xmark.circle.fill").font(Typo.title3)
                 .scaleEffect(0.7 + 0.3 * progress)
             Text("Not now").font(Typo.subheadStrong)
         }
         .foregroundStyle(Palette.tealText)
-        .padding(.leading, 18)
+        .padding(.leading, Metrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Palette.tealTint, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .opacity(Double(progress))
@@ -230,7 +230,7 @@ struct SuggestionCard: View {
 
     private var tint: Color {
         switch suggestion.group {
-        case .safety: Palette.warning
+        case .safety: Palette.danger
         case .goal, .adherence: Palette.accentText
         case .progress: Palette.greenText
         }
@@ -248,15 +248,15 @@ struct CoachConsentSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
                     IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
                     Text("Share health data with your coach").font(Typo.title)
                     Text("Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Metrics.space3) {
                         ForEach(CoachTerms.summary, id: \.self) { line in
                             Label(line, systemImage: "checkmark.circle.fill")
-                                .labelStyle(CueLabelStyle(color: Palette.green))
+                                .labelStyle(CueLabelStyle(color: Palette.accent))
                                 .font(Typo.subhead)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -267,10 +267,10 @@ struct CoachConsentSheet: View {
                         Text("I agree to the Health Data Terms").font(Typo.subheadStrong)
                     }
                     .tint(Palette.accent)
-                    .padding(14)
+                    .padding(Metrics.space4)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     if let message = app.coach.errorMessage {
-                        Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                        Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                     Button {
                         working = true
@@ -287,13 +287,13 @@ struct CoachConsentSheet: View {
                     Button("Not Now") { dismiss() }
                         .buttonStyle(.outline)
                 }
-                .padding(20)
+                .padding(Metrics.space5)
             }
             .background(Palette.background.ignoresSafeArea())
             .sheet(isPresented: $showFull) {
                 NavigationStack {
                     ScrollView {
-                        Text(CoachTerms.full).font(Typo.subhead).padding(20)
+                        Text(CoachTerms.full).font(Typo.subhead).padding(Metrics.space5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .navigationTitle("Health Data Terms")

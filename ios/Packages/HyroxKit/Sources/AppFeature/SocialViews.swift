@@ -48,7 +48,7 @@ struct FollowButton: View {
         } label: {
             Label(label.0, systemImage: label.1)
                 .font(Typo.subheadStrong)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Metrics.space4)
                 .frame(minHeight: 36)
                 .foregroundStyle(on ? Palette.accentText : Palette.onAccent)
                 .background(on ? Palette.blueTint : Palette.accent, in: Capsule())
@@ -76,15 +76,15 @@ struct PersonRow<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             NavigationLink(value: person) {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.space3) {
                     PersonAvatar(person: person, size: 44)
                     VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: Metrics.space1) {
                             Text(person.name).font(Typo.subheadStrong).lineLimit(1)
                             if person.isPrivate {
-                                Image(systemName: "lock.fill").font(.caption2.weight(.bold))
+                                Image(systemName: "lock.fill").font(Typo.micro)
                                     .foregroundStyle(Palette.textSecondary).accessibilityLabel("Private account")
                             }
                         }
@@ -102,8 +102,8 @@ struct PersonRow<Trailing: View>: View {
             .buttonStyle(.plain)
             trailing
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Metrics.space3)
+        .padding(.vertical, Metrics.space2)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
@@ -120,18 +120,18 @@ struct FeedCard: View {
         case .strength: (TrainingKind.strength.symbol, Palette.teal, Palette.tealTint)
         case .stations: (TrainingKind.stations.symbol, Palette.sim, Palette.simTint)
         case .recovery: (TrainingKind.recovery.symbol, Palette.recovery, Palette.recoveryTint)
-        default: ("figure.mixed.cardio", Palette.green, Palette.greenTint)
+        default: ("figure.mixed.cardio", Palette.recovery, Palette.recoveryTint)
         }
     }
 
     var body: some View {
         let mine = item.user.id == app.profile.me?.id
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.space3) {
             if showsAuthor {
                 NavigationLink(value: item.user) {
                     ZStack(alignment: .bottomTrailing) {
                         PersonAvatar(person: item.user, size: 44)
-                        Image(systemName: style.0).font(.caption2.weight(.bold)).foregroundStyle(style.1)
+                        Image(systemName: style.0).font(Typo.micro).foregroundStyle(style.1)
                             .frame(width: 20, height: 20).background(style.2, in: Circle())
                             .overlay(Circle().stroke(Palette.card, lineWidth: 2))
                             .offset(x: 4, y: 4)
@@ -142,7 +142,7 @@ struct FeedCard: View {
             } else {
                 IconTile(style.0, color: style.1, tint: style.2, size: 42)
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
                 VStack(alignment: .leading, spacing: 1) {
                     (Text(showsAuthor ? (mine ? "You" : item.user.name) : "").fontWeight(.semibold).foregroundColor(Palette.textPrimary)
                      + Text(showsAuthor ? " · " : "") + Text(item.completedAt, format: .relative(presentation: .named)))
@@ -165,8 +165,8 @@ struct FeedCard: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, Metrics.space3)
+        .padding(.vertical, Metrics.space3)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
@@ -177,8 +177,8 @@ struct InviteCard: View {
     let invite: TrainInvite
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
                 if let other = invite.with {
                     PersonAvatar(person: other, size: 40)
                 }
@@ -194,23 +194,23 @@ struct InviteCard: View {
             if let note = invite.note {
                 Text("\u{201C}\(note)\u{201D}").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Metrics.space2) {
                 if invite.needsMyAnswer {
                     Button("I'm In") { Task { await app.social.answer(invite, .accept) } }
-                        .buttonStyle(TintButtonStyle(foreground: .white, background: Palette.teal))
+                        .buttonStyle(.primary)
                     Button("Can't Make It") { Task { await app.social.answer(invite, .decline) } }
-                        .buttonStyle(TintButtonStyle(foreground: Palette.textPrimary, background: Palette.fill))
+                        .buttonStyle(.outline)
                 } else {
                     Button(invite.role == .host ? "Call It Off" : "Can't Make It Now") {
                         Task { await app.social.answer(invite, .cancel) }
                     }
                     .font(Typo.subheadStrong)
-                    .foregroundStyle(Palette.warning)
+                    .foregroundStyle(Palette.textSecondary)
                     .frame(minHeight: 44)
                 }
             }
         }
-        .padding(14)
+        .padding(Metrics.space4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.tealTint.opacity(0.6), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).stroke(Palette.teal.opacity(0.25), lineWidth: 1))
@@ -237,15 +237,15 @@ struct ReactionSummary: View {
     let state: ReactionState
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Metrics.space1) {
             ForEach(state.reactions, id: \.emoji) { r in
                 let mine = r.emoji == state.myReaction
-                HStack(spacing: 3) {
+                HStack(spacing: Metrics.space1) {
                     Text(r.emoji.emoji).font(.system(size: 13)) // fixed art: emoji
                     Text("\(r.count)").font(Typo.numberTiny).monospacedDigit()
                         .contentTransition(.numericText())
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Metrics.space2)
                 .frame(minHeight: 24)
                 .foregroundStyle(mine ? Palette.accentText : Palette.textSecondary)
                 .background(mine ? Palette.blueTint : Palette.fill, in: Capsule())
@@ -272,10 +272,10 @@ struct ReactButton: View {
                 if let mine = state.myReaction {
                     Text(mine.emoji).font(.system(size: 22)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
-                    Image(systemName: "face.smiling").font(.title3.weight(.semibold))
+                    Image(systemName: "face.smiling").font(Typo.title3)
                         .foregroundStyle(Palette.accentText)
                         .overlay(alignment: .topTrailing) {
-                            Image(systemName: "plus").font(.caption2.weight(.bold))
+                            Image(systemName: "plus").font(Typo.micro)
                                 .foregroundStyle(Palette.onAccent)
                                 .frame(width: 13, height: 13).background(Palette.accent, in: Circle())
                                 .offset(x: 5, y: -4)
@@ -324,8 +324,8 @@ struct ReactionPicker: View {
                 .accessibilityHint(on ? "Takes your reaction back" : "")
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, Metrics.space2)
+        .padding(.vertical, Metrics.space2)
     }
 }
 
@@ -348,7 +348,7 @@ struct MuteButton: View {
             Task { await app.social.setMuted(person, !person.muted) }
         } label: {
             Image(systemName: person.muted ? "bell.slash.fill" : "bell.fill")
-                .font(.subheadline.weight(.semibold))
+                .font(Typo.subheadStrong)
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(person.muted ? Palette.textSecondary : Palette.accentText)
                 .frame(width: 36, height: 36)

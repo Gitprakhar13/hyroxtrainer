@@ -48,10 +48,10 @@ struct ReadinessCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: Metrics.space4) {
+                HStack(spacing: Metrics.space4) {
                     ring.frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         Text(caption).font(Typo.captionStrong).foregroundStyle(Palette.accentText)
                         Text(insights.headline).font(Typo.title3).fixedSize(horizontal: false, vertical: true)
                         Text(insights.headlineDetail).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -60,9 +60,9 @@ struct ReadinessCard: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-                VStack(spacing: 12) {
+                VStack(spacing: Metrics.space3) {
                     ForEach(insights.pillars) { pillar in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: Metrics.space2) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(pillar.title).font(Typo.subheadStrong)
                                 Spacer(minLength: 8)
@@ -122,18 +122,18 @@ struct ThisWeekCard: View {
 
     var body: some View {
         SectionCard(title: "This week in three lines") {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
                 ForEach(lines) { line in
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: Metrics.space3) {
                         Image(systemName: symbol(line.kind))
-                            .font(.footnote.weight(.semibold))
+                            .font(Typo.captionStrong)
                             .foregroundStyle(color(line.kind).0)
                             .frame(width: 28, height: 28)
                             .background(color(line.kind).1, in: Circle())
                         Text("\(Text(line.title + ":").bold()) \(line.text)")
                             .font(Typo.subhead)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 4)
+                            .padding(.top, Metrics.space1)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -194,7 +194,7 @@ struct EasyRunningCard: View {
                 .foregroundStyle(Palette.tealTint)
                 .annotation(position: .overlay, alignment: .leading) {
                     Text("Target 75–85%").font(Typo.micro).foregroundStyle(Palette.tealText)
-                        .padding(.leading, 6)
+                        .padding(.leading, Metrics.space2)
                 }
             ForEach(insights.easyWeeks) { week in
                 BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear), y: .value("Easy", week.share * 100), width: .ratio(0.6))
@@ -225,8 +225,8 @@ struct ConnectHealthRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
                 IconTile("heart.fill", color: Palette.recovery, tint: Palette.recoveryTint)
                 Text("Connect Apple Health to see how easy your runs are and how your engine is changing.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -252,7 +252,7 @@ struct FitnessSignalCard: View {
         default:
             SectionCard(title: "Fitness signal", detail: "resting heart rate") {
                 if insights.restingHR.count > 1 { chart }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                     if let verdict = insights.fitnessVerdict {
                         Text(verdict + ".").font(Typo.subheadStrong).foregroundStyle(insights.fitnessTone.text)
                     }
@@ -261,7 +261,7 @@ struct FitnessSignalCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 if !insights.extraSignals.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         ForEach(insights.extraSignals, id: \.self) { line in
                             Text(line).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
@@ -395,7 +395,7 @@ struct PracticeRadar: View {
         .accessibilityLabel("Station practice")
         .accessibilityValue(practice.map { "\($0.name) \($0.sessions)" }.joined(separator: ", "))
         .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : .spring(response: 0.52, dampingFraction: 0.7).delay(0.2)) { shown = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy.delay(0.2)) { shown = true }
         }
     }
 }
@@ -409,7 +409,7 @@ struct StreakCard: View {
         SectionCard(title: "Streak") {
             HStack(alignment: .center, spacing: Metrics.space3) {
                 Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
-                    .font(.headline)
+                    .font(Typo.headline)
                     .foregroundStyle(insights.streakBadgeEarned ? Palette.success : Palette.rest)
                     .frame(width: Metrics.iconTile, height: Metrics.iconTile)
                     .background(insights.streakBadgeEarned ? Palette.successTint : Palette.restTint,
@@ -481,12 +481,12 @@ struct ProgressHeroCard: View {
     /// week's plan. Bars rise one after another.
     private var bars: some View {
         VStack(alignment: .leading, spacing: Metrics.space1) {
-            HStack(alignment: .bottom, spacing: 6) {
+            HStack(alignment: .bottom, spacing: Metrics.space2) {
                 ForEach(Array(insights.bars.enumerated()), id: \.element.id) { i, bar in
                     ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
                             .fill(Palette.heroDeep)
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
                             .fill(Palette.onHero)
                             .frame(height: 72 * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
                             .animation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2 + Double(i) * 0.03), value: drawn)
@@ -530,7 +530,7 @@ struct FiveKSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Metrics.space4) {
                 Text("Your recent 5 km time").font(Typo.title2)
                 Text("We use it to predict your finish and set your run paces. Your sessions stay the same.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -550,7 +550,7 @@ struct FiveKSheet: View {
                     .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity)
                 if let failed {
-                    Label(failed, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.warning)
+                    Label(failed, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -561,7 +561,7 @@ struct FiveKSheet: View {
                 .buttonStyle(.primary)
                 .disabled(saving || app.plans.activePlan == nil)
             }
-            .padding(20)
+            .padding(Metrics.space5)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }

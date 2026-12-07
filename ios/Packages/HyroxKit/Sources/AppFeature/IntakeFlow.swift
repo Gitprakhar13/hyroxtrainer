@@ -79,7 +79,7 @@ struct IntakeFlow: View {
 
     private var questions: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Palette.fill)
@@ -94,8 +94,8 @@ struct IntakeFlow: View {
             .padding(.horizontal, Metrics.gutter)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Metrics.space5) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         if step == 0, let first = app.auth.state.user?.firstName {
                             Text("Hi, \(first)").font(Typo.subheadStrong).foregroundStyle(Palette.accentText)
                         }
@@ -113,7 +113,7 @@ struct IntakeFlow: View {
                     }
                     if case .failed(let message) = app.plans.generation {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                            .font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                 }
                 .id(step)
@@ -121,18 +121,18 @@ struct IntakeFlow: View {
                     insertion: .offset(x: forward ? 24 : -24).combined(with: .opacity),
                     removal: .opacity))
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.top, 16)
+                .padding(.top, Metrics.space4)
             }
             footer
         }
     }
 
     private var footer: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Metrics.space2) {
             if let problem = currentProblem {
-                Text(problem).font(Typo.caption).foregroundStyle(Palette.warning)
+                Label(problem, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Metrics.space3) {
                 if step > 0 {
                     Button { go(-1) } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(.outline)
@@ -202,7 +202,7 @@ struct IntakeFlow: View {
     // MARK: Step 1: race
 
     private var raceStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", symbol: "flag.checkered",
                           color: Palette.accent, tint: Palette.blueTint, isOn: hasRace) { hasRace = true }
@@ -210,9 +210,9 @@ struct IntakeFlow: View {
                           color: Palette.teal, tint: Palette.tealTint, isOn: !hasRace) { hasRace = false }
             }
             if hasRace {
-                Card(padding: 14) {
+                Card {
                     DatePicker("Race day", selection: $raceDate, in: Date.now..., displayedComponents: .date)
-                        .font(.headline)
+                        .font(Typo.headline)
                 }
                 .transition(.opacity)
             }
@@ -226,10 +226,10 @@ struct IntakeFlow: View {
     // MARK: Step 2: goal
 
     private var goalStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "Finish strong", subtitle: "First race, or just want to get round well",
-                          symbol: "flag.checkered", color: Palette.green, tint: Palette.greenTint, isOn: answers.goal == .finish) {
+                          symbol: "flag.checkered", color: Palette.strength, tint: Palette.strengthTint, isOn: answers.goal == .finish) {
                     answers.goal = .finish
                 }
                 ChoiceRow(title: "Hit a time", subtitle: "I have a finish time in mind",
@@ -240,7 +240,7 @@ struct IntakeFlow: View {
             if answers.goal != .finish {
                 Card {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Metrics.space1) {
                             Text("Goal time").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
                             Text(RaceTime.format(targetMinutes * 60))
                                 .font(Typo.numberLarge).monospacedDigit()
@@ -260,11 +260,11 @@ struct IntakeFlow: View {
     // MARK: Step 3: running and time
 
     private var runningStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metrics.space4) {
             Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $answers.daysPerWeek)
             Segmented(title: "Longest session", options: [("45 minutes", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
-            Text("Your 5 km time right now").font(Typo.headline).padding(.top, 4)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            Text("Your 5 km time right now").font(Typo.headline).padding(.top, Metrics.space1)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {
                 ForEach(IntakeAnswers.FiveKBand.allCases) { band in
                     Tile(title: band.label, isOn: answers.fiveK == band) { answers.fiveK = band }
                 }
@@ -276,11 +276,11 @@ struct IntakeFlow: View {
     // MARK: Step 4: about you
 
     private var aboutStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Metrics.space4) {
             Segmented(title: "Hyrox experience", options: IntakeAnswers.Experience.allCases.map { ($0.label, $0) },
                       selection: $answers.experience)
-            Card(padding: 14) {
-                VStack(spacing: 10) {
+            Card {
+                VStack(spacing: Metrics.space3) {
                     NumberRow(title: "Age", unit: "years", value: $answers.age, range: 14...90)
                     Divider()
                     NumberRow(title: "Height", unit: "cm", value: $answers.heightCm, range: 120...230)
@@ -288,8 +288,8 @@ struct IntakeFlow: View {
                     NumberRow(title: "Weight", unit: "kg", value: $answers.weightKg, range: 35...200)
                 }
             }
-            Text("Anything to go easy on?").font(Typo.headline).padding(.top, 4)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            Text("Anything to go easy on?").font(Typo.headline).padding(.top, Metrics.space1)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {
                 ForEach(IntakeAnswers.BodyArea.allCases) { area in
                     Tile(title: area.label, isOn: answers.injuries.contains(area)) {
                         if answers.injuries.contains(area) { answers.injuries.remove(area) } else { answers.injuries.insert(area) }
@@ -300,8 +300,8 @@ struct IntakeFlow: View {
                 .font(Typo.subheadStrong)
                 .tint(Palette.accent)
             if !answers.injuries.isEmpty || answers.keepEffortModerate {
-                Card(background: Palette.blueTint, padding: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
+                Card(background: Palette.blueTint) {
+                    VStack(alignment: .leading, spacing: Metrics.space2) {
                         Toggle("Use this to shape my plan", isOn: $answers.useHealthInfo)
                             .font(Typo.subheadStrong).tint(Palette.accent)
                         Text("This is health data. It's stored encrypted and used only to build your plan. Turn it off and the plan won't know about it.")
@@ -317,13 +317,13 @@ struct IntakeFlow: View {
     // MARK: Step 5: last race
 
     private var lastRaceStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Card(padding: 14) {
+        VStack(alignment: .leading, spacing: Metrics.space4) {
+            Card {
                 TimeRow(title: "Finish time", placeholder: "1:32:10", text: $finishText)
             }
-            Text("Station times").font(Typo.headline).padding(.top, 4)
-            Card(padding: 14) {
-                VStack(spacing: 10) {
+            Text("Station times").font(Typo.headline).padding(.top, Metrics.space1)
+            Card {
+                VStack(spacing: Metrics.space3) {
                     ForEach(0..<8, id: \.self) { i in
                         TimeRow(title: Stations.names[i], placeholder: "m:ss", text: $stationText[i])
                         if i < 7 { Divider() }
@@ -373,7 +373,7 @@ private struct TimeRow: View {
                 .monospacedDigit()
                 .frame(width: 100)
                 .numbersAndPunctuationKeyboard()
-                .foregroundStyle(!text.isEmpty && RaceTime.parse(text) == nil ? Palette.warning : Palette.textPrimary)
+                .foregroundStyle(!text.isEmpty && RaceTime.parse(text) == nil ? Palette.danger : Palette.textPrimary)
         }
         .frame(minHeight: 36)
     }
@@ -405,7 +405,7 @@ private struct BuildingView: View {
     @State private var spin = false
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Metrics.space5) {
             Spacer()
             LogoMark()
                 .frame(width: 96, height: 96)
@@ -435,9 +435,9 @@ private struct BuildFailedView: View {
     var onEdit: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Metrics.space5) {
             Spacer()
-            IconTile("exclamationmark.triangle.fill", color: Palette.warning, tint: Palette.fill, size: 72)
+            IconTile("exclamationmark.triangle.fill", color: Palette.danger, tint: Palette.fill, size: 72)
             Text("Your plan isn't ready yet").font(Typo.title).multilineTextAlignment(.center)
             Text(message)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -462,7 +462,7 @@ private struct SavePlanView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            VStack(spacing: 14) {
+            VStack(spacing: Metrics.space4) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 80)) // fixed art
                     .symbolRenderingMode(.palette)
@@ -477,14 +477,14 @@ private struct SavePlanView: View {
             Spacer()
             AccountButtons(intent: .save, onDone: onDone).riseIn(delay: 0.22)
             Button("Not Now, Stay a Guest", action: onDone)
-                .font(.headline)
+                .font(Typo.headline)
                 .foregroundStyle(Palette.accentText)
                 .frame(minHeight: 44)
-                .padding(.top, 6)
+                .padding(.top, Metrics.space2)
             Text("Guest plans stay on this phone until you sign in.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
-        .padding(20)
+        .padding(Metrics.space5)
     }
 }
 
@@ -502,7 +502,7 @@ struct ChoiceRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.space3) {
                 IconTile(symbol, color: color, tint: tint)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Typo.headline)
@@ -510,12 +510,12 @@ struct ChoiceRow: View {
                 }
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.title2.weight(.semibold))
+                    .font(Typo.title2)
                     .foregroundStyle(isOn ? Palette.accent : Palette.separator)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Metrics.space3)
+            .padding(.vertical, Metrics.space3)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
                 .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
@@ -535,7 +535,7 @@ struct Segmented<Value: Hashable>: View {
     @Namespace private var thumb
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
             Text(title).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
             HStack(spacing: 2) {
                 ForEach(options, id: \.1) { label, value in
@@ -551,7 +551,7 @@ struct Segmented<Value: Hashable>: View {
                                 if selection == value {
                                     RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous)
                                         .fill(Palette.card)
-                                        .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                                        .cardShadow()
                                         .matchedGeometryEffect(id: "thumb", in: thumb)
                                 }
                             }

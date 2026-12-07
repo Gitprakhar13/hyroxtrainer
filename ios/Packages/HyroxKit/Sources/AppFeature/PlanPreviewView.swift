@@ -16,8 +16,8 @@ struct PlanPreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
+                    VStack(spacing: Metrics.space4) {
                         StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
                             VStack(spacing: 0) {
                                 Text("\(plan.weeks.count)").font(Typo.numberLarge).monospacedDigit()
@@ -25,7 +25,7 @@ struct PlanPreviewView: View {
                             }
                         }
                         .frame(width: 168, height: 168)
-                        VStack(spacing: 4) {
+                        VStack(spacing: Metrics.space1) {
                             Text("Your plan is ready").font(Typo.title)
                             Text(subtitle).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         }
@@ -33,7 +33,7 @@ struct PlanPreviewView: View {
                         .riseIn(delay: 0.5)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                    .padding(.top, Metrics.space2)
 
                     JourneyCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: nil,
                                 viewingWeek: viewing, onSelect: { w in withAnimation(Motion.smooth) { viewing = w } })
@@ -44,12 +44,12 @@ struct PlanPreviewView: View {
                     }
                     if let message = app.plans.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.warning)
+                            .font(Typo.caption).foregroundStyle(Palette.danger)
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
             }
-            VStack(spacing: 4) {
+            VStack(spacing: Metrics.space1) {
                 Button {
                     accepting = true
                     onAccept()
@@ -58,7 +58,7 @@ struct PlanPreviewView: View {
                 }
                 .buttonStyle(.primary)
                 Button("Change My Answers", action: onBack)
-                    .font(.headline)
+                    .font(Typo.headline)
                     .foregroundStyle(Palette.accentText)
                     .frame(minHeight: 44)
             }
@@ -71,7 +71,7 @@ struct PlanPreviewView: View {
     /// Every week, one page each; swipe or tap the journey to move.
     private var weekCarousel: some View {
         let weeks = plan.weeks.sorted { $0.number < $1.number }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: Metrics.space2) {
             HStack {
                 Text("Week \(viewing ?? 1)").font(Typo.title3)
                 Text(plan.phase(ofWeek: viewing ?? 1)?.name ?? "").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -79,7 +79,7 @@ struct PlanPreviewView: View {
                 Text("Swipe for more weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: Metrics.space3) {
                     ForEach(weeks) { week in
                         VStack(spacing: Metrics.rowSpacing) {
                             if week.isDeload {
@@ -118,7 +118,7 @@ struct PlanHeroCard: View {
 
     var body: some View {
         HeroCard {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.space2) {
                 Text(plan.name).font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
                 if let daysToRace {
                     Text("\(max(0, daysToRace)) days to go").font(Typo.title)
@@ -185,7 +185,7 @@ struct JourneyCard: View {
                         Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
-                HStack(spacing: 3) {
+                HStack(spacing: Metrics.space1) {
                     ForEach(1...max(totalWeeks, 1), id: \.self) { week in
                         let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
                         let past = currentWeek.map { week <= $0 } ?? true
@@ -253,7 +253,7 @@ struct TargetsCard: View {
     }
 
     private func row(_ name: String, color: Color, seconds: Int, gap: Int?) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Metrics.space3) {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(name).font(Typo.subhead)
             Spacer()
@@ -342,9 +342,9 @@ struct SessionRowView: View {
     var isSkipped = false
 
     var body: some View {
-        HStack(alignment: lines.isEmpty ? .center : .top, spacing: 12) {
+        HStack(alignment: lines.isEmpty ? .center : .top, spacing: Metrics.space3) {
             KindBadge(kind)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Metrics.space1) {
                 Text(title).font(Typo.headline)
                     .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
                     .strikethrough(isSkipped)
@@ -352,9 +352,9 @@ struct SessionRowView: View {
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !lines.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Metrics.space1) {
                         ForEach(lines, id: \.self) { line in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                                 Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                                 Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
@@ -363,14 +363,14 @@ struct SessionRowView: View {
                             }
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, Metrics.space2)
                 }
             }
             Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 8) {
+            VStack(alignment: .trailing, spacing: Metrics.space2) {
                 if badge != nil || (isKey && (isDone || isToday)) {
                     // Top-right corner: the star sits just left of the day badge.
-                    HStack(spacing: 6) {
+                    HStack(spacing: Metrics.space2) {
                         if isKey { star }
                         if let badge {
                             Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
@@ -382,7 +382,7 @@ struct SessionRowView: View {
                 }
                 if isDone {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.title.weight(.semibold))
+                        .font(Typo.title)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Palette.green)
                         .popIn(delay: 0.3)
@@ -394,9 +394,9 @@ struct SessionRowView: View {
                 }
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 14)
-        .padding(.vertical, lines.isEmpty ? 10 : 14)
+        .padding(.leading, Metrics.space3)
+        .padding(.trailing, Metrics.space4)
+        .padding(.vertical, lines.isEmpty ? Metrics.space3 : Metrics.space4)
         .frame(minHeight: 60)
         .rowCard()
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
@@ -405,7 +405,7 @@ struct SessionRowView: View {
     }
 
     private var star: some View {
-        Image(systemName: "star.fill").font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent)
+        Image(systemName: "star.fill").font(Typo.captionStrong).foregroundStyle(Palette.accent)
             .accessibilityLabel("Key session")
     }
 }

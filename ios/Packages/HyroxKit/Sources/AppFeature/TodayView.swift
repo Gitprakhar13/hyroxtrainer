@@ -19,7 +19,7 @@ struct TodayView: View {
         let onPace = plan.stationsOnPace.filter { $0 }.count
         let behind = zip(Stations.names, plan.stationsOnPace).filter { !$0.1 }.map(\.0)
         return Screen(title: "Today", eyebrow: "\(plan.today.day), week \(plan.currentWeek) of \(plan.totalWeeks)") {
-            HStack(spacing: 6) {
+            HStack(spacing: Metrics.space2) {
                 Pill("Sample")
                 ProfileAvatarButton()
             }
@@ -73,8 +73,8 @@ struct RaceRingCard: View {
     let daysToGo: Int?
 
     var body: some View {
-        Card(padding: 10) {
-            HStack(spacing: 12) {
+        Card(padding: Metrics.space3) {
+            HStack(spacing: Metrics.space3) {
                 StationRing(lit: lit, lineWidth: 5)
                     .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 1) {
@@ -132,8 +132,8 @@ struct FlowChips: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chipViews }
-            VStack(alignment: .leading, spacing: 6) { chipViews }
+            HStack(spacing: Metrics.space2) { chipViews }
+            VStack(alignment: .leading, spacing: Metrics.space2) { chipViews }
         }
     }
 
@@ -142,7 +142,7 @@ struct FlowChips: View {
             Text(chip)
                 .font(Typo.captionStrong)
                 .lineLimit(1)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Metrics.space3)
                 .frame(minHeight: 28)
                 .background(Palette.fill, in: Capsule())
         }
