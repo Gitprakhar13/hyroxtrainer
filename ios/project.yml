@@ -96,6 +96,8 @@ targets:
     dependencies:
       - package: HyroxKit
         product: WorkoutActivity
+      - package: HyroxKit
+        product: DesignSystem
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
     info:

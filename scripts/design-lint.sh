@@ -4,12 +4,13 @@
 # heavy/black weights and off-grid spacing in AppFeature. Mark deliberate
 # artwork with a "fixed art" comment on the same line.
 set -euo pipefail
-cd "$(dirname "$0")/../ios/Packages/HyroxKit/Sources/AppFeature"
+cd "$(dirname "$0")/../ios"
+files=(Packages/HyroxKit/Sources/AppFeature/*.swift WorkoutWidget/*.swift)
 fail=0
 check() {
   local label=$1 pattern=$2
   local hits
-  hits=$(grep -nE "$pattern" ./*.swift | grep -v "fixed art" | grep -vE '^[^:]+:[0-9]+:\s*//' | grep -vE 'HKUnit|\.value\(' || true)
+  hits=$(grep -nE "$pattern" "${files[@]}" | grep -v "fixed art" | grep -vE '^[^:]+:[0-9]+:\s*//' | grep -vE 'HKUnit|\.value\(' || true)
   if [[ -n "$hits" ]]; then
     echo "::error::$label (use the design tokens)"; echo "$hits"; fail=1
   fi
