@@ -36,15 +36,17 @@ Every style maps to a Dynamic Type text style, so it scales. Fixed `size:` fonts
 | `number-lg` 34 bold expanded | `.largeTitle`, expanded | Metric tiles, race strip |
 | `number-md` 24 bold expanded | `.title2` scaled, expanded | Sets, reps, distance on exercise rows |
 | `number-sm` 17 semibold expanded | `.headline`, expanded | Counts in rows and chips |
+| `number-detail` 15 semibold expanded | `.subheadline`, expanded | Numbers inside row details |
+| `number-tiny` 13 semibold expanded | `.footnote`, expanded | Numbers inside chips and tiny labels |
 | `large-title` 34 bold | `.largeTitle.bold()` | Tab titles |
 | `title` 28 bold | `.title.bold()` | Session name, sheet title |
 | `title-2` 22 bold | `.title2.bold()` | Card titles |
-| `title-3` 20 semibold | `.title3.weight(.semibold)` | Section headers |
+| `title-3` 20 semibold | `.title3.weight(.semibold)` | Section and card headers |
 | `headline` 17 semibold | `.headline` | Row titles, buttons |
 | `body` 17 | `.body` | Coach notes, how-to |
 | `subheadline` 15 | `.subheadline` | Row details |
-| `footnote` 13 medium | `.footnote.weight(.medium)` | Units, chips |
-| `caption` 12 medium | `.caption.weight(.medium)` | Timestamps only |
+| `footnote` 13 medium | `.footnote.weight(.medium)` | Units, chips (`Typo.caption`; `captionStrong` for labels) |
+| `caption` 12 medium | `.caption.weight(.medium)` | Timestamps only (`Typo.caption2`; `micro` semibold for week letters) |
 
 Rules: sentence case for text, Title Case for buttons (Start Workout, Save Workout). No all-caps labels. Line length under 60 characters in coach notes.
 
@@ -109,8 +111,11 @@ From the share card:
 | HRV down 12% | Your recovery signal is lower than usual |
 | 5:30/km | 5:30 per km |
 | 90s rest | 90 seconds rest |
+| 30 min, 2 h ago | 30 minutes, 2 hours ago |
 | Great job!!! 🎉 | Nice. That's 3 of 5 this week. |
 | Workout failed to sync | We couldn't save that yet. We'll try again when you're online. |
+
+Dates keep the standard short forms (Mon, 6 Dec), because that is how iOS writes them everywhere.
 
 The coach speaks in second person, gives the why in one sentence, and suggests rather than orders ("Try an easier run tomorrow"). Errors say what happened and what happens next.
 
@@ -138,7 +143,7 @@ What the code on main (19aaf62) does today against this system, and how the fixe
 | 11 | **Small text in `recovery` sky and light teal** below 4.5:1 | Progress, Plan | `recovery-text`, `strength-text` |
 | 12 | **Leftover short forms** in places the plain-words pass didn't reach (server text is cleaned, some labels are not) | To be checked screen by screen | Copy sweep with the table in Voice and copy |
 
-## How it would ship (after approval)
+## How it shipped
 
 1. **Tokens PR.** Rewrite `Theme.swift`: colour roles, type tokens (with expanded numbers), spacing, radii, shadows, springs. Old names stay as aliases, so nothing looks different yet. Small and safe.
 2. **Components PR.** Rebuild `Components.swift` on the tokens: Button styles, Metric, Card, ListRow, ExerciseRow, Chip, ProgressBar, CoachNote. Add a component gallery preview for quick review in Xcode.
@@ -148,3 +153,9 @@ What the code on main (19aaf62) does today against this system, and how the fixe
 6. **Workout, Welcome and setup PR**, then remove the old aliases and add a lint check that fails on `.system(size:` and raw hex outside `Theme.swift`.
 
 Each PR is app-only (no server or database change) and ships in the next TestFlight build.
+
+In practice the six steps landed as one PR (#57), so the app never shows half of each system. Old aliases are gone, and `scripts/design-lint.sh` runs in CI: it fails on fixed font sizes, raw text styles, heavy or black weights, raw corner radii, ad hoc springs, raw colours, off-grid spacing and short forms in copy. Deliberate artwork (emoji, avatars, share card texture) carries a `// fixed art` comment.
+
+## Buttons
+
+One family, all capsules: `.primary` (blue, one per screen outside the hero), `.secondary` (blue tint) and `.secondarySmall`, `.outline` (neutral), `.destructive` (with an icon), and `.onHero` / `.onHeroSecondary` on the electric blue card. All share the same press (scale 0.97, snappy) and a light tap haptic on Start.
