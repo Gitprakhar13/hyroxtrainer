@@ -215,7 +215,7 @@ private struct Controls: View {
             .accessibilityLabel(state.isPaused ? "Resume" : "Pause")
 
             Button(intent: NextWorkoutStepIntent(step: state.step)) {
-                HStack(spacing: 4) {
+                HStack(spacing: Metrics.space1) {
                     Text(state.isLast ? "Finish" : "Next")
                     Image(systemName: state.isLast ? "checkmark" : "arrow.right")
                 }
