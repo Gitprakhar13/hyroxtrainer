@@ -123,7 +123,10 @@ struct LiveTodayView: View {
     /// The week's seven days for the strip and the drop card.
     private func dayPlans(week: PlanWeek, today: LocalDay) -> [DayPlan] {
         let live = week.sessions.filter { $0.status != .removed }
-        let due = live.filter { $0.status == .planned }
+        // Only the strip's seven days count, so this line and the week bar
+        // agree (warm-up days before Monday aren't on the strip).
+        let weekEnd = week.startDate.adding(days: 7)
+        let due = live.filter { $0.status == .planned && $0.scheduledOn >= week.startDate && $0.scheduledOn < weekEnd }
         let doneCount = due.filter { app.plans.isLogged($0.id) }.count
         return (0..<7).map { offset in
             let d = week.startDate.adding(days: offset)

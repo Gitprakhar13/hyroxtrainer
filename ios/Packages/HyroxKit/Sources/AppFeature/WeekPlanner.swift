@@ -363,7 +363,8 @@ struct WeekPlanner: View {
                         dayTile(day, index: i)
                     }
                 }
-                WeekProgressBar(done: days.filter(\.done).count, due: days.filter { !$0.sessions.isEmpty }.count)
+                let counted = days.flatMap(\.sessions).filter { !($0.status?.hasPrefix("Skipped") ?? false) }
+                WeekProgressBar(done: counted.filter { $0.status != nil }.count, due: counted.count)
             }
         }
     }
@@ -381,15 +382,10 @@ struct WeekPlanner: View {
                     .foregroundStyle(day.done ? .white : day.kind.color)
                     .frame(width: 36, height: 36)
                     .background {
-                        // A finished day glows and sparkles, so the week reads
-                        // like a progress bar that celebrates.
+                        // A finished day is a solid green-to-teal tile, so the
+                        // week reads like a progress bar.
                         if day.done {
-                            ZStack {
-                                Celebrate.gradient
-                                SparkleField(count: 3, seed: index(of: day), maxSize: 7)
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .shadow(color: Palette.green.opacity(0.35), radius: 6, y: 2)
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Celebrate.gradient)
                         } else {
                             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(day.kind.tint)
                         }
@@ -408,8 +404,6 @@ struct WeekPlanner: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func index(of day: DayPlan) -> Int { days.firstIndex { $0.id == day.id } ?? 0 }
-
     // MARK: Day card
 
     private func dayCard(_ day: DayPlan) -> some View {
@@ -419,24 +413,33 @@ struct WeekPlanner: View {
                     .font(.system(.footnote, weight: .bold))
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
                 Spacer()
-                if day.done {
-                    Label("Done", systemImage: "checkmark.seal.fill")
-                        .font(.system(.footnote, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10).frame(minHeight: 26)
-                        .background(Celebrate.gradient, in: Capsule())
-                }
             }
 
-            Label {
-                Text(day.motivation).font(.system(.subheadline, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "sparkles").foregroundStyle(Palette.accent)
+            // One place says the day is done: the line of encouragement turns
+            // into a green banner with a seal, instead of three small markers.
+            if day.done {
+                Label {
+                    Text(day.motivation).font(.system(.headline, weight: .heavy))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 22, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Celebrate.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel("Done. \(day.motivation)")
+            } else {
+                Label {
+                    Text(day.motivation).font(.system(.subheadline, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "sparkles").foregroundStyle(Palette.accent)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             if day.sessions.isEmpty {
                 HStack(spacing: 12) {
@@ -551,48 +554,8 @@ enum Celebrate {
                                          startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-/// Twinkling sparkles scattered over a background. Still with Reduce Motion.
-struct SparkleField: View {
-    var count = 5
-    var seed = 0
-    var maxSize: CGFloat = 10
-    var color: Color = .white
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
-                let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    ForEach(0..<count, id: \.self) { i in
-                        let r = Self.spot(i, seed: seed)
-                        let twinkle = 0.5 + 0.5 * sin(t * (1.6 + r.speed) + r.phase)
-                        Image(systemName: "sparkle")
-                            .font(.system(size: maxSize * (0.55 + 0.45 * r.size), weight: .bold))
-                            .foregroundStyle(color)
-                            .opacity(reduceMotion ? 0.7 : 0.25 + 0.75 * twinkle)
-                            .scaleEffect(reduceMotion ? 1 : 0.7 + 0.4 * twinkle)
-                            .position(x: geo.size.width * r.x, y: geo.size.height * r.y)
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// A fixed, spread-out spot per sparkle, so they don't jump between frames.
-    static func spot(_ i: Int, seed: Int) -> (x: CGFloat, y: CGFloat, size: CGFloat, phase: Double, speed: Double) {
-        func f(_ k: Int) -> Double {
-            let v = sin(Double(i * 7919 + seed * 104_729 + k * 1_299_709)) * 43_758.5453
-            return v - v.rounded(.down)
-        }
-        return (0.12 + 0.76 * f(1), 0.12 + 0.76 * f(2), f(3), f(4) * 6.28, f(5) * 1.4)
-    }
-}
-
-/// "4 of 5 done this week" as a bar that fills green to teal and sparkles,
-/// with a cheer when the week is complete.
+/// "4 of 5 done this week" as a bar that fills green to teal, with a
+/// trophy when the week is complete.
 struct WeekProgressBar: View {
     let done: Int
     let due: Int
@@ -608,8 +571,8 @@ struct WeekProgressBar: View {
                         .font(.system(.subheadline, weight: .heavy))
                         .foregroundStyle(done > 0 ? Palette.greenText : Palette.textSecondary)
                     Spacer()
-                    if done > 0 {
-                        Image(systemName: done >= due ? "trophy.fill" : "sparkles")
+                    if done >= due {
+                        Image(systemName: "trophy.fill")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Celebrate.gradient)
                             .symbolEffect(.bounce, value: done)
@@ -619,13 +582,8 @@ struct WeekProgressBar: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Palette.fill)
                         if done > 0 {
-                            ZStack {
-                                Celebrate.gradient
-                                SparkleField(count: max(3, done * 2), seed: due, maxSize: 8)
-                            }
-                            .frame(width: max(14, geo.size.width * fraction))
-                            .clipShape(Capsule())
-                            .shadow(color: Palette.green.opacity(0.3), radius: 4, y: 1)
+                            Capsule().fill(Celebrate.gradient)
+                                .frame(width: max(12, geo.size.width * fraction))
                         }
                     }
                 }
@@ -638,44 +596,20 @@ struct WeekProgressBar: View {
     }
 }
 
-/// The finished state, right under the session title: a green-to-teal band
-/// with sparkles, so done reads as a win, not a footnote.
+/// What was logged, right under the session title: "Done · 30 min ·
+/// effort 4 of 10" on a light green line (grey when skipped). The day's
+/// green banner above does the celebrating.
 struct DoneBanner: View {
     let status: String
 
     private var skipped: Bool { status.hasPrefix("Skipped") }
-    private var partial: Bool { status.hasPrefix(LogStatus.partial.label) }
-    /// "30 min · effort 4 of 10" from "Done · 30 min · effort 4 of 10".
-    private var detail: String { status.components(separatedBy: " · ").dropFirst().joined(separator: " · ") }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: skipped ? "forward.fill" : "checkmark.seal.fill")
-                .font(.system(size: 24, weight: .bold))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(skipped ? "Skipped" : partial ? "Part of it done. It counts." : "Workout done")
-                    .font(.system(.headline, weight: .heavy))
-                if !detail.isEmpty {
-                    Text(detail).font(.system(.subheadline, weight: .semibold)).opacity(0.9)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(skipped ? Palette.textSecondary : .white)
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            if skipped {
-                RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).fill(Palette.fill)
-            } else {
-                ZStack {
-                    Celebrate.gradient
-                    SparkleField(count: 7, seed: 11, maxSize: 11)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-            }
-        }
-        .accessibilityElement(children: .combine)
+        Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
+            .font(.system(.subheadline, weight: .bold))
+            .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
+            .padding(.horizontal, 12).frame(minHeight: 36)
+            .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())
     }
 }
 
