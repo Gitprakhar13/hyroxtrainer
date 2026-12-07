@@ -1,59 +1,61 @@
 import ActivityKit
 import AppIntents
+import DesignSystem
 import SwiftUI
 import WidgetKit
 import WorkoutActivity
 
 /// The live workout on the lock screen and in the Dynamic Island: the step,
-/// its clock, what's next, and Pause and Next. Colours follow the workout
-/// screen's gradients (V4 blue, teal and green).
+/// its clock, what's next, and Pause and Next. Follows the design system:
+/// electric blue like the workout screen (deep blue for breaks), white
+/// expanded numbers, white Next button.
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             LockScreenView(title: context.attributes.workoutTitle, state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(WorkoutColors.base(context.state.look))
-                .activitySystemActionForegroundColor(.white)
+                .activitySystemActionForegroundColor(Palette.onHero)
         } dynamicIsland: { context in
             let state = context.state
             let stale = context.isStale
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(state.tag).font(.caption2.weight(.bold)).foregroundStyle(WorkoutColors.mint)
-                        Text(state.title).font(.headline.weight(.heavy)).lineLimit(1)
+                        Text(state.tag).font(Typo.micro).foregroundStyle(WorkoutColors.island)
+                        Text(state.title).font(Typo.headline).lineLimit(1)
                     }
-                    .padding(.leading, 4)
+                    .padding(.leading, Metrics.space1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     StepClock(state: state, isStale: stale)
-                        .font(.title2.weight(.heavy))
-                        .foregroundStyle(WorkoutColors.mint)
-                        .padding(.trailing, 4)
+                        .font(Typo.numberMedium)
+                        .foregroundStyle(WorkoutColors.island)
+                        .padding(.trailing, Metrics.space1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: Metrics.space2) {
                         StepBar(state: state, isStale: stale)
-                        HStack(spacing: 10) {
+                        HStack(spacing: Metrics.space3) {
                             UpNext(state: state, isStale: stale)
                             Spacer(minLength: 0)
                             Controls(state: state, isStale: stale, size: 40)
                         }
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, Metrics.space1)
                 }
             } compactLeading: {
                 Image(systemName: WorkoutColors.symbol(state))
-                    .foregroundStyle(WorkoutColors.mint)
+                    .foregroundStyle(WorkoutColors.island)
             } compactTrailing: {
                 StepClock(state: state, isStale: stale, compact: true)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(WorkoutColors.mint)
+                    .font(Typo.numberTiny)
+                    .foregroundStyle(WorkoutColors.island)
                     .frame(maxWidth: 48)
             } minimal: {
                 Image(systemName: WorkoutColors.symbol(state))
-                    .foregroundStyle(WorkoutColors.mint)
+                    .foregroundStyle(WorkoutColors.island)
             }
-            .keylineTint(WorkoutColors.mint)
+            .keylineTint(WorkoutColors.island)
         }
     }
 }
@@ -66,50 +68,50 @@ private struct LockScreenView: View {
     let isStale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                 Text(state.isFinished ? "Done" : state.tag)
-                    .font(.caption.weight(.bold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.white.opacity(0.2), in: Capsule())
-                Text(title).font(.caption.weight(.semibold)).opacity(0.85).lineLimit(1)
-                Spacer(minLength: 4)
-                ElapsedClock(state: state).font(.caption.weight(.bold)).opacity(0.85)
-                    .frame(width: 60, alignment: .trailing)
+                    .font(Typo.captionStrong)
+                    .padding(.horizontal, Metrics.space2).padding(.vertical, Metrics.space1)
+                    .background(Palette.onHeroFill, in: Capsule())
+                Text(title).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary).lineLimit(1)
+                Spacer(minLength: Metrics.space1)
+                ElapsedClock(state: state).font(Typo.numberTiny).foregroundStyle(Palette.onHeroSecondary)
+                    .frame(width: 64, alignment: .trailing)
             }
 
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: Metrics.space3) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.isFinished ? "Workout done!" : state.title)
-                        .font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(state.isFinished ? "Workout done" : state.title)
+                        .font(Typo.title3).lineLimit(1).minimumScaleFactor(0.8)
                     if state.isFinished {
-                        Text("Open the app to save it").font(.footnote).opacity(0.85)
+                        Text("Open the app to save it").font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     } else if !state.detail.isEmpty {
-                        Text(state.detail).font(.footnote).opacity(0.85).lineLimit(1)
+                        Text(state.detail).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary).lineLimit(1)
                     }
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: Metrics.space1)
                 if !state.isFinished {
                     VStack(alignment: .trailing, spacing: 0) {
                         StepClock(state: state, isStale: isStale)
-                            .font(.system(size: 30, weight: .heavy))
-                        Text(caption).font(.caption2.weight(.semibold)).opacity(0.8)
+                            .font(Typo.numberLarge)
+                        Text(caption).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                     }
                 }
             }
 
             if !state.isFinished {
                 StepBar(state: state, isStale: isStale)
-                HStack(spacing: 10) {
+                HStack(spacing: Metrics.space3) {
                     UpNext(state: state, isStale: isStale)
                     Spacer(minLength: 0)
                     Controls(state: state, isStale: isStale, size: 40)
                 }
             }
         }
-        .foregroundStyle(.white)
-        .padding(14)
-        .background(WorkoutColors.gradient(state.look))
+        .foregroundStyle(Palette.onHero)
+        .padding(Metrics.space4)
+        .background(WorkoutColors.base(state.look))
     }
 
     private var caption: String {
@@ -176,7 +178,7 @@ private struct StepBar: View {
             }
         }
         .progressViewStyle(.linear)
-        .tint(.white)
+        .tint(Palette.onHero)
         .labelsHidden()
     }
 }
@@ -188,8 +190,8 @@ private struct UpNext: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(isStale && !state.isPaused ? "Time's up · next" : "Up next")
-                .font(.caption2.weight(.bold)).opacity(0.75)
-            Text(state.upNext ?? "Finish and log").font(.footnote.weight(.semibold)).lineLimit(1)
+                .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+            Text(state.upNext ?? "Finish and log").font(Typo.subheadStrong).lineLimit(1)
         }
     }
 }
@@ -201,27 +203,27 @@ private struct Controls: View {
     let size: CGFloat
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Metrics.space2) {
             Button(intent: ToggleWorkoutPauseIntent(step: state.step)) {
                 Image(systemName: state.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(.white)
+                    .font(Typo.headline)
+                    .foregroundStyle(Palette.onHero)
                     .frame(width: size, height: size)
-                    .background(.white.opacity(0.22), in: Circle())
+                    .background(Palette.onHeroFill, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(state.isPaused ? "Resume" : "Pause")
 
             Button(intent: NextWorkoutStepIntent(step: state.step)) {
-                HStack(spacing: 4) {
+                HStack(spacing: Metrics.space1) {
                     Text(state.isLast ? "Finish" : "Next")
                     Image(systemName: state.isLast ? "checkmark" : "arrow.right")
                 }
-                .font(.system(size: size * 0.36, weight: .heavy))
-                .foregroundStyle(WorkoutColors.buttonText)
-                .padding(.horizontal, size * 0.4)
+                .font(Typo.subheadStrong)
+                .foregroundStyle(Palette.hero)
+                .padding(.horizontal, Metrics.space4)
                 .frame(height: size)
-                .background(.white, in: Capsule())
+                .background(Palette.onHero, in: Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -230,26 +232,14 @@ private struct Controls: View {
 
 // MARK: - Colours
 
-/// The workout screen's gradients (WorkoutView.background).
+/// Same colours as the live workout screen (WorkoutView): electric blue
+/// while working, deep blue for rest. The Dynamic Island is always dark, so
+/// its accents use the accent blue's dark value.
 enum WorkoutColors {
-    static let mint = Color(hex: 0x4FD8C8)
-    static let buttonText = Color(hex: 0x0A5BC4)
+    static let island = Palette.accent
 
-    static func stops(_ look: WorkoutActivityAttributes.Look) -> (UInt32, UInt32) {
-        switch look {
-        case .rest: (0x0A4A6E, 0x0B6F8F)
-        case .easy: (0x0A4FB8, 0x0A66D8)
-        case .blue: (0x0A66D8, 0x0E8FC9)
-        case .teal: (0x0B8478, 0x0FA89A)
-        }
-    }
-
-    static func base(_ look: WorkoutActivityAttributes.Look) -> Color { Color(hex: stops(look).0) }
-
-    static func gradient(_ look: WorkoutActivityAttributes.Look) -> LinearGradient {
-        let (a, b) = stops(look)
-        return LinearGradient(colors: [Color(hex: a), Color(hex: b)],
-                              startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1))
+    static func base(_ look: WorkoutActivityAttributes.Look) -> Color {
+        look == .rest ? Palette.heroDeep : Palette.hero
     }
 
     static func symbol(_ state: WorkoutActivityAttributes.ContentState) -> String {
@@ -257,13 +247,6 @@ enum WorkoutColors {
         if state.isPaused { return "pause.circle.fill" }
         if state.look == .rest { return "wind" }
         return state.seconds != nil ? "timer" : "figure.strengthtraining.traditional"
-    }
-}
-
-private extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
     }
 }
 
