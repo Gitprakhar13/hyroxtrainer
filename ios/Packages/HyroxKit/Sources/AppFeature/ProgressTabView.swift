@@ -235,7 +235,7 @@ struct StationDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Text("\(station.index + 1)").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                Text("\(station.index + 1)").font(.system(size: 16, weight: .heavy)).foregroundStyle(Palette.onAccent)
                     .frame(width: 40, height: 40)
                     .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {

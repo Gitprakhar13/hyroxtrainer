@@ -55,8 +55,11 @@ public enum Palette {
 
     /// One color per station, in race order: SkiErg, sled push, sled pull,
     /// burpee broad jumps, row, farmers carry, sandbag lunges, wall balls.
-    public static let stations: [Color] = [0x1E6FE0, 0x1688D8, 0x0E9FCB, 0x0BA8B5, 0x0FAE9C, 0x1AAF82, 0x26AC68, 0x2F9E4F]
-        .map { Color(hex: $0) }
+    /// Dark mode uses brighter steps so the ramp reads on black cards.
+    public static let stations: [Color] = zip(
+        [0x1E6FE0, 0x1688D8, 0x0E9FCB, 0x0BA8B5, 0x0FAE9C, 0x1AAF82, 0x26AC68, 0x2F9E4F],
+        [0x4C9AFF, 0x3FAEF0, 0x38C0E0, 0x3CCBCB, 0x42D3B4, 0x4AD89C, 0x55DA82, 0x5EDA6A]
+    ).map { Color(light: UInt32($0.0), dark: UInt32($0.1)) }
 
     /// Plan phases by type (base, build, peak, taper).
     public static func phase(_ type: String) -> Color {
@@ -78,12 +81,13 @@ public enum Palette {
         startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1)
     )
 
-    /// Cards (today's session): 135° blue to teal.
+    /// Cards (today's session): 135° blue to teal, a deeper shade in dark
+    /// mode so the card doesn't glare against black.
     public static let cardGradient = LinearGradient(
         stops: [
-            .init(color: Color(hex: 0x0A66D8), location: 0),
-            .init(color: Color(hex: 0x0E8FC9), location: 0.6),
-            .init(color: Color(hex: 0x0FA89A), location: 1),
+            .init(color: Color(light: 0x0A66D8, dark: 0x0A4FB8), location: 0),
+            .init(color: Color(light: 0x0E8FC9, dark: 0x0A78B0), location: 0.6),
+            .init(color: Color(light: 0x0FA89A, dark: 0x0B8A7E), location: 1),
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
