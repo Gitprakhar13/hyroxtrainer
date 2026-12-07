@@ -237,20 +237,20 @@ public struct PlanBlock: Codable, Identifiable, Equatable, Sendable {
     public var targetRpe: Int?
     public var notes: String?
 
-    /// "4 x 1000 m at 4:35/km", "3 x 10 at 40 kg", "20 min".
+    /// "4 x 1000 m at 4:35 per km", "3 x 10 at 40 kg", "20 min", in plain words.
     public var detail: String {
         var parts: [String] = []
         let dose: String? = {
             if let distanceM { return distanceM >= 1000 && distanceM % 100 == 0
                 ? String(format: "%g km", Double(distanceM) / 1000) : "\(distanceM) m" }
             if let reps { return "\(reps)" }
-            if let durationS { return durationS >= 60 ? "\(durationS / 60) min" : "\(durationS) s" }
+            if let durationS { return durationS >= 60 ? "\(durationS / 60) min" : "\(durationS) sec" }
             return nil
         }()
         if let dose { parts.append(sets.map { $0 > 1 ? "\($0) x \(dose)" : dose } ?? dose) }
-        if let targetPaceSKm { parts.append("at \(Pace.format(targetPaceSKm))/km") }
+        if let targetPaceSKm { parts.append("at \(Pace.format(targetPaceSKm)) per km") }
         if let loadKg, loadKg > 0 { parts.append(String(format: "%g kg", loadKg)) }
-        if let targetRpe, targetPaceSKm == nil { parts.append("RPE \(targetRpe)") }
+        if let targetRpe, targetPaceSKm == nil { parts.append("· \(Effort.label(targetRpe).lowercased())") }
         return parts.joined(separator: " ")
     }
 }

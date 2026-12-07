@@ -271,11 +271,11 @@ private extension Color {
     WorkoutLiveActivity()
 } contentStates: {
     WorkoutActivityAttributes.ContentState(
-        step: 2, stepCount: 12, tag: "Round 2 of 6", title: "Jog", detail: "at 6:30/km", amount: nil,
+        step: 2, stepCount: 12, tag: "Round 2 of 6", title: "Jog", detail: "at 6:30 per km", amount: nil,
         amountCaption: nil, stepStartedAt: .now, seconds: 90, elapsedFrom: .now.addingTimeInterval(-420),
         pausedAt: nil, upNext: "Walk · 1:30", isLast: false, isFinished: false, look: .blue)
     WorkoutActivityAttributes.ContentState(
-        step: 5, stepCount: 12, tag: "Set 2 of 3", title: "Goblet squat", detail: "16 kg · RPE 7", amount: "10",
+        step: 5, stepCount: 12, tag: "Set 2 of 3", title: "Goblet squat", detail: "16 kg · Hard effort (7 of 10)", amount: "10",
         amountCaption: "reps", stepStartedAt: .now, seconds: nil, elapsedFrom: .now.addingTimeInterval(-900),
         pausedAt: nil, upNext: "Rest · 1:00", isLast: false, isFinished: false, look: .teal)
 }

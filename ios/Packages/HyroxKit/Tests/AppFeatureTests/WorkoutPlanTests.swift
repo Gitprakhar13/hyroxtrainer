@@ -25,7 +25,7 @@ final class WorkoutPlanTests: XCTestCase {
         XCTAssertEqual(walks.count, 7)
         XCTAssertTrue(walks.allSatisfy { $0.title == "Walk" && $0.seconds == 90 })
         // The walk sentence became its own step; the rest of the note stays.
-        XCTAssertEqual(jogs[0].detail, "RPE 4. Talk-test pace: you can speak in full sentences")
+        XCTAssertEqual(jogs[0].detail, "Easy effort (4 of 10). Talk-test pace: you can speak in full sentences")
     }
 
     func testThirtySecondRestOnlyWhenTheExerciseChanges() {

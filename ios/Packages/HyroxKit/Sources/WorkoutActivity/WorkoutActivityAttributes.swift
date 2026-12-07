@@ -27,7 +27,7 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
         /// "Round 3 of 8", "Set 2 of 3", "Rest".
         public var tag: String
         public var title: String
-        /// "16 kg · RPE 7", or empty.
+        /// "16 kg · Hard effort (7 of 10)", or empty.
         public var detail: String
         /// For a step without a clock: "10" over "reps".
         public var amount: String?

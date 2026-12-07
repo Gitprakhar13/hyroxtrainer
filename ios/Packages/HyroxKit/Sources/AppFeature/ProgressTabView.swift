@@ -452,7 +452,7 @@ struct HistoryCard: View {
         var parts = [log.completedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())]
         if log.status != .completed { parts.append(log.status.label) }
         if let m = log.durationMinutes { parts.append("\(m) min") }
-        if let rpe = log.rpe { parts.append("RPE \(rpe)") }
+        if let rpe = log.rpe { parts.append(Effort.short(rpe)) }
         if log.painFlag { parts.append("pain noted") }
         return parts.joined(separator: " · ")
     }

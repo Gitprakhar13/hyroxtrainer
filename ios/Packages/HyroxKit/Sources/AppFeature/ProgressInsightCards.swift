@@ -176,7 +176,7 @@ struct EasyRunningCard: View {
                 Text(insights.easyCaption).font(.system(.subheadline, weight: .semibold))
                     .foregroundStyle(insights.easyTone == .watch ? Palette.cautionText : Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Easy running grows the engine that carries you through 8 × 1 km. Keep it under \(insights.easyCapBPM) bpm, walking when you need to. Hard days stay hard.")
+                Text("Easy running grows the engine that carries you through 8 × 1 km. Keep your heart rate under \(insights.easyCapBPM), walking when you need to. Hard days stay hard.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -286,7 +286,7 @@ struct FitnessSignalCard: View {
                     .foregroundStyle(Palette.recovery)
                     .symbolSize(90)
                     .annotation(position: .top, alignment: .trailing) {
-                        Text("\(Int(last.value.rounded())) bpm").font(.system(.caption, weight: .heavy))
+                        Text("\(Int(last.value.rounded())) a minute").font(.system(.caption, weight: .heavy))
                     }
             }
         }
@@ -531,12 +531,12 @@ struct FiveKSheet: View {
                     }
                     .fiveKPickerStyle()
                     Picker("Seconds", selection: $seconds) {
-                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d s", $0)).tag($0) }
+                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d sec", $0)).tag($0) }
                     }
                     .fiveKPickerStyle()
                 }
                 .frame(height: 170)
-                Text("That's \(Pace.format((minutes * 60 + seconds) / 5))/km.")
+                Text("That's \(Pace.format((minutes * 60 + seconds) / 5)) per km.")
                     .font(.system(.subheadline, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity)
                 if let failed {

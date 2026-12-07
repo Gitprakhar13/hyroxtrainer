@@ -34,7 +34,7 @@ struct CoachCard: View {
                 IconTile("figure.run.circle.fill", color: Palette.accent, tint: Palette.blueTint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Let your coach adapt your plan").font(Typo.headline).foregroundStyle(Palette.textPrimary)
-                    Text("Share a daily summary of sleep, HRV and resting heart rate.")
+                    Text("Share a daily summary of sleep, heart rate variability and resting heart rate.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
@@ -113,8 +113,8 @@ struct SuggestionCard: View {
                             Text("+\(more) more").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
                         }
                     }
-                    Text(suggestion.title).font(.system(.headline, weight: .heavy))
-                    Text(suggestion.reason).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    Text(PlainWords.clean(suggestion.title)).font(.system(.headline, weight: .heavy))
+                    Text(PlainWords.clean(suggestion.reason)).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let line = suggestion.affectsLine {
                         Label(line, systemImage: "calendar").font(Typo.caption).foregroundStyle(Palette.textSecondary)

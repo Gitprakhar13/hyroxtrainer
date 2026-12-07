@@ -50,7 +50,7 @@ struct SessionSheetModel: Identifiable, Equatable {
     var headerLine: String {
         var parts = [dayLabel]
         if minutes > 0 { parts.append("\(minutes) min") }
-        if let rpe { parts.append("RPE \(rpe)") }
+        if let rpe { parts.append(Effort.label(rpe)) }
         if !moves.isEmpty { parts.append("\(moves.count) move\(moves.count == 1 ? "" : "s")") }
         return parts.joined(separator: " · ")
     }
@@ -74,8 +74,11 @@ struct SessionSheet: View {
     /// Your own upcoming session, when you have a training partner: shows
     /// Train Together, which invites them to it.
     var trainTogether: PlannedSession? = nil
+    /// Where the sheet opens: Move and Skip on the Today card open it
+    /// straight to their picker; With a Friend straight to the invite.
+    var initialMode: Mode = .actions
 
-    private enum Mode { case actions, move, skip }
+    enum Mode { case actions, move, skip, invite }
     @State private var inviting = false
     @State private var mode: Mode = .actions
     @State private var chosenDay: LocalDay?
@@ -94,7 +97,7 @@ struct SessionSheet: View {
                 Divider().overlay(Palette.separator)
                 ZStack {
                     switch mode {
-                    case .actions: actions.transition(slide)
+                    case .actions, .invite: actions.transition(slide)
                     case .move: movePicker.transition(slide)
                     case .skip: skipPicker.transition(slide)
                     }
@@ -112,6 +115,9 @@ struct SessionSheet: View {
         .presentationCornerRadius(28)
         .sheet(isPresented: $inviting) {
             if let trainTogether { TrainInviteSheet(session: trainTogether) }
+        }
+        .onAppear {
+            if initialMode == .invite { inviting = trainTogether != nil } else { mode = initialMode }
         }
     }
 
@@ -375,12 +381,12 @@ extension SessionSheetModel {
         let moves = session.blocks.sorted { $0.position < $1.position }.map { b in
             MoveCard(id: b.id.uuidString, name: b.label, amount: Self.amount(b), target: Self.target(b),
                      exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session),
-                     notes: b.notes.flatMap { $0.isEmpty ? nil : $0 })
+                     notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }))
         }
         self.init(
             id: session.id.uuidString, title: session.title, kind: session.kind,
             dayLabel: session.scheduledOn.date().formatted(.dateTime.weekday(.wide)),
-            minutes: session.targetMinutes, rpe: session.targetRpe, moves: moves, why: session.rationale,
+            minutes: session.targetMinutes, rpe: session.targetRpe, moves: moves, why: PlainWords.clean(session.rationale),
             canStart: !isDone && session.status == .planned,
             moveOptions: isDone ? [] : Self.moveOptions(for: session, plan: plan),
             canEdit: !isDone)
@@ -403,18 +409,19 @@ extension SessionSheetModel {
         }
     }
 
+    /// "3 sets of 10 reps", "8 rounds of 1 min", "4 rounds of 50 m", "8 km".
     static func amount(_ b: PlanBlock) -> String {
-        let sets = b.sets.map { "\($0) × " } ?? ""
-        if let reps = b.reps { return "\(sets)\(reps) reps" }
-        if let m = b.distanceM { return m >= 1000 && m % 100 == 0 ? "\(sets)\(Double(m) / 1000) km".replacingOccurrences(of: ".0 km", with: " km") : "\(sets)\(m) m" }
-        if let s = b.durationS { return s >= 120 ? "\(sets)\(s / 60) min" : "\(sets)\(s) s" }
-        return b.detail
+        let sets = b.sets.flatMap { $0 > 1 ? $0 : nil }
+        if let reps = b.reps { return sets.map { "\($0) sets of \(reps) reps" } ?? "\(reps) reps" }
+        let dose: String? = b.distanceM.map(WorkoutPlan.distance) ?? b.durationS.map(StepMetric.duration)
+        guard let dose else { return PlainWords.clean(b.detail) }
+        return sets.map { "\($0) rounds of \(dose)" } ?? dose
     }
 
     static func target(_ b: PlanBlock) -> String? {
         if let kg = b.loadKg, kg > 0 { return "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg" }
-        if let pace = b.targetPaceSKm { return "\(Pace.format(pace)) /km" }
-        if let rpe = b.targetRpe { return "RPE \(rpe)" }
+        if let pace = b.targetPaceSKm { return "\(Pace.format(pace)) per km" }
+        if let rpe = b.targetRpe { return Effort.label(rpe) }
         return nil
     }
 

@@ -98,7 +98,7 @@ final class ProgressInsightsTests: XCTestCase {
         XCTAssertEqual(i.lines.map(\.kind), [.working, .watch, .next])
         XCTAssertEqual(i.lines[0].text, "2 of 5 sessions done this week.")
         XCTAssertEqual(i.lines[1].text, "Your runs are too hard. Only 15% was easy.")
-        XCTAssertEqual(i.lines[2].text, "Today's run/walk intervals, under 133 bpm.")
+        XCTAssertEqual(i.lines[2].text, "Today's run/walk intervals, heart rate under 133.")
         XCTAssertEqual(i.easyCaption, "Gap to close: about 65 points.")
     }
 
@@ -113,10 +113,10 @@ final class ProgressInsightsTests: XCTestCase {
 
     func testRisingRestingHeartRateIsAWatch() {
         let i = insights(fitness(rhr: [60, 60, 61, 67]))
-        XCTAssertEqual(i.fitnessVerdict, "Up 7 bpm")
+        XCTAssertEqual(i.fitnessVerdict, "Up 7 beats a minute")
         XCTAssertEqual(i.fitnessTone, .watch)
-        XCTAssertEqual(i.lines.first { $0.kind == .watch }?.text, "Resting heart rate is up 7 bpm. Sleep well and keep today easy.")
-        XCTAssertEqual(i.extraSignals.first, "HRV 40 ms, normal for you")
+        XCTAssertEqual(i.lines.first { $0.kind == .watch }?.text, "Resting heart rate is up 7 beats a minute. Sleep well and keep today easy.")
+        XCTAssertEqual(i.extraSignals.first, "Heart rate variability 40 ms, normal for you")
     }
 
     func testWithoutHealthTheCardsAskForIt() {

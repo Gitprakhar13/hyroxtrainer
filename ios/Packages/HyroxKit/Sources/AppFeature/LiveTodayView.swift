@@ -8,7 +8,14 @@ struct LiveTodayView: View {
     let plan: PlanTree
     @State private var logging: LogTarget?
     @State private var workout: WorkoutPlan?
-    @State private var open: PlannedSession?
+    @State private var open: OpenSession?
+
+    /// A session's sheet, opened straight to Move, Skip or the invite.
+    struct OpenSession: Identifiable {
+        var session: PlannedSession
+        var mode: SessionSheet.Mode
+        var id: UUID { session.id }
+    }
 
     /// A session to log, with minutes from a finished workout if there was one.
     struct LogTarget: Identifiable {
@@ -51,7 +58,8 @@ struct LiveTodayView: View {
                             isDone: { app.plans.isLogged($0.id) },
                             onStart: { workout = WorkoutPlan(session: $0) },
                             onLog: { logging = LogTarget(session: $0) },
-                            onOpen: { open = $0 })
+                            canInvite: { app.social.canInvite(to: $0) },
+                            onAction: { open = OpenSession(session: $0, mode: $1) })
                     .riseIn(delay: 0.42)
             } else if let week {
                 WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
@@ -62,8 +70,10 @@ struct LiveTodayView: View {
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         logging = LogTarget(session: session)
                     }
-                }, onOpen: { id in
-                    open = week.sessions.first { $0.id.uuidString == id }
+                }, onAction: { id, mode in
+                    if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
+                        open = OpenSession(session: session, mode: mode)
+                    }
                 })
                 .riseIn(delay: 0.42)
                 if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.56) }
@@ -83,7 +93,8 @@ struct LiveTodayView: View {
             await app.coach.refresh()
         }
         .sheet(item: $logging) { LogSessionSheet(session: $0.session, minutes: $0.minutes) }
-        .sheet(item: $open) { session in
+        .sheet(item: $open) { opened in
+            let session = opened.session
             if let week = plan.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) {
                 SessionSheet(
                     model: SessionSheetModel(session: session, week: week, plan: plan, isDone: app.plans.isLogged(session.id)),
@@ -100,7 +111,8 @@ struct LiveTodayView: View {
                         Task { await app.plans.skip(session, reason: reason.rawValue) }
                     },
                     onClose: { open = nil },
-                    trainTogether: app.social.canInvite(to: session) ? session : nil)
+                    trainTogether: app.social.canInvite(to: session) ? session : nil,
+                    initialMode: opened.mode)
             }
         }
         .workoutCover(item: $workout) { running in
@@ -124,7 +136,9 @@ struct LiveTodayView: View {
                     id: session.id.uuidString, title: session.title, kind: session.kind, minutes: session.targetMinutes,
                     chips: session.blocks.prefix(4).map(\.label), rationale: session.rationale, status: state,
                     canStart: isToday && state == nil, canLog: (isToday || isPast) && state == nil,
-                    steps: DayStep.steps(for: session))
+                    steps: DayStep.steps(for: session),
+                    canEdit: !isPast && state == nil && session.status == .planned,
+                    canInvite: !isPast && state == nil && app.social.canInvite(to: session))
             }
             let first = sessions.first
             let context = Motivation.Context(
@@ -175,7 +189,7 @@ struct LiveTodayView: View {
 
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
         if let log {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · RPE \($0)" } ?? "")"
+            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) min" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
         if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) {
             return "Done · syncs when you're online"
@@ -214,7 +228,8 @@ struct PrePlanCard: View {
     var isDone: (PlannedSession) -> Bool = { _ in false }
     var onStart: (PlannedSession) -> Void = { _ in }
     var onLog: (PlannedSession) -> Void = { _ in }
-    var onOpen: (PlannedSession) -> Void
+    var canInvite: (PlannedSession) -> Bool = { _ in false }
+    var onAction: (PlannedSession, SessionSheet.Mode) -> Void
 
     var body: some View {
         let days = today.days(until: start)
@@ -243,14 +258,15 @@ struct PrePlanCard: View {
                 }
             }
             ForEach(warmups) { warmup in
-                sessionSummary(warmup)
+                SessionHeader(title: warmup.title, kind: warmup.kind, minutes: warmup.targetMinutes,
+                              exercises: warmup.blocks.count)
                 if isDone(warmup) {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .font(.headline).foregroundStyle(Palette.greenText)
                 } else {
-                    Button { onStart(warmup) } label: { Label("Start Workout", systemImage: "play.fill") }
-                        .buttonStyle(.primary)
+                    StartWorkoutButton { onStart(warmup) }
                 }
+                SessionSteps(steps: DayStep.steps(for: warmup))
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
                         Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
@@ -265,26 +281,14 @@ struct PrePlanCard: View {
                 Divider().overlay(Palette.separator)
                 Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
                     .font(.system(.footnote, weight: .semibold)).foregroundStyle(Palette.textSecondary)
-                sessionSummary(session)
+                SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
+                              exercises: session.blocks.count)
+                SessionSteps(steps: DayStep.steps(for: session))
+                SessionActions(canInvite: canInvite(session)) { onAction(session, $0) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func sessionSummary(_ session: PlannedSession) -> some View {
-        HStack(spacing: 12) {
-            IconTile(session.kind.symbol, color: session.kind.color, tint: session.kind.tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(.system(.title3, weight: .heavy))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(PlannedSessionRow.meta(session)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-            }
-            Spacer(minLength: 0)
-            OptionsButton { onOpen(session) }
-        }
-        SessionSteps(steps: DayStep.steps(for: session))
     }
 }

@@ -31,7 +31,7 @@ struct LogSessionSheet: View {
                         KindBadge(session.kind, size: 40)
                         VStack(alignment: .leading) {
                             Text(session.title).font(Typo.headline)
-                            Text("Planned \(session.targetMinutes) min\(session.targetRpe.map { ", RPE \($0)" } ?? "")")
+                            Text("Planned \(session.targetMinutes) min\(session.targetRpe.map { ", \(Effort.label($0).lowercased())" } ?? "")")
                                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
@@ -46,9 +46,9 @@ struct LogSessionSheet: View {
                     Section("Effort") {
                         Stepper("\(minutes) min", value: $minutes, in: 1...300, step: 5)
                         VStack(alignment: .leading) {
-                            Text("How hard: RPE \(Int(rpe)) · \(Self.rpeWord(Int(rpe)))")
+                            Text("How hard: \(Self.rpeWord(Int(rpe))), \(Int(rpe)) of 10")
                             Slider(value: $rpe, in: 1...10, step: 1)
-                                .accessibilityValue("RPE \(Int(rpe))")
+                                .accessibilityValue("\(Self.rpeWord(Int(rpe))), effort \(Int(rpe)) of 10")
                         }
                     }
                 }

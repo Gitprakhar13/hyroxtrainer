@@ -322,6 +322,13 @@ def _program_change(from_date: date, **adjust) -> dict:
     return {"op": "regenerate", "from_date": from_date.isoformat(), **adjust}
 
 
+def _vs_week(pct: float) -> str:
+    """-22 -> "22% below your week", in words for the athlete."""
+    if round(pct) == 0:
+        return "level with your week"
+    return f"{abs(pct):.0f}% {'below' if pct < 0 else 'above'} your week"
+
+
 def _pct(x: float) -> str:
     return f"{abs(round(x * 100))}%"
 
@@ -369,7 +376,7 @@ def evaluate(state: AthleteState, trigger: str, plan: PlanContext,
         rows = [r for r in upcoming(today, tomorrow)
                 if r.type in HARD_RUN_TYPES or (r.target_rpe or 0) >= 7]
         if rows:
-            detail = (f" (HRV {state.hrv_vs_baseline_pct:+.0f}% vs your week)"
+            detail = (f" (heart rate variability {_vs_week(state.hrv_vs_baseline_pct)})"
                       if state.hrv_vs_baseline_pct is not None else "")
             drafts.append(Draft(
                 "W1", "safety", "today", "Take it easy today",
@@ -388,16 +395,16 @@ def evaluate(state: AthleteState, trigger: str, plan: PlanContext,
         if rows:
             why = []
             if state.hrv_vs_baseline_pct is not None and state.hrv_vs_baseline_pct <= -cfg.hrv_drop_pct:
-                why.append(f"HRV {state.hrv_vs_baseline_pct:+.0f}% vs your week")
+                why.append(f"heart rate variability {_vs_week(state.hrv_vs_baseline_pct)}")
             if state.rhr_vs_baseline_bpm is not None and state.rhr_vs_baseline_bpm >= cfg.rhr_rise_bpm:
-                why.append(f"resting HR {state.rhr_vs_baseline_bpm:+.0f} bpm")
+                why.append(f"resting heart rate up {state.rhr_vs_baseline_bpm:.0f} beats a minute")
             if state.sleep_minutes_today is not None and state.sleep_minutes_today < cfg.short_sleep_minutes:
                 why.append(f"{state.sleep_minutes_today / 60:.1f} h of sleep")
             detail = f" ({', '.join(why)})" if why else ""
             drafts.append(Draft(
                 "W3", "safety", "today", "Ease today's session",
                 f"Your recovery is a little low today{detail}, so keep the session but make it "
-                f"{_pct(1 - cfg.amber_scale_factor)} shorter and no harder than RPE {cfg.amber_rpe_cap}.",
+                f"{_pct(1 - cfg.amber_scale_factor)} shorter and no harder than effort {cfg.amber_rpe_cap} out of 10.",
                 _ease_change(rows, cfg.amber_scale_factor, cfg.amber_rpe_cap),
                 today, rows[-1].day, len(rows), 1,
                 {"hrv_vs_baseline_pct": state.hrv_vs_baseline_pct,
