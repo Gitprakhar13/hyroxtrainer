@@ -55,8 +55,8 @@ final class SessionSheetTests: XCTestCase {
             PlanBlock(id: UUID(), position: 1, exerciseId: "x", label: "X", sets: sets, reps: reps, distanceM: m,
                       durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: nil, notes: nil)
         }
-        XCTAssertEqual(SessionSheetModel.amount(block(sets: 4, m: 50)), "4 × 50 m")
-        XCTAssertEqual(SessionSheetModel.amount(block(sets: 3, reps: 10)), "3 × 10 reps")
+        XCTAssertEqual(SessionSheetModel.amount(block(sets: 4, m: 50)), "4 rounds of 50 m")
+        XCTAssertEqual(SessionSheetModel.amount(block(sets: 3, reps: 10)), "3 sets of 10 reps")
         XCTAssertEqual(SessionSheetModel.amount(block(m: 8000)), "8 km")
         XCTAssertEqual(SessionSheetModel.target(block(kg: 24)), "24 kg")
     }
@@ -73,13 +73,15 @@ final class SessionSheetTests: XCTestCase {
         let steps = DayStep.steps(for: session)
         XCTAssertEqual(steps.count, 7, "nothing is cut off at four")
         XCTAssertEqual(steps.map(\.name), ["Jog"] + (1...6).map { "Part \($0)" })
-        XCTAssertEqual(steps[0].amount, "8 × 60 s")
-        XCTAssertEqual(steps[0].target, "RPE 4")
-        XCTAssertEqual(steps[0].notes, "Walk 90 s after each jog")
+        XCTAssertEqual(steps[0].amount, "8 rounds of 1 min")
+        XCTAssertEqual(steps[0].target, "Easy effort (4 of 10)")
+        XCTAssertEqual(steps[0].notes, "Walk 90 sec after each jog")
+        XCTAssertEqual(steps[0].metrics.map(\.value), ["8", "1 min", "Easy"])
+        XCTAssertEqual(steps[0].metrics.map(\.caption), ["rounds", "each round", "effort 4 of 10"])
         // A pace-only block shows the pace once, not as its amount too.
         session.blocks = [block(1, "Tempo", pace: 330)]
         XCTAssertEqual(DayStep.steps(for: session).first?.amount, "")
-        XCTAssertEqual(DayStep.steps(for: session).first?.target, "5:30 /km")
+        XCTAssertEqual(DayStep.steps(for: session).first?.target, "5:30 per km")
     }
 
     func testCountdownRingFillsWithThePlansWeeks() {

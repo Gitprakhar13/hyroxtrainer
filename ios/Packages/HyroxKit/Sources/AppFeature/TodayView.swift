@@ -126,7 +126,7 @@ enum RaceStrip {
 
 // MARK: - Chips
 
-/// Wrapping white-on-gradient chips.
+/// Wrapping chips, for a session with no exercise list.
 struct FlowChips: View {
     let chips: [String]
 
@@ -144,7 +144,7 @@ struct FlowChips: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 28)
-                .background(.white.opacity(0.18), in: Capsule())
+                .background(Palette.fill, in: Capsule())
         }
     }
 }

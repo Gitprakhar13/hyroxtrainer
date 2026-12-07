@@ -100,7 +100,7 @@ def test_red_readiness_swaps_todays_hard_session():
     up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
     out = evaluate(state(readiness="red", hrv_vs_baseline_pct=-22.0), "daily", ctx(up))
     assert out[0].rule_id == "W1" and out[0].change["session_ids"] == [up[0].id]
-    assert "HRV -22%" in out[0].reason
+    assert "heart rate variability 22% below your week" in out[0].reason
     # Easy day: nothing to swap.
     assert evaluate(state(readiness="red"), "daily", ctx([planned(TODAY, "easy_run")])) == []
 
@@ -240,7 +240,8 @@ def test_amber_readiness_eases_todays_hard_session():
     [w3] = out
     assert w3.rule_id == "W3" and w3.group == "safety" and w3.scope == "today"
     assert w3.change == {"op": "scale", "factor": 0.8, "rpe_cap": 6, "session_ids": [up[0].id]}
-    assert "HRV -18%" in w3.reason and "5.2 h of sleep" in w3.reason and "RPE 6" in w3.reason
+    assert "heart rate variability 18% below your week" in w3.reason and "5.2 h of sleep" in w3.reason
+    assert "effort 6 out of 10" in w3.reason and "RPE" not in w3.reason
     # An easy day needs no change.
     assert evaluate(state(readiness="amber"), "daily", ctx([planned(TODAY, "easy_run", 40, 4)])) == []
 

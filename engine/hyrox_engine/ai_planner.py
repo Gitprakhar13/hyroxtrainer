@@ -98,7 +98,7 @@ def detail_schema(exercise_ids: list[str]) -> dict:
             "target_pace_s_km": _int("Seconds per km; only when the athlete has a pace basis", True),
             "target_rpe": _int("Effort 1 to 10", True),
             "notes": {"type": "STRING", "nullable": True,
-                      "description": "Rest between pieces and one coaching cue, e.g. 'Walk 90 s after each jog.'"},
+                      "description": "Rest between pieces and one coaching cue, e.g. 'Walk 90 seconds after each jog.'"},
         },
         "required": ["exercise_id", "label"],
         "propertyOrdering": ["exercise_id", "label", "sets", "reps", "distance_m", "duration_s", "load_kg",
@@ -129,7 +129,7 @@ sled pull 50 m, burpee broad jumps 80 m, row 1000 m, farmers carry 200 m, sandba
 
 How you coach:
 - Start where the athlete is today, not where they will be. A beginner who can't run
-  20 minutes starts with jog/walk intervals (for example 8 rounds of 1 min jog and 90 s walk)
+  20 minutes starts with jog/walk intervals (for example 8 rounds of 1 minute jog and 90 seconds walk)
   and builds to non-stop running over weeks. Never give a beginner a long non-stop run early.
 - Build gradually: weekly running time rises at most about 15%, hard sessions come only
   once the base is there, every 4th week is lighter, the last 1 to 2 weeks taper.
@@ -144,6 +144,9 @@ How you coach:
   recovery session can be mostly mobility.
 - Write for the athlete: plain, warm, specific. Every session gets a description of what to
   do, how it should feel and why it matters at this point in the plan.
+- Athlete-facing text (titles, descriptions, notes) uses no short forms or jargon: never
+  write RPE, HR, HRV, bpm, EMOM or AMRAP. Say "easy effort, 4 out of 10", "heart rate",
+  "90 seconds" or "every minute on the minute" instead. Effort goes in target_rpe as a number.
 - Follow the hard rules you are given exactly. The plan is checked by software and
   rejected if any rule is broken.
 """
@@ -427,7 +430,7 @@ class GeminiPlanner:
                 "and steps. Keep each session's date, type, minutes and RPE from the outline.\n"
                 "Steps: a warm-up, the main work, a cool-down where it fits. Repeats are one step with "
                 "sets = rounds, the work as duration_s or distance_m, and the rest in notes (for example "
-                "'Walk 90 s after each jog'). Strength steps give sets, reps and a load hint in notes "
+                "'Walk 90 seconds after each jog'). Strength steps give sets, reps and a load hint in notes "
                 "('a weight you could lift 3 more times'). Walking, stretching and rest steps have "
                 "exercise_id null.\n\n"
                 f"Athlete:\n{json.dumps(brief, indent=1)}\n\n"

@@ -131,13 +131,13 @@ public extension ProgressInsights {
         if let hrv = fitness?.hrv, let last = hrv.last {
             let avg = hrv.map(\.value).reduce(0, +) / Double(hrv.count)
             let words = hrv.count < 3 ? "" : last.value < avg * 0.85 ? ", lower than usual" : last.value > avg * 1.15 ? ", higher than usual" : ", normal for you"
-            extras.append("HRV \(Int(last.value.rounded())) ms\(words)")
+            extras.append("Heart rate variability \(Int(last.value.rounded())) ms\(words)")
         }
         if let vo2 = fitness?.vo2Max.last {
-            extras.append(String(format: "VO2 max %.1f", vo2.value))
+            extras.append(String(format: "Cardio fitness (VO₂ max) %.1f", vo2.value))
         }
         if let fitness, let pace = fitness.paceAtReferenceHR.last {
-            extras.append("Pace at \(fitness.referenceHeartRate) bpm: \(Pace.format(Int(pace.value.rounded())))/km")
+            extras.append("Pace at a heart rate of \(fitness.referenceHeartRate): \(Pace.format(Int(pace.value.rounded()))) per km")
         }
 
         // Station practice.
@@ -178,7 +178,7 @@ public extension ProgressInsights {
         } else if let e = latestEasy, e.share >= easyTarget {
             lines.append(Line(kind: .working, text: "Your runs are mostly easy (\(percent(e.share))). Just right."))
         } else if let d = rhrDelta, d <= -2 {
-            lines.append(Line(kind: .working, text: "Resting heart rate is down \(Int(-d)) bpm. Your engine is growing."))
+            lines.append(Line(kind: .working, text: "Resting heart rate is down \(Int(-d)) beats a minute. Your engine is growing."))
         } else if streak >= 2 {
             lines.append(Line(kind: .working, text: "\(streak)-week streak. Keep it rolling."))
         } else if doneThisWeek > 0 {
@@ -186,7 +186,7 @@ public extension ProgressInsights {
                 ? "\(doneThisWeek) of \(summary.thisWeekPlanned) sessions done this week." : "\(doneThisWeek) sessions done this week."))
         }
         if let d = rhrDelta, d >= 5 {
-            lines.append(Line(kind: .watch, text: "Resting heart rate is up \(Int(d)) bpm. Sleep well and keep today easy."))
+            lines.append(Line(kind: .watch, text: "Resting heart rate is up \(Int(d)) beats a minute. Sleep well and keep today easy."))
         } else if let e = latestEasy, e.share < easyWatch {
             lines.append(Line(kind: .watch, text: "Your runs are too hard. Only \(percent(e.share)) was easy."))
         } else if summary.thisWeekPlanned > 0, plannedSoFar - doneThisWeek >= 2 {
@@ -198,7 +198,7 @@ public extension ProgressInsights {
             let when = next.scheduledOn == today ? "Today's" : next.scheduledOn == today.adding(days: 1, calendar: calendar)
                 ? "Tomorrow's" : "\(next.scheduledOn.weekdayLong(calendar: calendar))'s"
             var text = "\(when) \(next.title.lowercasedFirst)"
-            if next.kind == .run, let e = latestEasy, e.share < easyTarget { text += ", under \(cap) bpm" }
+            if next.kind == .run, let e = latestEasy, e.share < easyTarget { text += ", heart rate under \(cap)" }
             lines.append(Line(kind: .next, text: text + "."))
         } else if plan != nil {
             lines.append(Line(kind: .next, text: "Nothing left in this plan. Time to pick your next goal."))
@@ -253,17 +253,17 @@ public extension ProgressInsights {
             return (nil, "Wear your Apple Watch overnight and your resting heart rate shows up here.", .info, nil)
         }
         guard points.count >= 3 else {
-            return ("\(Int(last.value.rounded())) bpm", "A few more weeks and this shows your trend. Lower is fitter.", .info, nil)
+            return ("\(Int(last.value.rounded())) beats a minute", "A few more weeks and this shows your trend. Lower is fitter.", .info, nil)
         }
         let base = points.dropLast().map(\.value).reduce(0, +) / Double(points.count - 1)
         let delta = (last.value - base).rounded()
         if delta >= 5 {
-            return ("Up \(Int(delta)) bpm", "Higher than your usual. Could be tiredness, stress or a cold. Take an easy day.", .watch, delta)
+            return ("Up \(Int(delta)) beats a minute", "Higher than your usual. Could be tiredness, stress or a cold. Take an easy day.", .watch, delta)
         }
         if delta <= -2 {
-            return ("Down \(Int(-delta)) bpm", "Lower than your usual. Your aerobic engine is growing.", .good, delta)
+            return ("Down \(Int(-delta)) beats a minute", "Lower than your usual. Your aerobic engine is growing.", .good, delta)
         }
-        return ("Steady", "As your engine grows this should drift down a few bpm by race day.", .info, delta)
+        return ("Steady", "As your engine grows this should drift down a few beats a minute by race day.", .info, delta)
     }
 
     static func showingUp(bars: [WeekBar], plannedSoFar: Int, doneThisWeek: Int) -> Pillar {
@@ -431,8 +431,8 @@ public extension ProgressInsights {
             easyWeeks: zip(weeks, shares).map { EasyWeek(weekStart: $0, share: $1, minutes: 120) },
             easyCaption: "In the target zone. Keep easy days easy.", easyTone: .good, easyCapBPM: 133,
             restingHR: zip(weeks, rhr).map { FitnessSnapshot.Point(date: $0, value: $1) },
-            fitnessVerdict: "Down 3 bpm", fitnessCaption: "Lower than your usual. Your aerobic engine is growing.",
-            fitnessTone: .good, extraSignals: ["HRV 58 ms, normal for you", "VO2 max 46.5"],
+            fitnessVerdict: "Down 3 beats a minute", fitnessCaption: "Lower than your usual. Your aerobic engine is growing.",
+            fitnessTone: .good, extraSignals: ["Heart rate variability 58 ms, normal for you", "Cardio fitness (VO₂ max) 46.5"],
             practice: practice, practiceCaption: "You've practised all eight stations. Now it's about getting faster.",
             bars: bars, streakTitle: "6-week streak", streakCaption: "Badge earned. Keep it going.", streakBadgeEarned: true,
             fiveKmSeconds: 1500

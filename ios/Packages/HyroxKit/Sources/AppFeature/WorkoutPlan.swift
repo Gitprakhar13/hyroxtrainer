@@ -148,7 +148,7 @@ struct WorkoutPlan: Identifiable {
                 ? recovery ?? (cardio ? nil : Recovery(title: "Rest", seconds: setRestSeconds))
                 : nil
             let (amount, caption) = Self.amount(p)
-            let detail = [repDetail(p), notes].filter { !$0.isEmpty }.joined(separator: ". ")
+            let detail = [repDetail(p), PlainWords.clean(notes)].filter { !$0.isEmpty }.joined(separator: ". ")
 
             for k in 1...sets {
                 let tag = sets > 1 ? "\(cardio ? "Round" : "Set") \(k) of \(sets)" : "Part \(i + 1) of \(parts.count)"
@@ -168,14 +168,14 @@ struct WorkoutPlan: Identifiable {
     }
 
     /// One rep's dose, without the clock or count (those sit in the ring):
-    /// "at 5:30/km", "16 kg · RPE 7", "1 km · RPE 4".
+    /// "at 5:30 per km", "16 kg · effort 7 of 10", "1 km · effort 4 of 10".
     static func repDetail(_ p: Part) -> String {
         var parts: [String] = []
         if p.durationS != nil, let m = p.distanceM { parts.append(distance(m)) }
         if p.durationS != nil, let r = p.reps { parts.append("\(r) reps") }
-        if let pace = p.targetPaceSKm { parts.append("at \(Pace.format(pace))/km") }
+        if let pace = p.targetPaceSKm { parts.append("at \(Pace.format(pace)) per km") }
         if let kg = p.loadKg, kg > 0 { parts.append(String(format: "%g kg", kg)) }
-        if let rpe = p.targetRpe, p.targetPaceSKm == nil { parts.append("RPE \(rpe)") }
+        if let rpe = p.targetRpe, p.targetPaceSKm == nil { parts.append(Effort.label(rpe)) }
         return parts.joined(separator: " · ")
     }
 

@@ -35,10 +35,14 @@ public struct Readiness: Codable, Equatable, Sendable {
     public var detail: String? {
         var parts: [String] = []
         if let hrv = hrvVsBaselinePct {
-            parts.append("HRV \(hrv >= 0 ? "+" : "")\(Int(hrv.rounded()))% vs your normal")
+            let pct = Int(hrv.rounded())
+            parts.append(pct == 0 ? "heart rate variability normal for you"
+                         : "heart rate variability \(abs(pct))% \(pct > 0 ? "above" : "below") your normal")
         }
         if let rhr = restingHrVsBaselineBpm {
-            parts.append("resting HR \(rhr >= 0 ? "+" : "")\(Int(rhr.rounded())) bpm")
+            let beats = Int(rhr.rounded())
+            parts.append(beats == 0 ? "resting heart rate normal"
+                         : "resting heart rate \(beats > 0 ? "up" : "down") \(abs(beats)) beat\(abs(beats) == 1 ? "" : "s") a minute")
         }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }

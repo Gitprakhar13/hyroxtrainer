@@ -289,12 +289,12 @@ struct PlannedSessionRow: View {
         )
     }
 
-    /// "Mon · 30 min · RPE 4", or "Mon · Skipped".
+    /// "Mon · 30 min · Easy effort (4 of 10)", or "Mon · Skipped".
     static func meta(_ session: PlannedSession) -> String {
         var parts = [session.scheduledOn.weekdayShort()]
         if session.status == .skipped { return (parts + ["Skipped"]).joined(separator: " · ") }
         if session.targetMinutes > 0 { parts.append("\(session.targetMinutes) min") }
-        if let rpe = session.targetRpe { parts.append("RPE \(rpe)") }
+        if let rpe = session.targetRpe { parts.append(Effort.label(rpe)) }
         return parts.joined(separator: " · ")
     }
 
@@ -320,7 +320,7 @@ struct PlannedSessionRow: View {
     }
 }
 
-/// One exercise under a session row: "Jog" and "8 x 1 min RPE 4".
+/// One exercise under a session row: "Jog" and "8 x 1 min · easy effort (4 of 10)".
 struct SessionRowLine: Hashable {
     var name: String
     var detail: String

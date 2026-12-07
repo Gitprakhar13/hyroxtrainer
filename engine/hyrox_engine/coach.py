@@ -45,7 +45,11 @@ Changes are proposals: the athlete accepts or declines each one in the app.
 - Progress: if sessions feel easy and everything is done, a little more is fine.
 - Adherence: if sessions are being missed, make the plan fit the athlete's life.
 - Write the title in 2 to 6 words and the reason in 1 to 3 plain, warm sentences that
-  name what you saw ("your HRV was 12% below normal on 4 days") and what changes.
+  name what you saw ("your heart rate variability was 12% below normal on 4 days") and
+  what changes.
+- The athlete reads the title, reason and summary: no short forms or jargon. Never write
+  RPE, HR, HRV, bpm or VO2 max; say "effort 6 out of 10", "heart rate", "heart rate
+  variability", "beats a minute" and "cardio fitness".
 """
 
 
