@@ -357,37 +357,58 @@ struct WeekPlanner: View {
 
     private var strip: some View {
         Card(padding: 12) {
-            HStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                    let isSelected = day.id == selected?.id
-                    Button {
-                        withAnimation(reduceMotion ? Motion.reduced : Motion.pop) { selection = day.id }
-                    } label: {
-                        VStack(spacing: 6) {
-                            Text(day.letter).font(.system(.caption, weight: .bold))
-                                .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-                            Image(systemName: day.done ? "checkmark" : day.kind.symbol)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(day.done ? .white : day.kind.color)
-                                .frame(width: 36, height: 36)
-                                .background(day.done ? Palette.green : day.kind.tint,
-                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
-                                            lineWidth: isSelected ? 2.5 : 1.5))
-                                .scaleEffect(isSelected ? 1.08 : 1)
-                                .popIn(delay: 0.52 + Double(i) * 0.04)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+            VStack(spacing: 12) {
+                HStack(spacing: 0) {
+                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                        dayTile(day, index: i)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(day.name), \(day.title)\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
+                WeekProgressBar(done: days.filter(\.done).count, due: days.filter { !$0.sessions.isEmpty }.count)
             }
         }
     }
+
+    private func dayTile(_ day: DayPlan, index i: Int) -> some View {
+        let isSelected = day.id == selected?.id
+        return Button {
+            withAnimation(reduceMotion ? Motion.reduced : Motion.pop) { selection = day.id }
+        } label: {
+            VStack(spacing: 6) {
+                Text(day.letter).font(.system(.caption, weight: .bold))
+                    .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
+                Image(systemName: day.done ? "checkmark" : day.kind.symbol)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(day.done ? .white : day.kind.color)
+                    .frame(width: 36, height: 36)
+                    .background {
+                        // A finished day glows and sparkles, so the week reads
+                        // like a progress bar that celebrates.
+                        if day.done {
+                            ZStack {
+                                Celebrate.gradient
+                                SparkleField(count: 3, seed: index(of: day), maxSize: 7)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .shadow(color: Palette.green.opacity(0.35), radius: 6, y: 2)
+                        } else {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(day.kind.tint)
+                        }
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
+                                lineWidth: isSelected ? 2.5 : 1.5))
+                    .scaleEffect(isSelected ? 1.08 : 1)
+                    .popIn(delay: 0.52 + Double(i) * 0.04)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(day.name), \(day.title)\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func index(of day: DayPlan) -> Int { days.firstIndex { $0.id == day.id } ?? 0 }
 
     // MARK: Day card
 
@@ -399,9 +420,11 @@ struct WeekPlanner: View {
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
                 Spacer()
                 if day.done {
-                    Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(.system(.footnote, weight: .bold))
-                        .foregroundStyle(Palette.greenText)
+                    Label("Done", systemImage: "checkmark.seal.fill")
+                        .font(.system(.footnote, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).frame(minHeight: 26)
+                        .background(Celebrate.gradient, in: Capsule())
                 }
             }
 
@@ -454,6 +477,9 @@ struct WeekPlanner: View {
         VStack(alignment: .leading, spacing: 12) {
             SessionHeader(title: session.title, kind: session.kind, minutes: session.minutes,
                           exercises: session.steps.count)
+            if let status = session.status {
+                DoneBanner(status: status)
+            }
             if session.status == nil && session.canStart {
                 StartWorkoutButton { onStart(session.id) }
             }
@@ -466,11 +492,6 @@ struct WeekPlanner: View {
                 Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let status = session.status {
-                Label(status, systemImage: status == "Skipped" ? "forward.fill" : "checkmark.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(Palette.greenText)
             }
             if session.status == nil && session.canLog, let onLog {
                 Button { onLog(session.id) } label: {
@@ -519,6 +540,142 @@ struct SessionHeader: View {
         if minutes > 0 { parts.append("\(minutes) min") }
         if exercises > 1 { parts.append("\(exercises) exercises") }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Celebrating done work
+
+enum Celebrate {
+    /// Green into teal: finished work.
+    static let gradient = LinearGradient(colors: [Palette.green, Palette.teal],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+/// Twinkling sparkles scattered over a background. Still with Reduce Motion.
+struct SparkleField: View {
+    var count = 5
+    var seed = 0
+    var maxSize: CGFloat = 10
+    var color: Color = .white
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    ForEach(0..<count, id: \.self) { i in
+                        let r = Self.spot(i, seed: seed)
+                        let twinkle = 0.5 + 0.5 * sin(t * (1.6 + r.speed) + r.phase)
+                        Image(systemName: "sparkle")
+                            .font(.system(size: maxSize * (0.55 + 0.45 * r.size), weight: .bold))
+                            .foregroundStyle(color)
+                            .opacity(reduceMotion ? 0.7 : 0.25 + 0.75 * twinkle)
+                            .scaleEffect(reduceMotion ? 1 : 0.7 + 0.4 * twinkle)
+                            .position(x: geo.size.width * r.x, y: geo.size.height * r.y)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// A fixed, spread-out spot per sparkle, so they don't jump between frames.
+    static func spot(_ i: Int, seed: Int) -> (x: CGFloat, y: CGFloat, size: CGFloat, phase: Double, speed: Double) {
+        func f(_ k: Int) -> Double {
+            let v = sin(Double(i * 7919 + seed * 104_729 + k * 1_299_709)) * 43_758.5453
+            return v - v.rounded(.down)
+        }
+        return (0.12 + 0.76 * f(1), 0.12 + 0.76 * f(2), f(3), f(4) * 6.28, f(5) * 1.4)
+    }
+}
+
+/// "4 of 5 done this week" as a bar that fills green to teal and sparkles,
+/// with a cheer when the week is complete.
+struct WeekProgressBar: View {
+    let done: Int
+    let due: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var fraction: CGFloat { due == 0 ? 0 : min(1, CGFloat(done) / CGFloat(due)) }
+
+    var body: some View {
+        if due > 0 {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(done >= due ? "Week complete!" : "\(done) of \(due) done this week")
+                        .font(.system(.subheadline, weight: .heavy))
+                        .foregroundStyle(done > 0 ? Palette.greenText : Palette.textSecondary)
+                    Spacer()
+                    if done > 0 {
+                        Image(systemName: done >= due ? "trophy.fill" : "sparkles")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Celebrate.gradient)
+                            .symbolEffect(.bounce, value: done)
+                    }
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.fill)
+                        if done > 0 {
+                            ZStack {
+                                Celebrate.gradient
+                                SparkleField(count: max(3, done * 2), seed: due, maxSize: 8)
+                            }
+                            .frame(width: max(14, geo.size.width * fraction))
+                            .clipShape(Capsule())
+                            .shadow(color: Palette.green.opacity(0.3), radius: 4, y: 1)
+                        }
+                    }
+                }
+                .frame(height: 12)
+                .animation(reduceMotion ? Motion.reduced : Motion.draw, value: done)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(done >= due ? "Week complete, \(done) of \(due) sessions done" : "\(done) of \(due) sessions done this week")
+        }
+    }
+}
+
+/// The finished state, right under the session title: a green-to-teal band
+/// with sparkles, so done reads as a win, not a footnote.
+struct DoneBanner: View {
+    let status: String
+
+    private var skipped: Bool { status.hasPrefix("Skipped") }
+    private var partial: Bool { status.hasPrefix(LogStatus.partial.label) }
+    /// "30 min · effort 4 of 10" from "Done · 30 min · effort 4 of 10".
+    private var detail: String { status.components(separatedBy: " · ").dropFirst().joined(separator: " · ") }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: skipped ? "forward.fill" : "checkmark.seal.fill")
+                .font(.system(size: 24, weight: .bold))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(skipped ? "Skipped" : partial ? "Part of it done. It counts." : "Workout done")
+                    .font(.system(.headline, weight: .heavy))
+                if !detail.isEmpty {
+                    Text(detail).font(.system(.subheadline, weight: .semibold)).opacity(0.9)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(skipped ? Palette.textSecondary : .white)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if skipped {
+                RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).fill(Palette.fill)
+            } else {
+                ZStack {
+                    Celebrate.gradient
+                    SparkleField(count: 7, seed: 11, maxSize: 11)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
