@@ -134,7 +134,16 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         try check()
         var p = draft
         if id == activePlanId { p.status = .active }
+        if let fiveK { p.benchmarks = PlanBenchmarks(fiveKmS: fiveK) }
         return p
+    }
+
+    private(set) var fiveK: Int?
+    func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued {
+        try check(); calls.append("setFiveK")
+        fiveK = seconds
+        jobsUntilDone = 2
+        return JobQueued(jobId: UUID())
     }
 
     func accept(plan id: UUID) async throws -> PlanTree {
@@ -230,6 +239,30 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(store.generation, .idle)
         for _ in 0..<500 where api.archived.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
         XCTAssertEqual(api.archived, [api.draft.id])
+    }
+
+    func testFiveKTimeWaitsForTheJobThenReloadsThePlan() async {
+        let api = FakeAPI()
+        api.activePlanId = api.draft.id
+        let store = PlanStore(api: api, cache: .none)
+        await store.refresh(day: LocalDay(iso: "2026-11-30")!)
+        XCTAssertNil(store.activePlan?.benchmarks)
+        let saved = await store.setFiveK(seconds: 1680, pollEvery: .milliseconds(1))
+        XCTAssertTrue(saved)
+        XCTAssertEqual(api.calls.filter { $0 == "setFiveK" || $0 == "job" }, ["setFiveK", "job", "job"])
+        XCTAssertEqual(store.activePlan?.benchmarks?.fiveKmS, 1680)
+        XCTAssertEqual(store.activePlan?.status, .active)
+    }
+
+    func testFiveKTimeOfflineSaysSo() async {
+        let api = FakeAPI()
+        api.activePlanId = api.draft.id
+        let store = PlanStore(api: api, cache: .none)
+        await store.refresh(day: LocalDay(iso: "2026-11-30")!)
+        api.offline = true
+        let saved = await store.setFiveK(seconds: 1680, pollEvery: .milliseconds(1))
+        XCTAssertFalse(saved)
+        XCTAssertEqual(store.errorMessage, CoreAPIError.offline.message)
     }
 
     func testFailedJobShowsAMessage() async {

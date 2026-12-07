@@ -2,11 +2,10 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Progress (concept F, picked by Prakhar 2026-11-29). Every section is its
-/// own card, top to bottom: last 12 weeks (calendar and streak), progress
-/// (this week, predicted finish, plan week), stations (radar and the biggest
-/// gap), goals, engine (Apple Health), badges, training partners, history.
-/// Pull down to refresh.
+/// Progress (B + C revamp, Prakhar 2026-12-06). Each card leads with what it
+/// means and what to do: race readiness (three pillars), this week in three
+/// lines, easy running, stations, fitness signal, streak, predicted finish,
+/// then badges, training partners and history. Pull down to refresh.
 struct ProgressTabView: View {
     @Environment(AppModel.self) private var app
 
@@ -25,7 +24,7 @@ struct ProgressTabView: View {
         return Screen(title: "Progress") {
             Pill("Sample")
         } content: {
-            ProgressCards(summary: summary)
+            ProgressCards(summary: summary, insights: .sample(summary), sample: true)
             MakeItMineButton(compact: false).frame(maxWidth: .infinity)
         }
         .refreshable { await app.health.refresh(force: true) }
@@ -35,10 +34,12 @@ struct ProgressTabView: View {
 
     private func live(_ plan: PlanTree) -> some View {
         let summary = ProgressSummary.make(plan: plan, logs: app.plans.history)
+        let insights = ProgressInsights.make(summary: summary, plan: plan, logs: app.plans.history,
+                                             fitness: app.health.snapshot)
         return Screen(title: "Progress", eyebrow: plan.name) {
             EmptyView()
         } content: {
-            ProgressCards(summary: summary)
+            ProgressCards(summary: summary, insights: insights)
             PartnersCard()
             HistoryCard(plan: plan, logs: app.plans.history, pending: app.plans.pendingLogs.count)
         }
@@ -56,16 +57,20 @@ struct ProgressTabView: View {
     }
 }
 
-/// The cards both the sample and a real plan show, in Prakhar's order.
+/// The cards both the sample and a real plan show, in the B + C order.
 struct ProgressCards: View {
     let summary: ProgressSummary
+    let insights: ProgressInsights
+    var sample = false
 
     var body: some View {
-        CalendarCard(summary: summary).riseIn()
-        ProgressCard(summary: summary).popIn(delay: 0.05)
-        StationsCard(summary: summary).riseIn(delay: 0.1)
-        if !summary.goals.isEmpty { GoalsCard(goals: summary.goals).riseIn(delay: 0.15) }
-        FitnessSection()
+        ReadinessCard(summary: summary, insights: insights).riseIn()
+        ThisWeekCard(lines: insights.lines).riseIn(delay: 0.05)
+        EasyRunningCard(insights: insights, sample: sample).riseIn(delay: 0.1)
+        StationsInsightCard(summary: summary, insights: insights).riseIn(delay: 0.12)
+        FitnessSignalCard(insights: insights, sample: sample).riseIn(delay: 0.14)
+        StreakCard(insights: insights).riseIn(delay: 0.16)
+        PredictionCard(summary: summary, insights: insights, sample: sample).riseIn(delay: 0.18)
         BadgesCard(badges: summary.badges).riseIn(delay: 0.2)
     }
 }
@@ -100,203 +105,6 @@ struct SectionCard<Content: View, Accessory: View>: View {
                     accessory
                 }
                 content
-            }
-        }
-    }
-}
-
-// MARK: - Last 12 weeks
-
-struct CalendarCard: View {
-    let summary: ProgressSummary
-
-    var body: some View {
-        SectionCard(title: "Last 12 weeks") {
-            HStack(spacing: 4) {
-                ForEach(Array(summary.weeks.enumerated()), id: \.element.id) { i, week in
-                    VStack(spacing: 4) {
-                        ForEach(0..<7, id: \.self) { d in
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Self.color(week.days[safe: d] ?? ProgressSummary.Mark.none))
-                                .frame(height: 16)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .popIn(delay: 0.1 + Double(i) * 0.03)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(summary.sessionsLogged) sessions in the last 12 weeks"
-                + (summary.streakWeeks > 0 ? ", \(summary.streakWeeks)-week streak" : ""))
-            HStack(spacing: 10) {
-                legend("Run", .run)
-                legend("Strength", .strength)
-                legend("Stations", .stations)
-                Spacer(minLength: 4)
-                Text("\(summary.sessionsLogged) sessions").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-            }
-            .accessibilityHidden(true)
-        } accessory: {
-            if summary.streakWeeks > 0 {
-                Pill("\(summary.streakWeeks)-week streak", foreground: Palette.accentText, background: Palette.blueTint)
-                    .popIn(delay: 0.5)
-            }
-        }
-    }
-
-    private func legend(_ label: String, _ mark: ProgressSummary.Mark) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 3).fill(Self.color(mark)).frame(width: 10, height: 10)
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-        }
-    }
-
-    static func color(_ mark: ProgressSummary.Mark) -> Color {
-        switch mark {
-        case .run: TrainingKind.run.color
-        case .strength: TrainingKind.strength.color
-        case .stations: TrainingKind.stations.color
-        case .recovery: TrainingKind.recovery.color
-        case .none: Palette.fill
-        case .future: Palette.background
-        }
-    }
-}
-
-// MARK: - Progress
-
-struct ProgressCard: View {
-    let summary: ProgressSummary
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn = false
-
-    private var weekFraction: Double {
-        guard summary.thisWeekPlanned > 0 else { return summary.thisWeekDone > 0 ? 1 : 0 }
-        return min(1, Double(summary.thisWeekDone) / Double(summary.thisWeekPlanned))
-    }
-
-    private var planFraction: Double {
-        guard let n = summary.planWeek, summary.planWeeks > 0 else { return 0 }
-        return min(1, Double(n) / Double(summary.planWeeks))
-    }
-
-    var body: some View {
-        GradientCard {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Progress").font(Typo.headline).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 14) {
-                    ring.frame(width: 84, height: 84)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let predicted = summary.predictedSeconds {
-                            Text("Predicted finish").font(.system(.footnote, weight: .semibold))
-                                .foregroundStyle(Palette.onGradientSecondary)
-                            Text(RaceTime.format(predicted)).font(.system(size: 30, weight: .heavy)).monospacedDigit()
-                            if let goal = summary.goalSeconds {
-                                Text(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal"
-                                                       : "\(Pace.format(predicted - goal)) to your \(RaceTime.format(goal)) goal")
-                                    .font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
-                            }
-                        } else {
-                            Text("This week").font(.system(.footnote, weight: .semibold))
-                                .foregroundStyle(Palette.onGradientSecondary)
-                            Text("\(summary.thisWeekDone) of \(summary.thisWeekPlanned) sessions")
-                                .font(.system(.title3, weight: .heavy))
-                            Text("Add a 5 km time in Profile to see your predicted finish.")
-                                .font(Typo.caption).foregroundStyle(Palette.onGradientSecondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                if let n = summary.planWeek, summary.planWeeks > 0 {
-                    VStack(alignment: .leading, spacing: 6) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.25))
-                                Capsule().fill(.white).frame(width: geo.size.width * (drawn ? planFraction : 0))
-                            }
-                        }
-                        .frame(height: 10)
-                        HStack {
-                            Text("Week \(n) of \(summary.planWeeks)")
-                            Spacer()
-                            if let w = summary.weeksToRace {
-                                Text(w == 0 ? "Race week" : "Race in \(w) \(w == 1 ? "week" : "weeks")")
-                            }
-                        }
-                        .font(.system(.caption, weight: .semibold))
-                        .foregroundStyle(Palette.onGradientSecondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2)) { drawn = true }
-        }
-    }
-
-    private var ring: some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.25), lineWidth: 10)
-            Circle()
-                .trim(from: 0, to: drawn ? weekFraction : 0)
-                .stroke(.white, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(summary.thisWeekPlanned > 0 ? "\(summary.thisWeekDone)/\(summary.thisWeekPlanned)" : "\(summary.thisWeekDone)")
-                    .font(.system(size: 20, weight: .heavy)).monospacedDigit()
-                Text("this week").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.onGradientSecondary)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary.thisWeekPlanned > 0
-            ? "\(summary.thisWeekDone) of \(summary.thisWeekPlanned) sessions done this week"
-            : "\(summary.thisWeekDone) sessions this week")
-    }
-}
-
-// MARK: - Stations
-
-struct StationsCard: View {
-    let summary: ProgressSummary
-    @State private var selected: Int?
-
-    private var current: Int { selected ?? summary.focus ?? 0 }
-
-    var body: some View {
-        SectionCard(title: "Stations",
-                    detail: summary.hasStationData ? "\(summary.stationsOnPace) of 8 on goal pace" : nil) {
-            if summary.hasStationData {
-                StationRadar(stations: summary.stations, selected: current) { i in
-                    withAnimation(Motion.pop) { selected = i }
-                }
-                .frame(maxWidth: .infinity)
-                HStack(spacing: 14) {
-                    HStack(spacing: 5) {
-                        Capsule().fill(Palette.teal).frame(width: 14, height: 3)
-                        Text("You").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-                    }
-                    HStack(spacing: 5) {
-                        Capsule().stroke(Palette.green, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 14, height: 2)
-                        Text("Goal pace").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-                    }
-                    Spacer()
-                    Text("Tap a station").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
-                }
-                .accessibilityHidden(true)
-                if let station = summary.stations[safe: current] {
-                    Divider().padding(.vertical, 2)
-                    StationDetail(station: station, isFocus: current == summary.focus,
-                                  support: current == summary.focus ? summary.support : [])
-                        .id(current)
-                        .transition(.opacity)
-                }
-            } else {
-                HStack(spacing: 12) {
-                    IconTile("stopwatch", color: Palette.sim, tint: Palette.simTint)
-                    Text("Add a 5 km time or past race splits in Profile to map your eight stations against goal pace.")
-                        .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                }
             }
         }
     }
@@ -513,43 +321,6 @@ struct FlowLayout: Layout {
             rows[rows.count - 1] = row
         }
         return rows.filter { !$0.indices.isEmpty }
-    }
-}
-
-// MARK: - Goals
-
-struct GoalsCard: View {
-    let goals: [ProgressSummary.Goal]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drawn = false
-
-    var body: some View {
-        SectionCard(title: "Goals") {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(goals) { goal in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(goal.title).font(.system(.subheadline, weight: .semibold))
-                            Spacer(minLength: 8)
-                            Text(goal.detail).font(.system(.footnote, weight: goal.done ? .semibold : .regular))
-                                .foregroundStyle(goal.done ? Palette.greenText : Palette.textSecondary)
-                        }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Palette.fill)
-                                Capsule().fill(goal.done ? Palette.green : goal.kind.color)
-                                    .frame(width: geo.size.width * (drawn ? goal.fraction : 0))
-                            }
-                        }
-                        .frame(height: 10)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .onAppear {
-            withAnimation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.3)) { drawn = true }
-        }
     }
 }
 

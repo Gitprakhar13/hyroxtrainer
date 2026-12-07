@@ -89,3 +89,35 @@ def suggested_finish_time(benchmarks: Benchmarks, tier: str,
     if p is None:
         return None
     return -(-p.total_seconds // 300) * 300
+
+
+def reprice(request: dict, five_km_s: int, stored_targets: dict | None = None,
+            config: RuleConfig = DEFAULT_CONFIG) -> tuple[dict, "SegmentTargets | None", "Prediction | None"]:
+    """A new 5 km time for an existing plan: the plan request with the new
+    benchmark, the targets (the stored ones if the goal already has some,
+    else from the goal or a Finisher's suggested time) and the new
+    prediction. The plan's sessions are left as they are."""
+    from .requests import parse_benchmarks, parse_splits
+    from .targets import segment_targets as make_targets
+
+    if not 600 <= five_km_s <= 7200:
+        raise ValueError("5 km time must be between 10 and 120 minutes")
+    req = dict(request)
+    bench = dict(req.get("benchmarks") or {})
+    bench["five_km_s"] = int(five_km_s)
+    req["benchmarks"] = bench
+    tier = req["tier"]
+    benchmarks = parse_benchmarks(bench)
+    splits = parse_splits(req.get("past_splits"))
+    if stored_targets:
+        targets = SegmentTargets(
+            goal_seconds=sum(stored_targets["run_seconds"]) + sum(stored_targets["station_seconds"])
+            + stored_targets["roxzone_seconds"],
+            run_seconds=tuple(stored_targets["run_seconds"]),
+            station_seconds=tuple(stored_targets["station_seconds"]),
+            roxzone_seconds=stored_targets["roxzone_seconds"],
+            split_source=stored_targets["split_source"])
+    else:
+        goal = req.get("goal_seconds") or suggested_finish_time(benchmarks, tier, config)
+        targets = make_targets(goal, tier, splits, config) if goal else None
+    return req, targets, predict(benchmarks, tier, targets, splits, config)
