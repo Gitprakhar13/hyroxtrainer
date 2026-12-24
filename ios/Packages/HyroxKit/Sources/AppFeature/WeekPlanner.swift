@@ -18,7 +18,7 @@ struct DayPlan: Identifiable, Equatable {
     var motivation: String
 
     var kind: TrainingKind { sessions.first?.kind ?? .rest }
-    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && !$0.isSkipped } }
+    var done: Bool { !sessions.isEmpty && sessions.allSatisfy(\.isDone) }
     var title: String { sessions.first?.title ?? "Rest" }
 }
 
@@ -42,6 +42,10 @@ struct DaySession: Identifiable, Equatable {
     var canInvite = false
 
     var isSkipped: Bool { status?.hasPrefix("Skipped") ?? false }
+
+    /// Ended early or logged as part of it: counted, but not ticked off.
+    var isPartial: Bool { status?.hasPrefix(LogStatus.partial.label) ?? false }
+    var isDone: Bool { status != nil && !isSkipped && !isPartial }
 
     /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
     var summary: String {
@@ -598,13 +602,14 @@ struct DoneBanner: View {
     let status: String
 
     private var skipped: Bool { status.hasPrefix("Skipped") }
+    private var partial: Bool { status.hasPrefix(LogStatus.partial.label) }
 
     var body: some View {
-        Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
+        Label(status, systemImage: skipped ? "forward.fill" : partial ? "circle.lefthalf.filled" : "checkmark.circle.fill")
             .font(Typo.subhead)
-            .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
+            .foregroundStyle(skipped || partial ? Palette.textSecondary : Palette.greenText)
             .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
-            .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())
+            .background(skipped || partial ? Palette.fill : Palette.greenTint, in: Capsule())
     }
 }
 

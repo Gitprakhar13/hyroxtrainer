@@ -108,6 +108,8 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(session("Done").summary, "30 minutes · done")
         XCTAssertEqual(session("Done · 28 minutes").summary, "Done · 28 minutes")
         XCTAssertEqual(session("Skipped").summary, "Skipped")
+        XCTAssertTrue(session("Done · 28 minutes").isDone)
+        XCTAssertFalse(session("Part of it · 3 minutes").isDone, "part of a session gets no tick")
     }
 
     func testOnlyWallBallsThrowABall() {

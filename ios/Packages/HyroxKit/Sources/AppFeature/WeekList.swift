@@ -156,7 +156,7 @@ struct WeekList: View {
     }
 
     private func icon(_ session: DaySession) -> some View {
-        let done = session.status != nil && !session.isSkipped
+        let done = session.isDone
         return IconTile(done ? "checkmark" : session.kind.symbol,
                         color: done ? Palette.onAccent : session.kind.color,
                         tint: done ? Palette.success : session.kind.tint)

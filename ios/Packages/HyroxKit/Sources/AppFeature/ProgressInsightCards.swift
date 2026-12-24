@@ -382,7 +382,7 @@ struct PracticeRadar: View {
             .position(center)
 
             ForEach(practice) { p in
-                let l = RadarPolygon.point(p.index, count: 8, radius: radius + (p.index % 2 == 0 ? 18 : 28), center: center)
+                let l = RadarPolygon.point(p.index, count: 8, radius: radius + StationRadar.labelGap(p.index), center: center)
                 Text(p.sessions > 0 ? "\(StationRadar.short[p.index]) · \(p.sessions)" : StationRadar.short[p.index])
                     .font(Typo.caption)
                     .lineLimit(1).minimumScaleFactor(0.8)

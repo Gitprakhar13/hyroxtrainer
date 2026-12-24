@@ -131,7 +131,7 @@ struct StationRadar: View {
     static var goalLevel: Double { (1 - low) / (high - low) }
 
     /// The labels beside the chart are wide, so they sit further out.
-    private static func labelGap(_ i: Int) -> CGFloat { i == 2 || i == 6 ? 40 : i % 2 == 0 ? 20 : 30 }
+    static func labelGap(_ i: Int) -> CGFloat { i == 2 || i == 6 ? 40 : i % 2 == 0 ? 20 : 30 }
 
     static func level(_ score: Double?) -> Double {
         guard let score else { return 0.04 }

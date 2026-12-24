@@ -215,8 +215,8 @@ public struct MoveFigure: View {
         arm(torso, pose.ua2, pose.fa2, near, weight: holdsWeights)
         if move == .squat {
             // The bar from its end: a plate behind the shoulders.
-            torso.fill(Path(ellipseIn: CGRect(x: 34, y: 25, width: 20, height: 20)), with: .color(teal))
-            torso.fill(Path(ellipseIn: CGRect(x: 42, y: 33, width: 4, height: 4)), with: .color(prop))
+            torso.fill(Path(ellipseIn: CGRect(x: 33, y: 30, width: 17, height: 17)), with: .color(teal))
+            torso.fill(Path(ellipseIn: CGRect(x: 39.5, y: 36.5, width: 4, height: 4)), with: .color(prop))
         }
         leg(body, pose.th2, pose.sh2, near)
         if move == .wallBall {
