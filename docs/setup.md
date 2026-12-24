@@ -1,6 +1,8 @@
 # Setup
 
-You need: a Mac with Xcode 16.3 or later, an Apple Developer account, a
+You need: a Mac with Xcode 16.3 or later and its watchOS platform (Xcode >
+Settings > Components, or `xcodebuild -downloadPlatform watchOS`; the iPhone app
+embeds the Watch app and does not build without it), an Apple Developer account, a
 Supabase account, and a Google Cloud project (for Google sign-in).
 
 The app builds and runs with no settings at all: you can explore the sample
