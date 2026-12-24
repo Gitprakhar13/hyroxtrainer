@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 struct PlanView: View {
     @Environment(AppModel.self) private var app

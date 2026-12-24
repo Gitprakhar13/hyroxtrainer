@@ -2,6 +2,7 @@ import Combine
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// The person's own plan: the journey, any week's sessions, and moving or
 /// skipping a session. Other plans are one tap away (switch any time, PLN-3).
@@ -295,7 +296,7 @@ private struct EarlierRow: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.down")
-                    .font(Typo.captionStrong)
+                    .font(Typo.caption)
                     .foregroundStyle(Palette.textSecondary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
             }

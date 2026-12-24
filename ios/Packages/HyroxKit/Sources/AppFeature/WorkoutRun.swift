@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import WorkoutActivity
+import WorkoutCore
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
@@ -8,36 +9,31 @@ import ActivityKit
 import UserNotifications
 #endif
 
-/// The clock of a live workout: which step is on, when it started, pauses,
-/// and moving on. The workout screen draws it, and the lock screen Live
-/// Activity mirrors it, so Pause and Next work the same from either place.
+/// A live workout on the iPhone: the shared WorkoutClock, kept in step with
+/// the lock screen Live Activity, so Pause and Next work the same from
+/// either place.
 @MainActor
 @Observable
 final class WorkoutRun {
-    let plan: WorkoutPlan
-    private(set) var startedAt: Date
-    private(set) var pausedAt: Date?
-    private(set) var pausedTotal: TimeInterval = 0
-    private(set) var stepStartedAt: Date
-    private(set) var current = 0
-    /// Finish was pressed on the lock screen: the workout screen shows the
-    /// summary as soon as it can.
-    private(set) var finishRequested = false
+    private(set) var clock: WorkoutClock
     /// Whether the app is in the background, where the screen's own clock
     /// can't move the steps on.
     private var inBackground = false
     @ObservationIgnored private let mirror: WorkoutMirror
 
     init(plan: WorkoutPlan, now: Date = .now, mirror: WorkoutMirror? = nil) {
-        self.plan = plan
-        startedAt = now
-        stepStartedAt = now
+        clock = WorkoutClock(plan: plan, now: now)
         self.mirror = mirror ?? .live
     }
 
-    var step: WorkoutPlan.Step { plan.steps[current] }
-    var isLast: Bool { current == plan.steps.count - 1 }
-    var isPaused: Bool { pausedAt != nil }
+    var plan: WorkoutPlan { clock.plan }
+    var current: Int { clock.current }
+    var step: WorkoutPlan.Step { clock.step }
+    var isLast: Bool { clock.isLast }
+    var isPaused: Bool { clock.isPaused }
+    /// Finish was pressed, here or on the lock screen: the workout screen
+    /// shows the summary as soon as it can.
+    var finishRequested: Bool { clock.isFinished }
 
     // MARK: Lifecycle
 
@@ -60,24 +56,14 @@ final class WorkoutRun {
 
     // MARK: Moving on
 
-    /// Moves past every timed step whose clock has run out, carrying the
-    /// overshoot into the next one so the timer stays true after the app
-    /// was in the background. Stops on a step without a clock, and on the
-    /// last step (Finish stays the person's call). True if it moved.
+    /// Moves past every timed step whose clock has run out. True if it moved.
     @discardableResult
     func catchUp(to now: Date) -> Bool {
-        guard pausedAt == nil, !finishRequested else { return false }
-        var next = current
-        var start = stepStartedAt
-        while next < plan.steps.count - 1, let seconds = plan.steps[next].seconds {
-            let end = start.addingTimeInterval(TimeInterval(seconds))
-            guard now >= end else { break }
-            next += 1
-            start = end
-        }
-        guard next != current else { return false }
-        stepStartedAt = start
-        current = next
+        // Checked on a copy: this runs every second, and writing the clock
+        // back unchanged would redraw the screen.
+        var next = clock
+        guard next.catchUp(to: now) else { return false }
+        clock = next
         publish()
         return true
     }
@@ -86,31 +72,21 @@ final class WorkoutRun {
     /// true and leaves the summary to the caller.
     @discardableResult
     func advance(now: Date = .now) -> Bool {
-        if isLast { return true }
-        if pausedAt != nil { resume(now: now) }
-        current += 1
-        stepStartedAt = now
+        if clock.advance(now: now) { return true }
         publish()
         return false
     }
 
     func togglePause(now: Date = .now) {
-        if pausedAt != nil { resume(now: now) } else { pausedAt = now }
+        clock.togglePause(now: now)
         publish()
     }
 
-    private func resume(now: Date) {
-        guard let pausedAt else { return }
-        let paused = now.timeIntervalSince(pausedAt)
-        pausedTotal += paused
-        stepStartedAt = stepStartedAt.addingTimeInterval(paused)
-        self.pausedAt = nil
-    }
-
-    /// Stops the clock for the summary.
-    func finish(now: Date = .now) {
-        if pausedAt == nil { pausedAt = now }
-        finishRequested = true
+    /// Stops the clock for the summary. `completed` is false when the
+    /// workout was ended partway through a step.
+    func finish(now: Date = .now, completed: Bool = true) {
+        guard !clock.isFinished else { return }
+        clock.finish(now: now, completed: completed)
         publish()
     }
 
@@ -130,13 +106,9 @@ final class WorkoutRun {
 
     // MARK: Time
 
-    func elapsed(at date: Date) -> TimeInterval {
-        max(0, (pausedAt ?? date).timeIntervalSince(startedAt) - pausedTotal)
-    }
+    func elapsed(at date: Date) -> TimeInterval { clock.elapsed(at: date) }
 
-    func spent(at date: Date) -> TimeInterval {
-        max(0, (pausedAt ?? date).timeIntervalSince(stepStartedAt))
-    }
+    func spent(at date: Date) -> TimeInterval { clock.spent(at: date) }
 
     func progress(of step: WorkoutPlan.Step, at date: Date) -> Double {
         guard let seconds = step.seconds, seconds > 0 else { return 0 }
@@ -157,8 +129,8 @@ final class WorkoutRun {
         let step = self.step
         return .init(step: current, stepCount: plan.steps.count, tag: step.tag, title: step.title,
                      detail: step.detail, amount: step.amount, amountCaption: step.amountCaption,
-                     stepStartedAt: stepStartedAt, seconds: step.seconds,
-                     elapsedFrom: startedAt.addingTimeInterval(pausedTotal), pausedAt: pausedAt,
+                     stepStartedAt: clock.stepStartedAt, seconds: step.seconds,
+                     elapsedFrom: clock.startedAt.addingTimeInterval(clock.pausedTotal), pausedAt: clock.pausedAt,
                      upNext: isLast ? nil : WorkoutView.upNext(plan.steps[current + 1]),
                      isLast: isLast, isFinished: finishRequested, look: Self.look(of: step))
     }
@@ -167,10 +139,10 @@ final class WorkoutRun {
     /// saying what's on now, up to the next step that waits for Next. The
     /// app is asleep then, so these are set up ahead.
     func cues(from now: Date) -> [WorkoutMirror.Cue] {
-        guard inBackground, pausedAt == nil, !finishRequested else { return [] }
+        guard inBackground, !isPaused, !finishRequested else { return [] }
         var cues: [WorkoutMirror.Cue] = []
         var index = current
-        var start = stepStartedAt
+        var start = clock.stepStartedAt
         while index < plan.steps.count - 1, let seconds = plan.steps[index].seconds, cues.count < 20 {
             let end = start.addingTimeInterval(TimeInterval(seconds))
             let next = plan.steps[index + 1]

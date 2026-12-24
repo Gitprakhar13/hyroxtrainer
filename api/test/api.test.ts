@@ -220,6 +220,28 @@ describe("plan lifecycle", () => {
     expect(logs.body.logs).toHaveLength(1);
   });
 
+  it("keeps the timer's splits in order, with rounds and changeovers", async () => {
+    const u = await newUser();
+    const at = new Date().toISOString();
+    const log = await call(u, "POST", "/v1/logs", {
+      completed_at: at, status: "completed", kind: "stations", duration_minutes: 8, rpe: 7,
+      block_results: [
+        { exercise_id: "sled_push", position: 2, distance_m: 50, duration_s: 100, load_kg: 152 },
+        // A block that's no longer in the plan: the split still counts.
+        { block_id: randomUUID(), exercise_id: "run", position: 0, round: 1, distance_m: 1000, duration_s: 300, pace_s_km: 300 },
+        { kind: "changeover", position: 1, duration_s: 25 },
+      ],
+    }, { "idempotency-key": "splits" });
+    expect(log.status).toBe(201);
+    expect(log.body.block_results).toMatchObject([
+      { exercise_id: "run", kind: "work", block_id: null, position: 0, round: 1, duration_s: 300, pace_s_km: 300 },
+      { exercise_id: null, kind: "changeover", position: 1, duration_s: 25 },
+      { exercise_id: "sled_push", kind: "work", position: 2, distance_m: 50 },
+    ]);
+    const bad = { completed_at: at, status: "completed", kind: "run", duration_minutes: 5, block_results: [{ kind: "nap", position: 0 }] };
+    expect((await call(u, "POST", "/v1/logs", bad, { "idempotency-key": "bad" })).status).toBe(400);
+  });
+
   it("logs unplanned work against the active plan", async () => {
     const u = await newUser();
     const log = await call(u, "POST", "/v1/logs", { completed_at: new Date().toISOString(), status: "completed", kind: "other", duration_minutes: 60, rpe: 5 }, { "idempotency-key": "hike" });

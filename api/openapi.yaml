@@ -1126,6 +1126,9 @@ components:
       properties:
         block_id: { type: string, format: uuid }
         exercise_id: { type: string }
+        kind: { type: string, enum: [work, changeover], default: work, description: "changeover is the time between a run and a station (roxzone)" }
+        position: { type: integer, minimum: 0, description: Order in the workout }
+        round: { type: integer, minimum: 1, description: "The rep, set or round" }
         reps: { type: integer }
         distance_m: { type: integer }
         duration_s: { type: integer }

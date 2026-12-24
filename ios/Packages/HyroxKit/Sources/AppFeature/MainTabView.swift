@@ -67,7 +67,7 @@ struct MakeItMineButton: View {
             // Signs up first (Apple or Google) when needed, then the questions.
             app.startOwnPlan()
         }
-        .font(compact ? .system(.subheadline, weight: .semibold) : .system(.subheadline, weight: .semibold))
+        .font(Typo.subheadStrong)
         .padding(.horizontal, compact ? Metrics.space4 : Metrics.space2)
         .frame(minHeight: compact ? 32 : 44)
         .foregroundStyle(compact ? Palette.onAccent : Palette.accentText)
@@ -126,7 +126,7 @@ struct SectionTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(Typo.title3).accessibilityAddTraits(.isHeader)
+            Text(title).font(Typo.title).accessibilityAddTraits(.isHeader)
             Spacer()
             if let detail { Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
         }

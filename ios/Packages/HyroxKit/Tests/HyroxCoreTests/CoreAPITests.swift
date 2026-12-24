@@ -72,6 +72,16 @@ final class CoreAPIModelTests: XCTestCase {
         XCTAssertNil(body["duration_minutes"], "skipped logs carry no duration")
         XCTAssertNil(body["notes"], "blank notes are dropped")
         XCTAssertEqual(body["pain_flag"] as? Bool, false)
+        XCTAssertNil(body["block_results"], "no splits, no field")
+
+        let timed = CreateLogRequest(sessionId: nil, status: .completed, durationMinutes: 5, rpe: 6, blockResults: [
+            BlockResult(exerciseId: "run", position: 0, round: 1, distanceM: 1000, durationS: 300, paceSKm: 300)])
+        let sent = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(timed)) as! [String: Any]
+        let split = (sent["block_results"] as! [[String: Any]])[0]
+        XCTAssertEqual(split["kind"] as? String, "work")
+        XCTAssertEqual(split["distance_m"] as? Int, 1000)
+        XCTAssertEqual(split["duration_s"] as? Int, 300)
+        XCTAssertEqual(split["pace_s_km"] as? Int, 300)
     }
 
     func testAthleteProfileIsSentOnlyWithHealthInfo() throws {

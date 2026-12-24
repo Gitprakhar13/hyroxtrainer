@@ -89,7 +89,7 @@ struct IntakeFlow: View {
                 .frame(height: 6)
                 .animation(Motion.smooth, value: step)
                 .accessibilityHidden(true)
-                Text("Step \(step + 1) of \(titles.count)").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                Text("Step \(step + 1) of \(titles.count)").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             .padding(.horizontal, Metrics.gutter)
 
@@ -97,9 +97,9 @@ struct IntakeFlow: View {
                 VStack(alignment: .leading, spacing: Metrics.space5) {
                     VStack(alignment: .leading, spacing: Metrics.space1) {
                         if step == 0, let first = app.auth.state.user?.firstName {
-                            Text("Hi, \(first)").font(Typo.subheadStrong).foregroundStyle(Palette.accentText)
+                            Text("Hi, \(first)").font(Typo.subhead).foregroundStyle(Palette.accentText)
                         }
-                        Text(titles[step]).font(Typo.title)
+                        Text(titles[step]).font(Typo.largeTitle)
                         Text(subtitles[step]).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     }
                     Group {
@@ -241,7 +241,7 @@ struct IntakeFlow: View {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: Metrics.space1) {
-                            Text("Goal time").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                            Text("Goal time").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             Text(RaceTime.format(targetMinutes * 60))
                                 .font(Typo.numberLarge).monospacedDigit()
                                 .contentTransition(.numericText())
@@ -297,13 +297,13 @@ struct IntakeFlow: View {
                 }
             }
             Toggle("A doctor asked me to keep my effort moderate", isOn: $answers.keepEffortModerate)
-                .font(Typo.subheadStrong)
+                .font(Typo.subhead)
                 .tint(Palette.accent)
             if !answers.injuries.isEmpty || answers.keepEffortModerate {
                 Card(background: Palette.blueTint) {
                     VStack(alignment: .leading, spacing: Metrics.space2) {
                         Toggle("Use this to shape my plan", isOn: $answers.useHealthInfo)
-                            .font(Typo.subheadStrong).tint(Palette.accent)
+                            .font(Typo.subhead).tint(Palette.accent)
                         Text("This is health data. It's stored encrypted and used only to build your plan. Turn it off and the plan won't know about it.")
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
@@ -345,7 +345,7 @@ private struct NumberRow: View {
 
     var body: some View {
         HStack {
-            Text(title).font(Typo.subheadStrong)
+            Text(title).font(Typo.subhead)
             Spacer()
             TextField("Optional", value: Binding(get: { value }, set: { v in value = v.map { min(max($0, range.lowerBound), range.upperBound) } }),
                       format: .number)
@@ -366,7 +366,7 @@ private struct TimeRow: View {
 
     var body: some View {
         HStack {
-            Text(title).font(Typo.subheadStrong)
+            Text(title).font(Typo.subhead)
             Spacer()
             TextField(placeholder, text: $text)
                 .multilineTextAlignment(.trailing)
@@ -411,7 +411,7 @@ private struct BuildingView: View {
                 .frame(width: 96, height: 96)
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(reduceMotion ? nil : .linear(duration: 2.4).repeatForever(autoreverses: false), value: spin)
-            Text("Building your plan").font(Typo.title)
+            Text("Building your plan").font(Typo.largeTitle)
             TimelineView(.periodic(from: started, by: 5)) { context in
                 Text(context.date.timeIntervalSince(started) > 25
                      ? "Your coach is still writing every session. This can take up to two minutes."
@@ -438,7 +438,7 @@ private struct BuildFailedView: View {
         VStack(spacing: Metrics.space5) {
             Spacer()
             IconTile("exclamationmark.triangle.fill", color: Palette.danger, tint: Palette.fill, size: 72)
-            Text("Your plan isn't ready yet").font(Typo.title).multilineTextAlignment(.center)
+            Text("Your plan isn't ready yet").font(Typo.largeTitle).multilineTextAlignment(.center)
             Text(message)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
             Spacer()
@@ -468,7 +468,7 @@ private struct SavePlanView: View {
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, Palette.green)
                     .popIn()
-                Text("Your plan is set").font(Typo.title).riseIn(delay: 0.1)
+                Text("Your plan is set").font(Typo.largeTitle).riseIn(delay: 0.1)
                 Text("Create your account to keep your plan on every device and train with friends.")
                     .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.center)
@@ -510,7 +510,7 @@ struct ChoiceRow: View {
                 }
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(Typo.title2)
+                    .font(Typo.title)
                     .foregroundStyle(isOn ? Palette.accent : Palette.separator)
                     .contentTransition(.symbolEffect(.replace))
             }
@@ -536,14 +536,14 @@ struct Segmented<Value: Hashable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space2) {
-            Text(title).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+            Text(title).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             HStack(spacing: 2) {
                 ForEach(options, id: \.1) { label, value in
                     Button {
                         withAnimation(Motion.snappy) { selection = value }
                     } label: {
                         Text(label)
-                            .font(.system(.subheadline, weight: selection == value ? .semibold : .regular))
+                            .font(selection == value ? Typo.subheadStrong : Typo.subhead)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: 36)
                             .foregroundStyle(Palette.textPrimary)

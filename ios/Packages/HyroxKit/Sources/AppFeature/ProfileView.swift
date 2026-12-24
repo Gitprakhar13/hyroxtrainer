@@ -68,7 +68,7 @@ struct ProfileView: View {
                     UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(displayName(user)).font(Typo.title3)
+                        Text(displayName(user)).font(Typo.title)
                         Text(statusLine(user, plan: plan)).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     }
                     Spacer(minLength: 0)
@@ -84,8 +84,8 @@ struct ProfileView: View {
 
     private func stat(_ value: String, _ label: String, delay: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(Typo.numberSmall).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.onHeroSecondary)
+            Text(value).font(Typo.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.space3)
@@ -181,7 +181,7 @@ struct ProfileView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                         Text(app.coach.isStopping ? "Stopped. Sent summaries are deleted once you're online." : "Daily summary from Apple Health")
-                            .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
             }
@@ -373,7 +373,7 @@ struct ProfileView: View {
                 Text(value).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
             }
             if chevron {
-                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
         }
         .padding(.horizontal, Metrics.space3)

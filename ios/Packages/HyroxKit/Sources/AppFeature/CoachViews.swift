@@ -38,7 +38,7 @@ struct CoachCard: View {
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
             .padding(Metrics.space4)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
@@ -107,10 +107,10 @@ struct SuggestionCard: View {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
                     HStack(spacing: Metrics.space2) {
                         Image(systemName: symbol).foregroundStyle(tint)
-                        Text("Coach suggests").font(Typo.captionStrong).foregroundStyle(tint)
+                        Text("Coach suggests").font(Typo.caption).foregroundStyle(tint)
                         Spacer(minLength: 0)
                         if more > 0 {
-                            Text("+\(more) more").font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                            Text("+\(more) more").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
                     Text(PlainWords.clean(suggestion.title)).font(Typo.headline)
@@ -130,7 +130,7 @@ struct SuggestionCard: View {
                     Image(systemName: "hand.draw")
                     Text("Swipe right to dismiss. Nothing changes unless you accept.")
                 }
-                .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Nothing changes unless you accept. Dismiss is in actions.")
             }
@@ -151,7 +151,7 @@ struct SuggestionCard: View {
     /// Shows behind the card as it moves right.
     private func dismissBadge(progress: CGFloat) -> some View {
         HStack(spacing: Metrics.space2) {
-            Image(systemName: "xmark.circle.fill").font(Typo.title3)
+            Image(systemName: "xmark.circle.fill").font(Typo.title)
                 .scaleEffect(0.7 + 0.3 * progress)
             Text("Not now").font(Typo.subheadStrong)
         }
@@ -250,7 +250,7 @@ struct CoachConsentSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.space4) {
                     IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
-                    Text("Share health data with your coach").font(Typo.title)
+                    Text("Share health data with your coach").font(Typo.largeTitle)
                     Text("Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     VStack(alignment: .leading, spacing: Metrics.space3) {
@@ -264,7 +264,7 @@ struct CoachConsentSheet: View {
                     Button("Read the full Health Data Terms") { showFull = true }
                         .font(Typo.subheadStrong).foregroundStyle(Palette.accentText)
                     Toggle(isOn: $agreed) {
-                        Text("I agree to the Health Data Terms").font(Typo.subheadStrong)
+                        Text("I agree to the Health Data Terms").font(Typo.subhead)
                     }
                     .tint(Palette.accent)
                     .padding(Metrics.space4)

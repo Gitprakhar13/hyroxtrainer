@@ -4,6 +4,11 @@
 #   scripts/test-db.sh                 # starts a temporary local cluster
 #   DATABASE_URL=postgres://... scripts/test-db.sh   # uses an empty database you provide
 set -euo pipefail
+
+# Supabase records each migration number once: two files sharing one make
+# `supabase db push` fail.
+DUPES="$(ls "$(dirname "$0")/../supabase/migrations" | cut -d_ -f1 | sort | uniq -d)"
+[[ -z "$DUPES" ]] || { echo "Two migrations share a number: $DUPES"; exit 1; }
 cd "$(dirname "$0")/.."
 
 if [[ "${1:-}" != "--inner" ]]; then

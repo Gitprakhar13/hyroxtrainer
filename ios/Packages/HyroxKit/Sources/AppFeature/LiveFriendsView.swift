@@ -138,7 +138,7 @@ struct LiveFriendsView: View {
                     Text("Approve who sees your training").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(Typo.captionStrong).foregroundStyle(Palette.separator)
+                Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
             .padding(Metrics.space3)
             .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
@@ -161,12 +161,12 @@ struct LiveFriendsView: View {
                 }
                 Button { searching = true } label: {
                     VStack(spacing: Metrics.space2) {
-                        Image(systemName: "plus").font(Typo.title3)
+                        Image(systemName: "plus").font(Typo.title)
                             .foregroundStyle(Palette.accentText)
                             .frame(width: 58, height: 58)
                             .background(Palette.blueTint, in: Circle())
                             .overlay(Circle().strokeBorder(Palette.accent.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
-                        Text("Find").font(Typo.micro).foregroundStyle(Palette.accentText)
+                        Text("Find").font(Typo.caption).foregroundStyle(Palette.accentText)
                     }
                     .frame(width: 64)
                 }
@@ -185,7 +185,7 @@ struct LiveFriendsView: View {
         HeroCard {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 Image(systemName: "person.2.wave.2.fill").font(Typo.largeTitle)
-                Text("Find your training crew").font(Typo.title3)
+                Text("Find your training crew").font(Typo.title)
                 Text("Search for friends by name or @username and follow them. Their finished workouts show up here, and people who follow you back can train together with you.")
                     .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 Button("Search People") { searching = true }
@@ -241,7 +241,7 @@ struct LiveFriendsView: View {
     /// Shown when the feed didn't load, in place of an endless spinner.
     private var retryCard: some View {
         VStack(spacing: Metrics.space3) {
-            Image(systemName: "wifi.exclamationmark").font(Typo.title).foregroundStyle(Palette.textSecondary)
+            Image(systemName: "wifi.exclamationmark").font(Typo.largeTitle).foregroundStyle(Palette.textSecondary)
             Text("Activity didn't load").font(Typo.headline)
             Text("Your friends' workouts will show here. Check your connection and try again.")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -327,7 +327,7 @@ struct PeopleListView: View {
                             .foregroundStyle(Palette.onAccent).background(Palette.accent, in: Capsule())
                     }
                     Button { Task { await app.social.answer(request: person, accept: false) } } label: {
-                        Image(systemName: "xmark").font(Typo.captionStrong).frame(width: 36, height: 36)
+                        Image(systemName: "xmark").font(Typo.caption).frame(width: 36, height: 36)
                             .foregroundStyle(Palette.textSecondary).background(Palette.fill, in: Circle())
                     }
                     .accessibilityLabel("Decline \(person.name)")
@@ -421,14 +421,14 @@ private struct FollowingThumb: View {
             .frame(width: 58, height: 58)
             .overlay(alignment: .bottomTrailing) {
                 if done {
-                    Image(systemName: "checkmark").font(Typo.micro).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(Typo.caption).foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(Palette.green, in: Circle())
                         .overlay(Circle().stroke(Palette.background, lineWidth: 2))
                 }
             }
             Text(person.displayName?.split(separator: " ").first.map(String.init) ?? person.name)
-                .font(Typo.micro).lineLimit(1)
+                .font(Typo.caption).lineLimit(1)
                 .foregroundStyle(Palette.textPrimary)
         }
         .frame(width: 64)

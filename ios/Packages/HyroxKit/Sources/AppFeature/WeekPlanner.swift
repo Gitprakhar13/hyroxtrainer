@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// One day in the week strip and its card.
 struct DayPlan: Identifiable, Equatable {
@@ -42,7 +43,7 @@ struct DaySession: Identifiable, Equatable {
 
 /// One exercise on the day card: "Jog", "8 rounds of 1 min",
 /// "Easy effort (4 of 10)", "Walk 90 sec after each jog", with its figure,
-/// big coloured numbers and how to do it, so nothing needs another screen.
+/// its numbers and how to do it, so nothing needs another screen.
 struct DayStep: Identifiable, Equatable {
     var id: String
     var name: String
@@ -67,47 +68,39 @@ struct DayStep: Identifiable, Equatable {
         }
     }
 
-    /// The written dose when the block has no numbers to show big.
+    /// The written dose when the block has no numbers.
     var plainDose: String {
         [amount, target ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
-/// One number on an exercise row, Activity-style: a big coloured value with
-/// a plain-word caption under it ("3" / "sets", "16 kg" / "weight").
+/// One number on an exercise row and the plain word that follows it
+/// ("3" / "sets", "16 kg" / "weight").
 struct StepMetric: Equatable {
-    enum Tone: Equatable { case count, amount, time, load, pace, effort(Int) }
     var value: String
     var caption: String
-    var tone: Tone
-
-    /// Numbers take the colour of the kind of work (design system:
-    /// colour means something), so a run's numbers are blue and strength's teal.
-    func color(for kind: TrainingKind) -> Color {
-        kind == .rest ? Palette.textPrimary : kind.color
-    }
 
     static func metrics(for b: PlanBlock) -> [StepMetric] {
         var out: [StepMetric] = []
         let sets = b.sets.flatMap { $0 > 1 ? $0 : nil }
-        if let sets { out.append(StepMetric(value: "\(sets)", caption: b.reps != nil ? "sets" : "rounds", tone: .count)) }
+        if let sets { out.append(StepMetric(value: "\(sets)", caption: b.reps != nil ? "sets" : "rounds")) }
         if let reps = b.reps {
-            out.append(StepMetric(value: "\(reps)", caption: reps == 1 ? "rep" : "reps", tone: .amount))
+            out.append(StepMetric(value: "\(reps)", caption: reps == 1 ? "rep" : "reps"))
         }
         if let m = b.distanceM {
-            out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance", tone: .amount))
+            out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance"))
         }
         if let s = b.durationS {
             let d = durationParts(s)
-            out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit, tone: .time))
+            out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit))
         }
         if let kg = b.loadKg, kg > 0 {
-            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight", tone: .load))
+            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight"))
         }
         if let pace = b.targetPaceSKm {
-            out.append(StepMetric(value: Pace.format(pace), caption: "per km", tone: .pace))
+            out.append(StepMetric(value: Pace.format(pace), caption: "per km"))
         } else if let level = b.targetRpe {
-            out.append(StepMetric(value: Effort.word(level), caption: Effort.short(level), tone: .effort(level)))
+            out.append(StepMetric(value: Effort.word(level), caption: Effort.short(level)))
         }
         return out
     }
@@ -119,7 +112,7 @@ struct StepMetric: Equatable {
         return "\(d.value) \(d.unit)"
     }
 
-    /// A big number and its unit: (45, seconds), (5, minutes), (2:30, minutes).
+    /// A number and its unit: (45, seconds), (5, minutes), (2:30, minutes).
     static func durationParts(_ s: Int) -> (value: String, unit: String) {
         if s < 60 || (s < 120 && s % 60 != 0) { return ("\(s)", s == 1 ? "second" : "seconds") }
         if s % 60 == 0 { return ("\(s / 60)", s == 60 ? "minute" : "minutes") }
@@ -127,7 +120,7 @@ struct StepMetric: Equatable {
     }
 }
 
-/// A session's exercises as rows: figure, name, big numbers, notes, and a
+/// A session's exercises as rows: figure, name, numbers, notes, and a
 /// tap to open how to do it right on the card.
 struct SessionSteps: View {
     let steps: [DayStep]
@@ -150,7 +143,7 @@ struct SessionSteps: View {
                 figure(step)
                     .overlay(alignment: .topLeading) {
                         Text("\(number)")
-                            .font(Typo.numberTiny).monospacedDigit()
+                            .font(Typo.caption).monospacedDigit()
                             .foregroundStyle(Palette.card)
                             .frame(width: 22, height: 22)
                             .background(Palette.textPrimary, in: Circle())
@@ -162,29 +155,19 @@ struct SessionSteps: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if step.metrics.isEmpty {
                         if !step.plainDose.isEmpty {
-                            Text(step.plainDose).font(Typo.subheadStrong)
-                                .foregroundStyle(Palette.accentText)
+                            Text(step.plainDose).font(Typo.subhead)
+                                .foregroundStyle(Palette.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
-                        FlowLayout(spacing: Metrics.space4) {
-                            ForEach(Array(step.metrics.enumerated()), id: \.offset) { _, metric in
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(metric.value)
-                                        .font(Typo.numberMedium).monospacedDigit()
-                                        .foregroundStyle(metric.color(for: step.kind))
-                                    Text(metric.caption)
-                                        .font(Typo.caption)
-                                        .foregroundStyle(Palette.textSecondary)
-                                }
-                            }
-                        }
+                        Self.numbers(step.metrics).font(Typo.subhead).monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
                 if entry != nil {
                     Image(systemName: "chevron.down")
-                        .font(Typo.captionStrong)
+                        .font(Typo.caption)
                         .foregroundStyle(Palette.textSecondary)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .frame(width: 24, height: 24)
@@ -193,7 +176,7 @@ struct SessionSteps: View {
             }
             if let notes = step.notes {
                 Label(notes, systemImage: "info.circle.fill")
-                    .font(Typo.subheadStrong)
+                    .font(Typo.subhead)
                     .foregroundStyle(Palette.textPrimary)
                     .labelStyle(CueLabelStyle(color: Palette.accent))
                     .fixedSize(horizontal: false, vertical: true)
@@ -205,7 +188,7 @@ struct SessionSteps: View {
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(entry.cues, id: \.self) { cue in
                             Label(cue, systemImage: "checkmark.circle.fill")
-                                .font(Typo.subheadStrong)
+                                .font(Typo.subhead)
                                 .labelStyle(CueLabelStyle(color: step.kind.color))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -213,7 +196,7 @@ struct SessionSteps: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 } else {
                     Text("How to do it")
-                        .font(Typo.captionStrong)
+                        .font(Typo.caption)
                         .foregroundStyle(Palette.accentText)
                 }
             }
@@ -234,6 +217,16 @@ struct SessionSteps: View {
         .accessibilityAddTraits(entry == nil ? [] : .isButton)
     }
 
+    /// "4 sets · 8 reps · 40 kg weight" on one line that wraps: the numbers in
+    /// the main text colour, their units quieter.
+    static func numbers(_ metrics: [StepMetric]) -> Text {
+        metrics.enumerated().reduce(Text("")) { line, item in
+            line + Text(item.offset == 0 ? "" : " · ").foregroundColor(Palette.textSecondary)
+                + Text(item.element.value).foregroundColor(Palette.textPrimary)
+                + Text(" \(item.element.caption)").foregroundColor(Palette.textSecondary)
+        }
+    }
+
     @ViewBuilder
     private func figure(_ step: DayStep) -> some View {
         let size = Metrics.figureWell
@@ -244,7 +237,7 @@ struct SessionSteps: View {
             } else {
                 Image(systemName: MoveCard(id: step.id, name: step.name, amount: step.amount,
                                            exerciseID: step.exerciseID, kind: step.kind).symbol)
-                    .font(Typo.title2)
+                    .font(Typo.title)
                     .foregroundStyle(step.kind.color)
                     .frame(width: size, height: size)
                     .background(step.kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
@@ -371,7 +364,7 @@ struct WeekPlanner: View {
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }
         } label: {
             VStack(spacing: Metrics.space2) {
-                Text(day.letter).font(Typo.micro)
+                Text(day.letter).font(Typo.caption)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
                 Image(systemName: day.done ? "checkmark" : day.kind.symbol)
                     .font(Typo.subheadStrong)
@@ -431,12 +424,12 @@ struct WeekPlanner: View {
                     HeroChip(session.kind.label, symbol: session.kind.symbol)
                     HeroChip(day.heading)
                 }
-                Text(session.title).font(Typo.title2)
+                Text(session.title).font(Typo.title)
                     .fixedSize(horizontal: false, vertical: true)
                 if session.minutes > 0 {
                     HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
                         HeroNumber("\(session.minutes)")
-                        Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.title3)
+                        Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.body)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -467,7 +460,7 @@ struct WeekPlanner: View {
         Card {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 Text(day.isToday ? "Today · \(day.heading)" : day.heading)
-                    .font(Typo.captionStrong)
+                    .font(Typo.caption)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
 
                 // One place says the day is done: the coach's line turns into
@@ -477,7 +470,7 @@ struct WeekPlanner: View {
                         Text(day.motivation).font(Typo.headline)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: "checkmark.circle.fill").font(Typo.title2)
+                        Image(systemName: "checkmark.circle.fill").font(Typo.title)
                             .symbolEffect(.bounce, value: day.done)
                     }
                     .foregroundStyle(Palette.onAccent)
@@ -568,13 +561,13 @@ struct SessionHeader: View {
     var body: some View {
         HStack(spacing: Metrics.space3) {
             Image(systemName: kind.symbol)
-                .font(Typo.title3)
+                .font(Typo.title)
                 .foregroundStyle(kind.color)
                 .frame(width: 44, height: 44)
                 .background(kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.title3)
+                Text(title).font(Typo.title)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(meta).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
@@ -612,16 +605,16 @@ struct WeekProgressBar: View {
             VStack(alignment: .leading, spacing: Metrics.space2) {
                 HStack {
                     HStack(spacing: Metrics.space1) {
-                        RollingNumber("\(done)", font: Typo.numberSmall)
+                        RollingNumber("\(done)", font: Typo.headline)
                             .foregroundStyle(done > 0 ? Palette.successText : Palette.textSecondary)
                         Text(done >= due ? "of \(due) done. Week complete." : "of \(due) done this week")
-                            .font(Typo.subheadStrong)
+                            .font(Typo.subhead)
                             .foregroundStyle(Palette.textSecondary)
                     }
                     Spacer()
                     if done >= due {
                         Image(systemName: "trophy.fill")
-                            .font(Typo.subheadStrong)
+                            .font(Typo.subhead)
                             .foregroundStyle(Celebrate.gradient)
                             .symbolEffect(.bounce, value: done)
                     }
@@ -654,7 +647,7 @@ struct DoneBanner: View {
 
     var body: some View {
         Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
-            .font(Typo.subheadStrong)
+            .font(Typo.subhead)
             .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
             .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
             .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())

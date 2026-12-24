@@ -475,6 +475,39 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public var athlete: Athlete? = nil
 }
 
+/// One step of a workout as it was done: a rep, a set, a run, a station or
+/// the changeover between them.
+public struct BlockResult: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case work, changeover }
+
+    public var blockId: UUID?
+    public var exerciseId: String?
+    public var kind: Kind
+    /// Order in the workout, from 0.
+    public var position: Int
+    /// The rep, set or round, from 1.
+    public var round: Int?
+    public var reps: Int?
+    public var distanceM: Int?
+    public var durationS: Int?
+    public var loadKg: Double?
+    public var paceSKm: Int?
+
+    public init(blockId: UUID? = nil, exerciseId: String? = nil, kind: Kind = .work, position: Int, round: Int? = nil,
+                reps: Int? = nil, distanceM: Int? = nil, durationS: Int? = nil, loadKg: Double? = nil, paceSKm: Int? = nil) {
+        self.blockId = blockId
+        self.exerciseId = exerciseId
+        self.kind = kind
+        self.position = position
+        self.round = round
+        self.reps = reps
+        self.distanceM = distanceM
+        self.durationS = durationS
+        self.loadKg = loadKg
+        self.paceSKm = paceSKm
+    }
+}
+
 public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var sessionId: UUID?
     public var completedAt: Date
@@ -489,10 +522,14 @@ public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var distanceM: Int?
     /// "healthkit" for workouts read from Apple Health.
     public var source: String?
+    /// The time of each step, from the workout timer.
+    public var blockResults: [BlockResult]?
 
     public init(sessionId: UUID?, completedAt: Date = .now, kind: String? = nil, status: LogStatus,
                 durationMinutes: Int?, rpe: Int?, painFlag: Bool = false, notes: String? = nil,
-                avgHr: Int? = nil, distanceM: Int? = nil, source: String? = nil) {
+                avgHr: Int? = nil, distanceM: Int? = nil, source: String? = nil,
+                blockResults: [BlockResult]? = nil) {
+        self.blockResults = blockResults.flatMap { $0.isEmpty ? nil : $0 }
         self.avgHr = avgHr.flatMap { (30...230).contains($0) ? $0 : nil }
         self.distanceM = distanceM.flatMap { $0 >= 0 ? $0 : nil }
         self.source = source

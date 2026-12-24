@@ -99,7 +99,7 @@ struct SectionCard<Content: View, Accessory: View>: View {
         Card {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
-                    Text(title).font(Typo.title3).accessibilityAddTraits(.isHeader)
+                    Text(title).font(Typo.title).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if let detail {
                         Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -171,7 +171,8 @@ struct StationRadar: View {
                 let l = RadarPolygon.point(s.index, count: 8, radius: radius + (s.index % 2 == 0 ? 20 : 30), center: center)
                 Button { onSelect(s.index) } label: {
                     Text(Self.short[safe: s.index] ?? s.name)
-                        .font(.system(.caption2, weight: isSelected ? .bold : .semibold))
+                        .font(Typo.caption)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.danger)
                         .padding(.horizontal, Metrics.space2)
                         .padding(.vertical, Metrics.space1)
@@ -242,7 +243,7 @@ struct StationDetail: View {
                     .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
-                        Text("Biggest gap").font(Typo.micro).foregroundStyle(Palette.sim)
+                        Text("Biggest gap").font(Typo.caption).foregroundStyle(Palette.sim)
                     }
                     Text(station.name).font(Typo.headline)
                     if let p = station.predictedSeconds, let t = station.targetSeconds {
@@ -256,7 +257,7 @@ struct StationDetail: View {
                         Pill("On pace", symbol: "checkmark", foreground: Palette.greenText, background: Palette.greenTint)
                     } else {
                         Text("+\(Pace.format(station.gapSeconds ?? 0))")
-                            .font(Typo.captionStrong)
+                            .font(Typo.caption)
                             .foregroundStyle(Palette.danger)
                             .padding(.horizontal, Metrics.space3)
                             .frame(minHeight: 26)
@@ -270,7 +271,7 @@ struct StationDetail: View {
                     Text("Nothing for this station in the next two weeks.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text("Coming up in your plan").font(Typo.micro).foregroundStyle(Palette.textSecondary)
+                    Text("Coming up in your plan").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     FlowLayout(spacing: Metrics.space2) {
                         ForEach(support) { s in
                             Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.tealText, background: Palette.tealTint)
@@ -342,12 +343,12 @@ struct BadgesCard: View {
                     let (color, tint) = colors[i % colors.count]
                     VStack(spacing: Metrics.space2) {
                         Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(Typo.title3)
+                            .font(Typo.title)
                             .foregroundStyle(badge.earned ? color : Palette.rest)
                             .frame(width: 46, height: 46)
                             .background(badge.earned ? tint : Palette.restTint, in: Circle())
                         Text(badge.title)
-                            .font(Typo.micro)
+                            .font(Typo.caption)
                             .foregroundStyle(badge.earned ? Palette.textPrimary : Palette.textSecondary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)

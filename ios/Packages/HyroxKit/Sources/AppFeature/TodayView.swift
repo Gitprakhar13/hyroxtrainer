@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 struct TodayView: View {
     @Environment(AppModel.self) private var app
@@ -79,9 +80,9 @@ struct RaceRingCard: View {
                     .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     title
-                        .font(Typo.numberDetail).monospacedDigit()
+                        .font(Typo.subheadStrong).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(detail).font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                    Text(detail).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
@@ -140,7 +141,7 @@ struct FlowChips: View {
     private var chipViews: some View {
         ForEach(chips, id: \.self) { chip in
             Text(chip)
-                .font(Typo.captionStrong)
+                .font(Typo.caption)
                 .lineLimit(1)
                 .padding(.horizontal, Metrics.space3)
                 .frame(minHeight: 28)
