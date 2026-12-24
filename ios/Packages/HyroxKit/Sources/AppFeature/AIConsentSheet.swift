@@ -110,6 +110,7 @@ struct AIConsentSheet: View {
         // Room for the grab handle above the icon.
         .padding(.top, Metrics.space4)
         .presentationDetents(app.profile.needsVisibilityChoice ? [.large] : [.fraction(0.65), .large])
+        .presentationBackground(Palette.background)
         .presentationDragIndicator(.visible)
     }
 }
