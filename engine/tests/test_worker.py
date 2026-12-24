@@ -280,7 +280,10 @@ def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind)
             assert session_rpe <= 5 and (block_rpe is None or block_rpe <= 5)
     if kind == "rebuild_ahead":
         # The rebuild went through Gemini, with the change in its context.
-        assert any('"coach_change"' in p for p in fake.prompts)
+        outline = next(p for p in fake.prompts if '"coach_change"' in p)
+        # Only the weeks ahead are asked for: this week already happened.
+        assert '"week": 2,' in outline and "Write weeks 2 to" in outline
+        assert not any("weeks 1 to" in p for p in fake.prompts[fake.prompts.index(outline) + 1:])
 
 
 class FakeAPNs:

@@ -5,11 +5,13 @@ On Cloud Run it signs in as the service's own Google identity through the
 metadata server, so there is no API key. Settings (environment):
 
     GEMINI_MODEL      default gemini-3.5-flash
+    GEMINI_LITE_MODEL a cheaper model for the bulk writing (session details)
+                      and the weekly review; default: the same as GEMINI_MODEL
     GEMINI_LOCATION   default global
     GEMINI_PROJECT    default: GOOGLE_CLOUD_PROJECT, else the metadata server's
     GEMINI_DISABLED   1 turns the AI step off (the rule plan is used)
     GEMINI_BUDGET_S   seconds a plan may spend on Gemini before the rule plan
-                      is used instead (default 70: the app waits 90 s)
+                      is used instead (default 110: the app waits 150 s)
 
 Every call asks for JSON that matches a response schema, so the answer can
 be parsed and checked without guessing.
@@ -23,7 +25,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+
+from .log import log
 
 METADATA = "http://metadata.google.internal/computeMetadata/v1"
 DEFAULT_MODEL = "gemini-3.5-flash"
@@ -49,15 +53,24 @@ class _Token:
 class Usage:
     calls: int = 0
     input_tokens: int = 0
-    output_tokens: int = 0
+    output_tokens: int = 0  # the answer
+    thinking_tokens: int = 0  # billed at the output price too
 
     def to_dict(self) -> dict:
-        return {"calls": self.calls, "input_tokens": self.input_tokens, "output_tokens": self.output_tokens}
+        return {"calls": self.calls, "input_tokens": self.input_tokens, "output_tokens": self.output_tokens,
+                "thinking_tokens": self.thinking_tokens}
+
+    def add(self, other: "Usage") -> None:
+        self.calls += other.calls
+        self.input_tokens += other.input_tokens
+        self.output_tokens += other.output_tokens
+        self.thinking_tokens += other.thinking_tokens
 
 
 @dataclass
 class GeminiClient:
     model: str = DEFAULT_MODEL
+    lite_model: str | None = None  # None: use `model` everywhere
     location: str = "global"
     project: str | None = None
     timeout_s: float = 120.0
@@ -83,21 +96,28 @@ class GeminiClient:
             except OSError as exc:
                 return None, f"no GEMINI_PROJECT and no metadata server ({type(exc).__name__})"
         return cls(model=os.environ.get("GEMINI_MODEL", DEFAULT_MODEL),
+                   lite_model=os.environ.get("GEMINI_LITE_MODEL") or None,
                    location=os.environ.get("GEMINI_LOCATION", "global"), project=project), None
 
-    def ping(self) -> dict:
-        """A tiny real call, for the deploy check: proves the API is on, the
-        service account may call it and the model name is right."""
-        out = self.generate_json("Answer with JSON only.", "Reply with ok set to true.",
-                                 {"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}}, "required": ["ok"]},
-                                 temperature=0, max_output_tokens=256, thinking_budget=0)
-        return {"ok": bool(out.get("ok")), "model": self.model, "location": self.location, "project": self.project}
+    def for_job(self) -> "GeminiClient":
+        """The same client and sign-in, counting one job's tokens only."""
+        return replace(self, usage=Usage())
 
-    @property
-    def url(self) -> str:
+    def ping(self) -> dict:
+        """A tiny real call per model, for the deploy check: proves the API
+        is on, the service account may call it and the model names are right."""
+        ok = all(bool(self.generate_json(
+            "Answer with JSON only.", "Reply with ok set to true.",
+            {"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}}, "required": ["ok"]},
+            temperature=0, max_output_tokens=256, thinking_budget=0, lite=lite).get("ok"))
+            for lite in ([False, True] if self.lite_model else [False]))
+        return {"ok": ok, "model": self.model, "lite_model": self.lite_model, "location": self.location,
+                "project": self.project}
+
+    def url(self, model: str) -> str:
         host = "aiplatform.googleapis.com" if self.location == "global" else f"{self.location}-aiplatform.googleapis.com"
         return (f"https://{host}/v1/projects/{self.project}/locations/{self.location}"
-                f"/publishers/google/models/{self.model}:generateContent")
+                f"/publishers/google/models/{model}:generateContent")
 
     def _access_token(self) -> str:
         with self._lock:
@@ -112,9 +132,11 @@ class GeminiClient:
 
     def generate_json(self, system: str, prompt: str, schema: dict, *, temperature: float = 0.4,
                       max_output_tokens: int = 32768, thinking_budget: int | None = 1024,
-                      deadline: float | None = None) -> dict:
+                      deadline: float | None = None, lite: bool = False, step: str = "other") -> dict:
         """deadline: a time.monotonic() value; the call (with its retries)
-        gives up with GeminiError when it passes."""
+        gives up with GeminiError when it passes. lite: use the cheaper
+        model, when there is one. step: what the call is for, in the log."""
+        model = self.lite_model if lite and self.lite_model else self.model
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -127,16 +149,19 @@ class GeminiClient:
         }
         if thinking_budget is not None:
             body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking_budget}
-        raw = self._post(body, deadline)
         used = Usage()
-        out = parse_response(raw, used)
-        with self._lock:
-            self.usage.calls += used.calls
-            self.usage.input_tokens += used.input_tokens
-            self.usage.output_tokens += used.output_tokens
-        return out
+        start = time.monotonic()
+        try:
+            return parse_response(self._post(model, body, deadline), used)
+        finally:
+            # Tokens are paid for even when the answer can't be used.
+            with self._lock:
+                self.usage.add(used)
+            log("INFO", "Gemini call", step=step, model=model, seconds=round(time.monotonic() - start, 1),
+                answered=used.calls > 0, input_tokens=used.input_tokens, output_tokens=used.output_tokens,
+                thinking_tokens=used.thinking_tokens)
 
-    def _post(self, body: dict, deadline: float | None = None) -> dict:
+    def _post(self, model: str, body: dict, deadline: float | None = None) -> dict:
         data = json.dumps(body).encode()
         last: Exception | None = None
         for attempt in range(3):
@@ -145,7 +170,7 @@ class GeminiClient:
                 timeout = min(timeout, deadline - time.monotonic())
                 if timeout < 3:
                     raise GeminiError(f"Gemini out of time (last error: {last})")
-            req = urllib.request.Request(self.url, data=data, method="POST", headers={
+            req = urllib.request.Request(self.url(model), data=data, method="POST", headers={
                 "Authorization": f"Bearer {self._access_token()}",
                 "Content-Type": "application/json",
             })
@@ -174,6 +199,7 @@ def parse_response(raw: dict, usage: Usage | None = None) -> dict:
         usage.calls += 1
         usage.input_tokens += int(meta.get("promptTokenCount") or 0)
         usage.output_tokens += int(meta.get("candidatesTokenCount") or 0)
+        usage.thinking_tokens += int(meta.get("thoughtsTokenCount") or 0)
     candidates = raw.get("candidates") or []
     if not candidates:
         reason = (raw.get("promptFeedback") or {}).get("blockReason", "no candidates")

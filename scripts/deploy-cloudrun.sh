@@ -19,7 +19,8 @@
 #   hyrox-engine-sweep  Cloud Scheduler call to /drain every 5 min, for retries
 #
 # The engine writes plans with Gemini through Vertex AI, signed in as the
-# runtime service account (no API key). GEMINI_MODEL overrides the model.
+# runtime service account (no API key). GEMINI_MODEL overrides the model;
+# GEMINI_LITE_MODEL can set a cheaper one for session details and weekly reviews.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -111,7 +112,7 @@ echo "==> Deploying the engine worker"
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
   --set-secrets "$ENGINE_SECRETS" \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-70}$ENGINE_PUSH_ENV" \
+  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LITE_MODEL=${GEMINI_LITE_MODEL:-},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-110}$ENGINE_PUSH_ENV" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
 
