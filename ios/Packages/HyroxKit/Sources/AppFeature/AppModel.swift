@@ -103,10 +103,18 @@ public final class AppModel {
     }
 
     /// Sign out: this phone stops getting the person's coach notifications
-    /// first (the call needs the session).
-    public func signOut() async {
+    /// first (the call needs the session). Signing out clears this phone, so
+    /// workouts still waiting to sync are sent before. If some can't be,
+    /// nothing happens and it returns false, unless `discardingUnsent`.
+    @discardableResult
+    public func signOut(discardingUnsent: Bool = false) async -> Bool {
+        if !discardingUnsent {
+            await plans.flushPendingLogs()
+            guard plans.pendingLogs.isEmpty else { return false }
+        }
         await notifications.signOut()
         await auth.signOut()
+        return true
     }
 
     /// Delete Account: the server deletes everything, then the phone

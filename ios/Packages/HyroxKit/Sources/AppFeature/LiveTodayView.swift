@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// Today for the person's own active plan.
 struct LiveTodayView: View {

@@ -333,8 +333,10 @@ def main(argv: list[str]) -> int:
                 time.sleep(poll)
 
 
-def drain(url: str, worker_id: str, budget_seconds: float = 50.0) -> int:
-    """Process ready jobs until the queue is empty or the time budget runs out."""
+def drain(url: str, worker_id: str, budget_seconds: float = 150.0) -> int:
+    """Process ready jobs until the queue is empty or the time budget runs out.
+    The budget only stops new jobs from starting: it leaves the last one time
+    to finish inside Cloud Run's 300 s request timeout."""
     done = 0
     deadline = time.monotonic() + budget_seconds
     with _connect(url) as conn:
@@ -358,7 +360,7 @@ def _send_notifications(conn) -> None:
 
 
 def serve(argv: list[str]) -> int:
-    """HTTP mode: GET /health, POST /drain (Authorization: Bearer $WORKER_TOKEN)."""
+    """HTTP mode: GET /health, POST /drain?wait=1 (Authorization: Bearer $WORKER_TOKEN)."""
     import hmac
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -407,10 +409,11 @@ def serve(argv: list[str]) -> int:
                     log("ERROR", f"Gemini check failed: {exc}")
                     return self._send(503, {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:500]})
             if "wait=1" not in query:
-                # Answer at once and drain in the background: an AI plan
-                # takes longer than the API waits for this call. Needs the
-                # service deployed with CPU always allocated
-                # (--no-cpu-throttling), or the work pauses once we answer.
+                # Answer at once and drain in the background, for local runs
+                # where the API calls the worker directly. On Cloud Run every
+                # caller sends wait=1: the service has CPU (and is billed)
+                # only while a request is open, so background work would
+                # pause once we answer.
                 if not draining.acquire(blocking=False):
                     return self._send(202, {"started": False, "reason": "busy"})
                 def run():

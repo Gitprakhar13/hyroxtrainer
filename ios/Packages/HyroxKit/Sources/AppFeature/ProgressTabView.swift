@@ -41,7 +41,7 @@ struct ProgressTabView: View {
         } content: {
             ProgressCards(summary: summary, insights: insights)
             PartnersCard()
-            HistoryCard(plan: plan, logs: app.plans.history, pending: app.plans.pendingLogs.count)
+            HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs)
         }
         .refreshable {
             await app.plans.refresh()
@@ -400,15 +400,17 @@ struct PartnersCard: View {
 struct HistoryCard: View {
     let plan: PlanTree?
     let logs: [WorkoutLog]
-    var pending = 0
+    var pending: [PlanStore.PendingLog] = []
+    @Environment(AppModel.self) private var app
     @State private var expanded = false
 
     var body: some View {
         SectionCard(title: "History",
                     detail: logs.isEmpty ? nil : "\(logs.filter { $0.status != .skipped }.count) workouts") {
-            if pending > 0 {
-                Pill("\(pending) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
+            if waiting > 0 {
+                Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
+            ForEach(pending.filter { $0.problem != nil }, id: \.key) { refused($0) }
             if logs.isEmpty {
                 HStack(spacing: Metrics.space3) {
                     IconTile("clock.arrow.circlepath", color: Palette.accent, tint: Palette.blueTint)
@@ -416,10 +418,19 @@ struct HistoryCard: View {
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             } else {
-                VStack(spacing: Metrics.space3) {
-                    ForEach(Array(logs.prefix(expanded ? 60 : 5).enumerated()), id: \.element.id) { i, log in
+                LazyVStack(spacing: Metrics.space3) {
+                    ForEach(Array(logs.prefix(expanded ? logs.count : 5).enumerated()), id: \.element.id) { i, log in
                         row(log).riseIn(min(i, 10))
                     }
+                }
+                if expanded || logs.count <= 5, !app.plans.reachedFirstWorkout {
+                    Button(app.plans.isLoadingOlder ? "Loading" : "Show Older Workouts") {
+                        expanded = true
+                        Task { await app.plans.loadOlderHistory() }
+                    }
+                    .font(Typo.subheadStrong)
+                    .foregroundStyle(Palette.accentText)
+                    .disabled(app.plans.isLoadingOlder)
                 }
                 if logs.count > 5 {
                     Button(expanded ? "Show Less" : "Show All") {
@@ -431,6 +442,19 @@ struct HistoryCard: View {
             }
         }
         .riseIn(delay: 0.3)
+    }
+
+    private var waiting: Int { pending.filter { $0.problem == nil }.count }
+
+    /// A workout the server won't save: say why, and let the person remove it.
+    private func refused(_ log: PlanStore.PendingLog) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            Label("The workout from \(log.request.completedAt.formatted(.dateTime.month(.abbreviated).day())) couldn't be saved. \(log.problem ?? "")",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(Typo.caption).foregroundStyle(Palette.danger)
+            Button("Remove It", role: .destructive) { app.plans.removePendingLog(log.key) }
+                .font(Typo.subheadStrong).foregroundStyle(Palette.danger)
+        }
     }
 
     private func row(_ log: WorkoutLog) -> some View {

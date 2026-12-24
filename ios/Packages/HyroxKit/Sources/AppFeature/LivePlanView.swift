@@ -2,6 +2,7 @@ import Combine
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// The person's own plan: any week on one screen, each day opening in place.
 /// Other plans are one tap away (switch any time, PLN-3).

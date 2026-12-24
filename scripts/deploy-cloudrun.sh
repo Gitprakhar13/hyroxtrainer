@@ -11,8 +11,11 @@
 # stores it in Secret Manager. It is never written to disk or printed.
 #
 # What it sets up (all scale to zero when idle):
-#   hyrox-engine      worker; drains ops.jobs on POST /drain (token protected)
+#   hyrox-engine      worker; drains ops.jobs on POST /drain (token protected).
+#                     Billed only while a request is open, so every caller
+#                     waits for the work (/drain?wait=1)
 #   hyrox-api         Core API the app calls; wakes the worker after queueing
+#   hyrox-engine-wake  Cloud Tasks queue that carries those wakes
 #   hyrox-engine-sweep  Cloud Scheduler call to /drain every 5 min, for retries
 #
 # The engine writes plans with Gemini through Vertex AI, signed in as the
@@ -30,6 +33,9 @@ case "$REGION" in
   *) DEFAULT_SCHEDULER_REGION="$REGION" ;;
 esac
 SCHEDULER_REGION="${SCHEDULER_REGION:-$DEFAULT_SCHEDULER_REGION}"
+# The wake queue lives next to the sweep.
+TASKS_REGION="${TASKS_REGION:-$SCHEDULER_REGION}"
+QUEUE=hyrox-engine-wake
 PROJECT="$(gcloud config get-value project 2>/dev/null)"
 : "${SUPABASE_URL:?Set SUPABASE_URL, for example https://<ref>.supabase.co}"
 [[ -n "$PROJECT" ]] || { echo "Run: gcloud config set project <your-project-id>"; exit 1; }
@@ -38,7 +44,7 @@ echo "Project $PROJECT, region $REGION"
 
 echo "==> Enabling APIs (first run takes a minute)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com cloudscheduler.googleapis.com aiplatform.googleapis.com --quiet
+  secretmanager.googleapis.com cloudscheduler.googleapis.com cloudtasks.googleapis.com aiplatform.googleapis.com --quiet
 
 secret_exists() { gcloud secrets describe "$1" >/dev/null 2>&1; }
 
@@ -88,19 +94,31 @@ else
   echo "Push notifications off: run scripts/setup-apns.sh with your AuthKey_<id>.p8 to turn them on"
 fi
 
+echo "==> Setting up the wake queue"
+# The scheduler sweep is the safety net, so a wake is only tried a few times.
+QUEUE_FLAGS=(--location "$TASKS_REGION" --max-attempts 3 --min-backoff 10s --quiet)
+if gcloud tasks queues describe "$QUEUE" --location "$TASKS_REGION" >/dev/null 2>&1; then
+  gcloud tasks queues update "$QUEUE" "${QUEUE_FLAGS[@]}" >/dev/null
+else
+  gcloud tasks queues create "$QUEUE" "${QUEUE_FLAGS[@]}" >/dev/null
+fi
+# The API adds wakes to the queue as the runtime account.
+gcloud tasks queues add-iam-policy-binding "$QUEUE" --location "$TASKS_REGION" \
+  --member="serviceAccount:$RUNTIME_SA" --role=roles/cloudtasks.enqueuer --quiet >/dev/null
+
 echo "==> Deploying the engine worker"
+# Billing mode is set at the end, once every caller waits for the work.
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
   --set-secrets "$ENGINE_SECRETS" \
   --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-70}$ENGINE_PUSH_ENV" \
-  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300 \
-  --no-cpu-throttling
+  --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
 
 echo "==> Deploying the Core API"
 gcloud run deploy hyrox-api --source api --region "$REGION" --quiet \
   --allow-unauthenticated \
-  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL" \
+  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL,WORKER_QUEUE=projects/$PROJECT/locations/$TASKS_REGION/queues/$QUEUE" \
   --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 5 --timeout 60
 API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='value(status.url)')"
@@ -116,7 +134,7 @@ redacted() {
     return 1
   fi
 }
-SWEEP=(--location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain" --http-method POST
+SWEEP=(--location "$SCHEDULER_REGION" --schedule "*/5 * * * *" --uri "$WORKER_URL/drain?wait=1" --http-method POST
        --attempt-deadline 300s --quiet)
 # create takes --headers; update takes --update-headers.
 if gcloud scheduler jobs describe hyrox-engine-sweep --location "$SCHEDULER_REGION" >/dev/null 2>&1; then
@@ -125,6 +143,12 @@ else
   redacted gcloud scheduler jobs create http hyrox-engine-sweep "${SWEEP[@]}" --headers "Authorization=Bearer $TOKEN"
 fi
 unset TOKEN
+
+echo "==> Billing the engine only while it works"
+# Always-on CPU plus a sweep every 5 minutes kept one instance billed around
+# the clock. Last, because the previous API version woke the engine without
+# waiting, which needs CPU after the answer.
+gcloud run services update hyrox-engine --region "$REGION" --cpu-throttling --quiet
 
 echo "==> Checking"
 curl -fsS "$API_URL/health" && echo

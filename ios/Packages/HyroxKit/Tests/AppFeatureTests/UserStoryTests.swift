@@ -108,6 +108,24 @@ final class UserStoryTests: XCTestCase {
         XCTAssertTrue(PlanStore(api: api, cache: PlanCache(directory: dir)).skipReasons.isEmpty, "cache is cleared")
     }
 
+    func testSigningOutSendsWaitingWorkoutsAndNeverDropsThemSilently() async {
+        let api = FakeAPI()
+        let app = AppModel.preview(user: AuthUser(id: UUID(), isGuest: false, providers: [.apple]), api: api)
+        await app.start()
+        api.offline = true
+        _ = await app.plans.log(CreateLogRequest(sessionId: nil, kind: "run", status: .completed, durationMinutes: 30, rpe: 4))
+        let offline = await app.signOut()
+        XCTAssertFalse(offline, "asks first")
+        XCTAssertEqual(app.plans.pendingLogs.count, 1)
+        XCTAssertNotNil(app.auth.state.user)
+
+        api.offline = false
+        let online = await app.signOut()
+        XCTAssertTrue(online)
+        XCTAssertEqual(api.loggedRequests.count, 1, "sent before the phone was cleared")
+        XCTAssertNil(app.auth.state.user)
+    }
+
     // MARK: Plan switching
 
     func testSwitchingPlansMakesTheOtherOneActive() async {
