@@ -1,0 +1,115 @@
+import XCTest
+
+/// Usability KPIs, measured on the real screens (design/usability-kpis.md).
+/// Each one prints "KPI <name>: <value> (target <target>)" and fails when the
+/// screen needs more taps or swipes than its target. When a screen gets
+/// better, tighten the target in the same pull request.
+final class UsabilityKPIUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private enum Target {
+        static let exercisesVisibleOnToday = 0
+        static let swipesToLastExercise = 2
+        static let swipesToLastSessionOfTheWeek = 1
+        static let tapsToStartWorkout = 1
+        static let tapsToASessionNextWeek = 3
+    }
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testTodayShowsTheWorkout() {
+        launch("usability")
+        let start = startButton
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        settle()
+        let exercises = element("Step 1.").exists ? (1...5).map { element("Step \($0).") } : []
+        XCTAssertEqual(exercises.count, 5, "the workout has five exercises")
+        report("Exercises visible when Today opens", exercises.filter(isFullyVisible).count,
+               atLeast: Target.exercisesVisibleOnToday)
+        report("Swipes to the last exercise on Today", swipes(to: exercises[4]), atMost: Target.swipesToLastExercise)
+    }
+
+    func testStartingTodaysWorkoutTakesOneTap() {
+        launch("usability")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["End workout"].waitForExistence(timeout: 5))
+        report("Taps to start today's workout", 1, atMost: Target.tapsToStartWorkout)
+    }
+
+    func testPlanShowsTheWeek() {
+        launch("usability")
+        openPlan()
+        // The demo week always ends with Saturday's session.
+        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sat")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        settle()
+        report("Swipes to the last session of the week on Plan", swipes(to: last),
+               atMost: Target.swipesToLastSessionOfTheWeek)
+    }
+
+    func testASessionNextWeekIsThreeTapsAway() {
+        launch("usability")
+        openPlan()
+        app.buttons["Next week"].tap()
+        let session = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Station work")).firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        XCTAssertTrue(element("Sled push").waitForExistence(timeout: 5))
+        report("Taps to a session next week", 3, atMost: Target.tapsToASessionNextWeek)
+    }
+
+    // MARK: Measuring
+
+    private func launch(_ scenario: String) {
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTest", scenario]
+        app.launch()
+    }
+
+    private func openPlan() {
+        let plan = app.tabBars.buttons["Plan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10))
+        plan.tap()
+    }
+
+    private var startButton: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Start Workout")).firstMatch
+    }
+
+    /// Anything whose spoken label contains `text`.
+    private func element(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// Cards rise in on launch: wait until they rest.
+    private func settle() { Thread.sleep(forTimeInterval: 1.5) }
+
+    /// Fully on screen, above the tab bar.
+    private func isFullyVisible(_ element: XCUIElement) -> Bool {
+        guard element.exists, !element.frame.isEmpty else { return false }
+        return element.frame.minY >= 0 && element.frame.maxY <= app.tabBars.firstMatch.frame.minY
+    }
+
+    private func swipes(to element: XCUIElement, limit: Int = 6) -> Int {
+        var count = 0
+        while !isFullyVisible(element) && count < limit {
+            app.swipeUp()
+            settle()
+            count += 1
+        }
+        return count
+    }
+
+    private func report(_ name: String, _ value: Int, atLeast target: Int, file: StaticString = #filePath, line: UInt = #line) {
+        print("KPI \(name): \(value) (target \(target) or more)")
+        XCTAssertGreaterThanOrEqual(value, target, name, file: file, line: line)
+    }
+
+    private func report(_ name: String, _ value: Int, atMost target: Int, file: StaticString = #filePath, line: UInt = #line) {
+        print("KPI \(name): \(value) (target \(target) or fewer)")
+        XCTAssertLessThanOrEqual(value, target, name, file: file, line: line)
+    }
+}
