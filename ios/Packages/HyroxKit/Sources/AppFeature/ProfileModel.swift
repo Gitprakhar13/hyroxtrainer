@@ -151,9 +151,13 @@ public final class ProfileModel {
     }
 
     /// Delete the account and all of its data on the server. The caller
-    /// then forgets the session on the phone.
-    public func deleteAccount() async -> Bool {
-        let ok = await run { api in try await api.deleteAccount() }
+    /// then forgets the session on the phone. A problem disconnecting Apple
+    /// never stands in the way.
+    public func deleteAccount(appleCode: String? = nil) async -> Bool {
+        let ok = await run { api in
+            if let appleCode { try? await api.revokeApple(authorizationCode: appleCode) }
+            try await api.deleteAccount()
+        }
         if ok { reset() }
         return ok
     }

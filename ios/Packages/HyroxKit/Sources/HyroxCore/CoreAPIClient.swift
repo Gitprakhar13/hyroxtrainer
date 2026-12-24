@@ -26,6 +26,9 @@ public enum CoreAPIError: Error, Equatable, Sendable {
 public extension CoreAPI {
     func grantConsent(_ scope: String, policyVersion: String) async throws {}
     func revokeConsent(_ scope: String) async throws {}
+    func activeConsents() async throws -> [Consent] { throw CoreAPIError.notConfigured }
+    func leaveGuest() async throws {}
+    func revokeApple(authorizationCode: String) async throws {}
     // The coach routes. Fakes that don't care get "not set up".
     func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored { throw CoreAPIError.notConfigured }
     func suggestions() async throws -> [Suggestion] { [] }
@@ -45,6 +48,13 @@ public protocol CoreAPI: Sendable {
     /// Grants a consent (health_data, ai_processing, friend_sharing). Safe to repeat.
     func grantConsent(_ scope: String, policyVersion: String) async throws
     func revokeConsent(_ scope: String) async throws
+    /// What the person has agreed to and not taken back.
+    func activeConsents() async throws -> [Consent]
+    /// This guest is switching to an existing account: the server deletes
+    /// the guest in 30 days unless it is used again.
+    func leaveGuest() async throws
+    /// Ends the app's Sign in with Apple connection, before Delete Account.
+    func revokeApple(authorizationCode: String) async throws
     func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored
     func suggestions() async throws -> [Suggestion]
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted
@@ -176,6 +186,21 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
     public func revokeConsent(_ scope: String) async throws {
         struct Revoked: Decodable {}
         let _: Revoked = try await send("DELETE", "/v1/me/consents/\(scope)")
+    }
+
+    public func activeConsents() async throws -> [Consent] {
+        struct List: Decodable { var consents: [Consent] }
+        let list: List = try await send("GET", "/v1/me/consents")
+        return list.consents
+    }
+
+    public func leaveGuest() async throws {
+        let _: Nothing = try await send("POST", "/v1/me/leave-guest")
+    }
+
+    public func revokeApple(authorizationCode: String) async throws {
+        struct Body: Encodable { var authorizationCode: String }
+        let _: Nothing = try await send("POST", "/v1/me/revoke-apple", body: Body(authorizationCode: authorizationCode))
     }
 
     public func uploadDailyMetrics(_ days: [DailyMetrics]) async throws -> DailyMetricsStored {
