@@ -268,6 +268,8 @@ public struct PlannedSession: Codable, Identifiable, Equatable, Sendable {
     public var status: SessionStatus
     public var rationale: String?
     public var blocks: [PlanBlock]
+    /// Why it was skipped. Missing on older servers.
+    public var skipReason: String? = nil
 
     /// One line for a list row: the first two blocks.
     public var summary: String {
@@ -368,6 +370,17 @@ public struct WorkoutLog: Codable, Identifiable, Equatable, Sendable {
     public var painFlag: Bool
     public var notes: String?
     public var load: Int
+}
+
+/// Older workouts, newest first, and where to continue (nil: that was all).
+public struct LogPage: Decodable, Equatable, Sendable {
+    public var logs: [WorkoutLog]
+    public var nextCursor: UUID?
+
+    public init(logs: [WorkoutLog], nextCursor: UUID? = nil) {
+        self.logs = logs
+        self.nextCursor = nextCursor
+    }
 }
 
 public struct Today: Codable, Equatable, Sendable {
@@ -478,15 +491,26 @@ public struct CreateLogRequest: Codable, Equatable, Sendable {
         self.painFlag = painFlag
         self.notes = notes.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
+
+    /// The same workout without its planned session, for when that session
+    /// no longer exists (the plan was rebuilt or deleted).
+    public func withoutSession() -> CreateLogRequest {
+        var copy = self
+        copy.sessionId = nil
+        return copy
+    }
 }
 
 public struct SessionPatch: Encodable, Equatable, Sendable {
     public var status: SessionStatus?
     public var scheduledOn: LocalDay?
+    /// Only with status skipped.
+    public var skipReason: String?
 
-    public init(status: SessionStatus? = nil, scheduledOn: LocalDay? = nil) {
+    public init(status: SessionStatus? = nil, scheduledOn: LocalDay? = nil, skipReason: String? = nil) {
         self.status = status
         self.scheduledOn = scheduledOn
+        self.skipReason = status == .skipped ? skipReason : nil
     }
 }
 

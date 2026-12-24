@@ -9,8 +9,14 @@ const PatchSession = z
   .object({
     status: z.enum(["planned", "skipped"]).optional(),
     scheduled_on: z.iso.date().optional(),
+    // Why it was skipped; only together with status "skipped".
+    skip_reason: z.string().trim().min(1).max(200).optional(),
   })
-  .refine((b) => b.status !== undefined || b.scheduled_on !== undefined, { message: "nothing to change" });
+  .refine((b) => b.status !== undefined || b.scheduled_on !== undefined, { message: "nothing to change" })
+  .refine((b) => b.skip_reason === undefined || b.status === "skipped", {
+    message: "skip_reason needs status skipped",
+    path: ["skip_reason"],
+  });
 
 function addDays(d: string, n: number): string {
   const t = new Date(`${d}T00:00:00Z`);
@@ -48,7 +54,16 @@ export function sessionsRoutes(db: Db) {
 
       const before = { status: s.status, scheduled_on: s.scheduled_on };
       const after = { status: body.status ?? s.status, scheduled_on: body.scheduled_on ?? s.scheduled_on };
-      if (after.status === before.status && after.scheduled_on === before.scheduled_on) return s;
+      // Undoing a skip clears its reason; skipping again keeps the old one
+      // unless a new one is sent.
+      const reason = after.status === "skipped" ? (body.skip_reason ?? s.skip_reason) : null;
+      if (after.status === before.status && after.scheduled_on === before.scheduled_on) {
+        // Only the reason changed: not a plan change, so no new version.
+        if (reason !== s.skip_reason) {
+          await q.query("update plans.sessions set skip_reason = $2 where id = $1", [id, reason]);
+        }
+        return { ...s, skip_reason: reason };
+      }
 
       if (after.scheduled_on !== before.scheduled_on) {
         const weekEnd = addDays(s.week_start, 6);
@@ -67,8 +82,8 @@ export function sessionsRoutes(db: Db) {
       }
 
       await q.query(
-        "update plans.sessions set status = $2, scheduled_on = $3, source = 'edited' where id = $1",
-        [id, after.status, after.scheduled_on],
+        "update plans.sessions set status = $2, scheduled_on = $3, skip_reason = $4, source = 'edited' where id = $1",
+        [id, after.status, after.scheduled_on, reason],
       );
       const { rows: v } = await q.query(
         "update plans.plans set current_version = current_version + 1 where id = $1 returning current_version",
@@ -80,7 +95,7 @@ export function sessionsRoutes(db: Db) {
          values ($1, $2, 'user_edit', $3, $4)`,
         [s.plan_id, v[0].current_version, snapshot, { session_id: id, before, after }],
       );
-      return { ...s, ...after, source: "edited" };
+      return { ...s, ...after, skip_reason: reason, source: "edited" };
     });
 
     const blocks = await blocksFor(db, [id]);

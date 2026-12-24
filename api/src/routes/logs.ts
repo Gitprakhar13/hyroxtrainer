@@ -65,10 +65,13 @@ const LOG_COLUMNS = `l.id, l.plan_id, l.session_id, l.completed_at, l.status, l.
   l.rpe, l.avg_hr, l.distance_m, l.pain_flag, l.notes, l.source, l.created_at, l.updated_at,
   training.session_load(l.duration_minutes, l.rpe) as load`;
 
+/** Most logs one GET /logs answer holds; next_cursor continues from there. */
+const LOGS_PAGE = 200;
+
 export async function loadLogs(q: Db | Tx, userId: string, where: string, params: unknown[]) {
   const { rows } = await q.query(
     `select ${LOG_COLUMNS} from training.workout_logs l where l.user_id = $1 and ${where}
-      order by l.completed_at desc limit 200`,
+      order by l.completed_at desc, l.id desc limit ${LOGS_PAGE}`,
     [userId, ...params],
   );
   if (!rows.length) return rows;
@@ -169,17 +172,27 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
     return c.json(log, created ? 201 : 200);
   });
 
+  // Newest first, LOGS_PAGE at a time. ?cursor=<next_cursor> continues
+  // after that log, so the whole history can be read.
   app.get("/logs", async (c) => {
     const { userId } = c.get("caller");
     const from = z.iso.date().optional().parse(c.req.query("from"));
     const to = z.iso.date().optional().parse(c.req.query("to"));
+    const raw = c.req.query("cursor");
+    const cursor = raw === undefined ? null : uuidParam(raw);
+    if (cursor) {
+      const { rows } = await db.query("select 1 from training.workout_logs where id = $1 and user_id = $2", [cursor, userId]);
+      if (!rows[0]) throw notFound("Cursor");
+    }
     const logs = await loadLogs(
       db,
       userId,
-      "($2::date is null or l.completed_at >= $2::date) and ($3::date is null or l.completed_at < $3::date + 1)",
-      [from ?? null, to ?? null],
+      `($2::date is null or l.completed_at >= $2::date) and ($3::date is null or l.completed_at < $3::date + 1)
+       and ($4::uuid is null or (l.completed_at, l.id) <
+            (select a.completed_at, a.id from training.workout_logs a where a.id = $4 and a.user_id = $1))`,
+      [from ?? null, to ?? null, cursor],
     );
-    return c.json({ logs });
+    return c.json({ logs, next_cursor: logs.length === LOGS_PAGE ? logs.at(-1)!.id : null });
   });
 
   app.patch("/logs/:id", async (c) => {
