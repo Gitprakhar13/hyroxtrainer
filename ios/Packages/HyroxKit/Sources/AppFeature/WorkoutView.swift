@@ -6,7 +6,7 @@ import WorkoutCore
 
 /// The live workout (V4): one step at a time on a gradient (each rep, each
 /// recovery and the rests between exercises), a ring that fills over the
-/// step's planned time, what's up next, Pause and Next. Timed steps move on
+/// step's planned time, what's up next, Back, Pause and Next. Timed steps move on
 /// by themselves at 0. Finish opens a summary that saves the log. The same
 /// clock shows on the lock screen and in the Dynamic Island (WorkoutRun).
 struct WorkoutView: View {
@@ -105,6 +105,15 @@ struct WorkoutView: View {
                 .padding(.bottom, Metrics.space5)
 
                 HStack(spacing: Metrics.space3) {
+                    Button(action: goBack) {
+                        Image(systemName: "arrow.left")
+                            .font(Typo.title)
+                            .frame(width: 64, height: 64)
+                            .background(Palette.onHeroFill, in: Circle())
+                    }
+                    .accessibilityLabel("Previous step")
+                    .disabled(!run.canGoBack)
+                    .opacity(run.canGoBack ? 1 : 0.4)
                     Button(action: togglePause) {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
                             .font(Typo.title)
@@ -114,7 +123,7 @@ struct WorkoutView: View {
                     .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
                     Button(action: advance) {
                         HStack(spacing: Metrics.space2) {
-                            Text(nextLabel(step))
+                            Text(nextLabel(step)).lineLimit(1)
                             Image(systemName: isLast ? "checkmark" : "arrow.right").font(Typo.headline)
                         }
                         .font(Typo.headline)
@@ -184,6 +193,10 @@ struct WorkoutView: View {
         var last = false
         withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { last = run.advance() }
         if last { finish() }
+    }
+
+    private func goBack() {
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { run.goBack() }
     }
 
     private func togglePause() {

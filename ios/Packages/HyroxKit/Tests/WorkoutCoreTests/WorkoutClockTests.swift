@@ -43,6 +43,38 @@ final class WorkoutClockTests: XCTestCase {
         XCTAssertEqual(c.spent(at: at(510)), 10)
     }
 
+    func testBackAfterAnEarlyNextCarriesOnWithTheSameStep() {
+        var c = makeClock()
+        XCTAssertFalse(c.canGoBack, "nothing before the first step")
+        c.goBack(now: at(5))
+        XCTAssertEqual(c.current, 0)
+        c.advance(now: at(200))     // pressed too early
+        c.goBack(now: at(204))
+        XCTAssertEqual(c.current, 0)
+        XCTAssertEqual(c.spent(at: at(204)), 204)
+        c.advance(now: at(300))
+        XCTAssertEqual(c.splits.map(\.seconds), [300], "one split for the step, as if Next was pressed once")
+        XCTAssertEqual(c.elapsed(at: at(300)), 300)
+    }
+
+    func testBackToATimedStepThatRanOutStartsItOver() {
+        var c = clock([.init(label: "Jog", exerciseId: "run", sets: 2, durationS: 60, notes: "Walk 90 s after each jog")])
+        XCTAssertTrue(c.catchUp(to: at(70)))    // 10 s into the walk
+        c.goBack(now: at(70))
+        XCTAssertEqual(c.current, 0)
+        XCTAssertEqual(c.spent(at: at(70)), 0)
+        XCTAssertFalse(c.catchUp(to: at(71)), "it doesn't move straight on again")
+    }
+
+    func testBackWhilePausedLeavesThePauseOut() {
+        var c = makeClock()
+        c.advance(now: at(100))
+        c.togglePause(now: at(110))
+        c.goBack(now: at(500))
+        XCTAssertFalse(c.isPaused)
+        XCTAssertEqual(c.spent(at: at(500)), 110)
+    }
+
     func testResultsCarryOrderDoseAndPace() {
         var c = makeClock()
         c.advance(now: at(300))

@@ -12,6 +12,8 @@ What we measure to know the app is getting easier. `ios/HyroxTrainerUITests/Usab
 | Start Workout visible at the end of Today | No | Yes |
 | Taps to start today's workout | 1 | 1 |
 | Taps to a session next week, from Today | 3 | 3 |
+| Taps to undo a Next pressed too early in a workout | Not possible | 1 |
+| Workout controls usable at once on returning to the app | No | Yes |
 
 Checked by hand or in unit tests:
 

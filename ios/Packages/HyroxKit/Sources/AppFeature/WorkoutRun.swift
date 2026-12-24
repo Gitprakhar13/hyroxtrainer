@@ -31,6 +31,7 @@ final class WorkoutRun {
     var step: WorkoutPlan.Step { clock.step }
     var isLast: Bool { clock.isLast }
     var isPaused: Bool { clock.isPaused }
+    var canGoBack: Bool { clock.canGoBack }
     /// Finish was pressed, here or on the lock screen: the workout screen
     /// shows the summary as soon as it can.
     var finishRequested: Bool { clock.isFinished }
@@ -75,6 +76,13 @@ final class WorkoutRun {
         if clock.advance(now: now) { return true }
         publish()
         return false
+    }
+
+    /// Back to the step before, for a Next pressed too early.
+    func goBack(now: Date = .now) {
+        guard clock.canGoBack else { return }
+        clock.goBack(now: now)
+        publish()
     }
 
     func togglePause(now: Date = .now) {
