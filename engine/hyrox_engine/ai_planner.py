@@ -41,7 +41,7 @@ from .targets import SegmentTargets
 from .templates import DAY_SLOTS, Allowed
 from .validator import LOADED_STATIONS, RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, Violation, run_minutes, validate
 
-PROMPT_VERSION = "planner-2026-12-24"
+PROMPT_VERSION = "planner-2026-12-24b"
 CHUNK_WEEKS = 4
 # Violations that come from the outline (minutes, effort, which sessions):
 # fixing them means rewriting the outline, not only the steps.
@@ -506,7 +506,11 @@ class GeminiPlanner:
             prompt = (
                 f"Write the sessions for weeks {chunk[0]} to {chunk[-1]} in full: title, description "
                 "and steps. Keep each session's date, type, minutes and RPE from the outline.\n"
-                "Steps: a warm-up, the main work, a cool-down where it fits. Repeats are one step with "
+                "Steps: every session starts with a warm-up step (5 to 10 minutes, easy effort; at least 3 "
+                "minutes when the session is under 30) and ends with a cool-down step (about 5 minutes of "
+                "easy movement or stretching). The main work comes between them; strength sessions have 3 to "
+                "5 exercises there. The warm-up and cool-down count towards the session's minutes. "
+                "Repeats are one step with "
                 "sets = rounds, the work as duration_s or distance_m, and the rest in notes (for example "
                 "'Walk 90 seconds after each jog'). Strength steps give sets, reps and a load hint in notes "
                 "('a weight you could lift 3 more times'). Walking, stretching and rest steps have "
