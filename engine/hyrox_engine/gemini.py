@@ -11,7 +11,7 @@ metadata server, so there is no API key. Settings (environment):
     GEMINI_PROJECT    default: GOOGLE_CLOUD_PROJECT, else the metadata server's
     GEMINI_DISABLED   1 turns the AI step off (the rule plan is used)
     GEMINI_BUDGET_S   seconds a plan may spend on Gemini before the rule plan
-                      is used instead (default 70: the app waits 90 s)
+                      is used instead (default 110: the app waits 150 s)
 
 Every call asks for JSON that matches a response schema, so the answer can
 be parsed and checked without guessing.

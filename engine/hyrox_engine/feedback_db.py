@@ -24,6 +24,8 @@ from .program import rebuild_from
 from .requests import parse_request
 
 # Weekly review: Sunday from 6 PM US Eastern [Guess; user time zones later].
+# An accepted change is waited for in the app, less long than a new plan.
+REBUILD_BUDGET_S = 70
 WEEKLY_TZ = "America/New_York"
 WEEKLY_DOW = 7  # ISO Sunday
 WEEKLY_HOUR = 18
@@ -303,7 +305,7 @@ def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
         "note": "Rewrite the weeks from this date with this change; earlier weeks already happened.",
     }
     done = _done_weeks(cur, plan_id, from_date)
-    planner = planner.with_context(ctx, first_week=len(done) + 1)
+    planner = planner.with_context(ctx, first_week=len(done) + 1, max_budget_s=REBUILD_BUDGET_S)
     plan = generate_plan(req, personalizer=planner, config=DEFAULT_CONFIG, done=done)
     from .log import log
     if plan.generator == "template":

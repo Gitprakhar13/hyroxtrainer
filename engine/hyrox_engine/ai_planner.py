@@ -400,7 +400,7 @@ class GeminiPlanner:
     _pending: list[int] = field(default_factory=list, repr=False)
     log: list[dict] = field(default_factory=list, repr=False)
     # Seconds one plan may spend on Gemini; past it the rule plan is used,
-    # so the app (which waits 90 s) always gets a plan. None: no limit.
+    # so the app (which waits 150 s) always gets a plan. None: no limit.
     budget_s: float | None = None
     _deadline: float | None = field(default=None, repr=False)
 
@@ -409,11 +409,13 @@ class GeminiPlanner:
         model, lite = getattr(self.client, "model", "gemini"), getattr(self.client, "lite_model", None)
         return f"{model}{f'/{lite}' if lite else ''}+{PROMPT_VERSION}"
 
-    def with_context(self, context: dict | None, first_week: int = 1) -> "GeminiPlanner":
+    def with_context(self, context: dict | None, first_week: int = 1,
+                     max_budget_s: float | None = None) -> "GeminiPlanner":
         """A planner for one job, with its own time budget and token count."""
-        deadline = time.monotonic() + self.budget_s if self.budget_s else None
+        budget = min((b for b in (self.budget_s, max_budget_s) if b), default=None)
+        deadline = time.monotonic() + budget if budget else None
         client = self.client.for_job() if hasattr(self.client, "for_job") else self.client
-        return replace(self, client=client, context=context, first_week=first_week, _last=None, _pending=[],
+        return replace(self, client=client, context=context, first_week=first_week, budget_s=budget, _last=None, _pending=[],
                        log=[], _deadline=deadline)
 
     def _call(self, *args, **kw) -> dict:

@@ -259,7 +259,7 @@ def test_client_sends_a_vertex_generate_content_request():
 
 
 def test_slow_gemini_falls_back_within_the_time_budget():
-    """The app waits 90 s for a plan: a slow Gemini must not hold it up."""
+    """The app waits 150 s for a plan: a slow Gemini must not hold it up."""
     import time as _time
 
     req = beginner()
