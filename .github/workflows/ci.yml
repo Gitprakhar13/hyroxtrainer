@@ -86,11 +86,23 @@ jobs:
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen
-      - name: Build app for the simulator
+      - name: Build app and UI tests for the simulator
         working-directory: ios
         run: |
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -project HyroxTrainer.xcodeproj \
             -scheme HyroxTrainer \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+      # Fails when a screen needs more taps or swipes than its target.
+      - name: Usability KPIs
+        working-directory: ios
+        run: |
+          xcodebuild test-without-building \
+            -project HyroxTrainer.xcodeproj \
+            -scheme HyroxTrainer \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -derivedDataPath build \
+            -only-testing:HyroxTrainerUITests/UsabilityKPIUITests \
             CODE_SIGNING_ALLOWED=NO
