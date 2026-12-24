@@ -12,6 +12,7 @@ struct MoveCard: Identifiable, Equatable {
     var kind: TrainingKind
     /// How to do it in this session: "Conversational pace", "2 min easy jog between".
     var notes: String? = nil
+    var metrics: [StepMetric] = []
 
     /// A symbol for moves without a figure.
     var symbol: String {
@@ -46,6 +47,14 @@ struct SessionSheetModel: Identifiable, Equatable {
     /// Empty for the sample plan: moving and skipping need your own plan.
     var moveOptions: [MoveOption]
     var canEdit: Bool
+
+    /// The moves as the exercise rows every screen shows.
+    var steps: [DayStep] {
+        moves.map {
+            DayStep(id: $0.id, name: $0.name, amount: $0.amount, target: $0.target, notes: $0.notes,
+                    exerciseID: $0.exerciseID, kind: $0.kind, metrics: $0.metrics)
+        }
+    }
 
     var headerLine: String {
         var parts = [dayLabel]
@@ -136,30 +145,7 @@ struct SessionSheet: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button { onClose() } label: {
-                Image(systemName: "xmark")
-                    .font(Typo.caption)
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 30, height: 30)
-                    .background(Palette.fill, in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-        }
-    }
-
-    @ViewBuilder
-    private func figure(_ move: MoveCard, size: CGFloat) -> some View {
-        if let figure = MoveFigure.Move(exerciseID: move.exerciseID) {
-            MoveFigure(figure, size: size)
-        } else {
-            Image(systemName: move.symbol)
-                .font(.system(size: size * 0.38, weight: .bold)) // fixed art: scales with the avatar
-                .foregroundStyle(move.kind.color)
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
+            SheetCloseButton(action: onClose)
         }
     }
 
@@ -179,61 +165,13 @@ struct SessionSheet: View {
                     .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     .riseIn()
                 }
-                ForEach(Array(model.moves.enumerated()), id: \.element.id) { i, move in
-                    exerciseCard(move).riseIn(i + 1)
+                if !model.moves.isEmpty {
+                    Card { SessionSteps(steps: model.steps) }.riseIn(1)
                 }
             }
             .padding(.bottom, Metrics.space2)
         }
         .scrollIndicators(.hidden)
-    }
-
-    private func exerciseCard(_ move: MoveCard) -> some View {
-        let entry = MoveLibrary.entry(move.exerciseID)
-        return VStack(alignment: .leading, spacing: Metrics.space3) {
-            HStack(alignment: .top, spacing: Metrics.space3) {
-                figure(move, size: Metrics.figureWell)
-                    .tileBackground()
-                VStack(alignment: .leading, spacing: Metrics.space2) {
-                    Text(move.name).font(Typo.headline)
-                    HStack(spacing: Metrics.space2) {
-                        pill(move.amount, color: Palette.textPrimary, background: Palette.fill)
-                        if let target = move.target { pill(target, color: move.kind.color, background: move.kind.tint) }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            if let notes = move.notes {
-                Label(notes, systemImage: "info.circle.fill")
-                    .font(Typo.subhead)
-                    .foregroundStyle(Palette.accentText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let entry {
-                Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: Metrics.space2) {
-                    ForEach(entry.cues, id: \.self) { cue in
-                        Label(cue, systemImage: "checkmark.circle.fill")
-                            .font(Typo.subhead)
-                            .labelStyle(CueLabelStyle(color: Palette.accent))
-                    }
-                }
-            }
-        }
-        .padding(Metrics.space4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func pill(_ text: String, color: Color, background: Color) -> some View {
-        Text(text)
-            .font(Typo.caption)
-            .padding(.horizontal, Metrics.space2).frame(minHeight: 22)
-            .foregroundStyle(color)
-            .background(background, in: Capsule())
-            .lineLimit(1)
     }
 
     // MARK: Actions
@@ -365,7 +303,8 @@ extension SessionSheetModel {
         let moves = session.blocks.sorted { $0.position < $1.position }.map { b in
             MoveCard(id: b.id.uuidString, name: b.label, amount: Self.amount(b), target: Self.target(b),
                      exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session),
-                     notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }))
+                     notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
+                     metrics: StepMetric.metrics(for: b))
         }
         self.init(
             id: session.id.uuidString, title: session.title, kind: session.kind,

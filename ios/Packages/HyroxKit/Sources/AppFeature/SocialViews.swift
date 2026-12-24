@@ -183,7 +183,7 @@ struct InviteCard: View {
                     PersonAvatar(person: other, size: 40)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(headline).font(Typo.caption).foregroundStyle(Palette.tealText)
+                    Text(invite.headline).font(Typo.caption).foregroundStyle(Palette.tealText)
                     Text(invite.title).font(Typo.subheadStrong).lineLimit(2)
                     Text(whenWhere).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                 }
@@ -216,18 +216,21 @@ struct InviteCard: View {
         .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).stroke(Palette.teal.opacity(0.25), lineWidth: 1))
     }
 
-    private var headline: String {
-        let name = invite.with?.name ?? "Your partner"
-        switch (invite.role, invite.status) {
+    private var whenWhere: String {
+        let when = invite.startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        return [when, invite.place].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+extension TrainInvite {
+    /// "Priya invited you", "Training with Priya".
+    var headline: String {
+        let name = with?.name ?? "Your partner"
+        switch (role, status) {
         case (.partner, .pending): return "\(name) invited you"
         case (.host, .pending): return "Waiting for \(name)"
         default: return "Training with \(name)"
         }
-    }
-
-    private var whenWhere: String {
-        let when = invite.startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-        return [when, invite.place].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

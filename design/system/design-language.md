@@ -79,15 +79,15 @@ Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` re
 
 The Components tab has a live preview of each. In SwiftUI they live in `DesignSystem/Components.swift`.
 
-- **Hero card:** `hero` fill, `radius-card`, a chip, a title, one `number-hero` with its unit, and one white capsule button.
+- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit beside them, and one white capsule button. Keep it under 170 points tall.
 - **Button:** Primary (accent capsule, 52 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
 - **List row:** a small card (`radius-row`) with a 40 pt icon well, title, detail and a trailing value or chevron.
-- **Exercise row:** figure well (64 pt), exercise name, its numbers on one 15 point line, how-to on tap.
+- **Exercise row:** one design everywhere (Today, Plan, session sheet): 40 pt figure, name, its numbers on one 15 point line ("4 sets · 8 reps · 40 kg"), a one-line note. A tap opens the full note, the effort and how-to.
 - **Chip:** 32 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
-- **Coach note:** a card with the coach mark, one bold line and one or two sentences of why, and at most one action.
+- **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.
 
 ## Motion
 
