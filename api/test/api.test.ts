@@ -272,6 +272,18 @@ describe("plan lifecycle", () => {
     expect(goals.rows[0].n).toBe(1);
   });
 
+  it("limits plan builds per day, but never a repeated request", async () => {
+    const u = await newUser();
+    for (let i = 0; i < 10; i++) {
+      expect((await call(u, "POST", "/v1/plans", planBody(), { "idempotency-key": `d-${i}` })).status).toBe(202);
+    }
+    const over = await call(u, "POST", "/v1/plans", planBody());
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe("too_many_plans");
+    expect((await call(u, "POST", "/v1/plans", planBody(), { "idempotency-key": "d-0" })).status).toBe(202);
+    expect((await call(await newUser(), "POST", "/v1/plans", planBody())).status).toBe(202);
+  });
+
   it("validates the request", async () => {
     const u = await newUser();
     expect((await call(u, "POST", "/v1/plans", planBody({ tier: "elite" }))).status).toBe(400);

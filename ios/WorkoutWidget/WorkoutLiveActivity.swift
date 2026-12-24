@@ -8,7 +8,7 @@ import WorkoutActivity
 /// The live workout on the lock screen and in the Dynamic Island: the step,
 /// its clock, what's next, and Pause and Next. Follows the design system:
 /// electric blue like the workout screen (deep blue for breaks), white
-/// expanded numbers, white Next button.
+/// numbers, white Next button.
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
@@ -21,14 +21,14 @@ struct WorkoutLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(state.tag).font(Typo.micro).foregroundStyle(WorkoutColors.island)
+                        Text(state.tag).font(Typo.caption).foregroundStyle(WorkoutColors.island)
                         Text(state.title).font(Typo.headline).lineLimit(1)
                     }
                     .padding(.leading, Metrics.space1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     StepClock(state: state, isStale: stale)
-                        .font(Typo.numberMedium)
+                        .font(Typo.title)
                         .foregroundStyle(WorkoutColors.island)
                         .padding(.trailing, Metrics.space1)
                 }
@@ -48,7 +48,7 @@ struct WorkoutLiveActivity: Widget {
                     .foregroundStyle(WorkoutColors.island)
             } compactTrailing: {
                 StepClock(state: state, isStale: stale, compact: true)
-                    .font(Typo.numberTiny)
+                    .font(Typo.caption)
                     .foregroundStyle(WorkoutColors.island)
                     .frame(maxWidth: 48)
             } minimal: {
@@ -71,19 +71,19 @@ private struct LockScreenView: View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                 Text(state.isFinished ? "Done" : state.tag)
-                    .font(Typo.captionStrong)
+                    .font(Typo.caption)
                     .padding(.horizontal, Metrics.space2).padding(.vertical, Metrics.space1)
                     .background(Palette.onHeroFill, in: Capsule())
                 Text(title).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary).lineLimit(1)
                 Spacer(minLength: Metrics.space1)
-                ElapsedClock(state: state).font(Typo.numberTiny).foregroundStyle(Palette.onHeroSecondary)
+                ElapsedClock(state: state).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                     .frame(width: 64, alignment: .trailing)
             }
 
             HStack(alignment: .center, spacing: Metrics.space3) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.isFinished ? "Workout done" : state.title)
-                        .font(Typo.title3).lineLimit(1).minimumScaleFactor(0.8)
+                        .font(Typo.title).lineLimit(1).minimumScaleFactor(0.8)
                     if state.isFinished {
                         Text("Open the app to save it").font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     } else if !state.detail.isEmpty {

@@ -199,7 +199,9 @@ def resolve_goal(req: PlanRequest, config: RuleConfig = DEFAULT_CONFIG) -> int |
 
 
 def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
-                  config: RuleConfig = DEFAULT_CONFIG) -> GeneratedPlan:
+                  config: RuleConfig = DEFAULT_CONFIG, done: list[Week] | None = None) -> GeneratedPlan:
+    """done: for a rebuild, the plan's weeks that already happened. The AI
+    writes only the weeks after them, and only those are checked."""
     goal = resolve_goal(req, config)
     targets = segment_targets(goal, req.tier, req.past_splits, config) if goal else None
     prediction = predict(req.benchmarks, req.tier, targets, req.past_splits, config)
@@ -214,16 +216,19 @@ def generate_plan(req: PlanRequest, personalizer: Personalizer | None = None,
         raise PlanValidationError(f"template plan failed validation: {template_errors}")
 
     attempts: list[dict] = []
+    first_open = len(done or []) + 1
+    frame = list(done or []) + [w for w in template if w.number >= first_open]
     if personalizer is not None:
         errors: list[Violation] = []
         for attempt in range(1, config.max_ai_retries + 2):
             try:
-                candidate = personalizer.personalize(req, targets, template, errors)
+                candidate = personalizer.personalize(req, targets, frame, errors)
             except Exception as exc:  # provider outage, bad JSON, timeout
                 attempts.append({"attempt": attempt, "ok": False, "error": type(exc).__name__,
                                  "detail": str(exc)[:300]})
                 continue
-            found = validate(req, candidate, config, strict=True)
+            found = [e for e in validate(req, candidate, config, strict=True)
+                     if e.week is None or e.week >= first_open]
             errors = [e for e in found if e.code not in SOFT_CODES]
             warnings = [e for e in found if e.code in SOFT_CODES]
             attempts.append({"attempt": attempt, "ok": not errors,

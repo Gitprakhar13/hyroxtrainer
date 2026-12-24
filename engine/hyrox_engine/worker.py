@@ -53,10 +53,10 @@ def default_planner():
         from .ai_planner import GeminiPlanner
         from .gemini import GeminiClient
         client, reason = GeminiClient.from_env_with_reason()
-        budget = float(os.environ.get("GEMINI_BUDGET_S") or 70)
+        budget = float(os.environ.get("GEMINI_BUDGET_S") or 110)
         _planner = GeminiPlanner(client, budget_s=budget) if client else False
         if client:
-            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project,
+            log("INFO", "Gemini planner on", model=client.model, lite_model=client.lite_model, location=client.location, project=client.project,
                 budget_s=budget)
         else:
             log("ERROR", f"Gemini planner OFF, plans come from the rule builder: {reason}")
