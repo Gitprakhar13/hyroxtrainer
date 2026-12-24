@@ -116,7 +116,7 @@ struct PersonView: View {
                         .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
                         .popIn(delay: 0.06)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(shown.name).font(Typo.title3).lineLimit(2)
+                        Text(shown.name).font(Typo.title).lineLimit(2)
                         HStack(spacing: Metrics.space2) {
                             if let handle = shown.handle { Text(handle) }
                             if shown.isPrivate { Label("Private", systemImage: "lock.fill").labelStyle(.titleAndIcon) }
@@ -160,8 +160,8 @@ struct PersonView: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(Typo.numberSmall).monospacedDigit()
-            Text(label).font(Typo.caption2).foregroundStyle(Palette.onHeroSecondary)
+            Text(value).font(Typo.headline).monospacedDigit()
+            Text(label).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.space3)
@@ -175,8 +175,8 @@ struct PersonView: View {
             HStack(spacing: Metrics.space3) {
                 IconTile("flag.checkered", color: Palette.accentText, tint: Palette.blueTint, size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Race goal").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
-                    Text(goalLine(goal)).font(Typo.subheadStrong)
+                    Text("Race goal").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text(goalLine(goal)).font(Typo.subhead)
                     if let date = goal.raceDate {
                         Text(date.date().formatted(date: .abbreviated, time: .omitted)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
@@ -204,8 +204,8 @@ struct PersonView: View {
                 .frame(width: 46, height: 46)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("This week").font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
-                    Text("\(week.done) of \(week.planned) sessions done").font(Typo.subheadStrong)
+                    Text("This week").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text("\(week.done) of \(week.planned) sessions done").font(Typo.subhead)
                 }
                 Spacer(minLength: 0)
             }
@@ -216,7 +216,7 @@ struct PersonView: View {
     private var lockedCard: some View {
         Card(background: Palette.blueTint) {
             HStack(spacing: Metrics.space3) {
-                Image(systemName: "lock.fill").font(Typo.title3).foregroundStyle(Palette.accentText)
+                Image(systemName: "lock.fill").font(Typo.title).foregroundStyle(Palette.accentText)
                 Text(lockedText).font(Typo.subhead)
             }
         }

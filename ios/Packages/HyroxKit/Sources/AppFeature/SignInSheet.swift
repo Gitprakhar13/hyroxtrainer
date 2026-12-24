@@ -37,7 +37,7 @@ struct SignInSheet: View {
             VStack(spacing: Metrics.space4) {
                 LogoTile(size: 72).popIn()
                 Text(mode == .signIn ? "Welcome back" : "Create your account")
-                    .font(Typo.title)
+                    .font(Typo.largeTitle)
                     .contentTransition(.opacity)
                     .riseIn(delay: 0.1)
                 Text(mode == .signIn
@@ -102,7 +102,7 @@ struct AccountButtons: View {
                 }
             } label: {
                 HStack(spacing: Metrics.space3) {
-                    Text("G").font(Typo.title3).foregroundStyle(Palette.accent)
+                    Text("G").font(Typo.title).foregroundStyle(Palette.accent)
                     Text(intent == .signIn ? "Sign In with Google" : intent == .signUp ? "Sign Up with Google" : "Continue with Google")
                 }
             }

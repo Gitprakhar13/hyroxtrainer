@@ -63,7 +63,7 @@ public struct HeroChip: View {
             if let symbol { Image(systemName: symbol).imageScale(.small) }
             Text(text)
         }
-        .font(Typo.captionStrong)
+        .font(Typo.caption)
         .padding(.horizontal, 12)
         .frame(minHeight: 30)
         .foregroundStyle(Palette.onHero)
@@ -137,23 +137,21 @@ public struct RollingNumber: View {
     }
 }
 
-/// The hero's huge number: 64 pt SF Pro Expanded bold that scales with
-/// Dynamic Type, rolling in.
+/// The one big number on a screen: 48 pt semibold at the standard width,
+/// scaling with Dynamic Type, rolling in.
 public struct HeroNumber: View {
     private let text: String
-    private let size: CGFloat
-    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 48
 
-    public init(_ text: String, size: CGFloat = 64) {
+    public init(_ text: String) {
         self.text = text
-        self.size = size
     }
 
     public var body: some View {
-        RollingNumber(text, font: .system(size: size * scale, weight: .bold).width(.expanded))
+        RollingNumber(text, font: .system(size: size, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .kerning(-1)
+            .kerning(-0.5)
     }
 }
 
@@ -178,9 +176,9 @@ public struct Metric: View {
         VStack(alignment: .leading, spacing: 2) {
             Group {
                 if rolling {
-                    RollingNumber(value, font: large ? Typo.numberLarge : Typo.numberMedium)
+                    RollingNumber(value, font: large ? Typo.numberLarge : Typo.title)
                 } else {
-                    Text(value).font(large ? Typo.numberLarge : Typo.numberMedium).monospacedDigit()
+                    Text(value).font(large ? Typo.numberLarge : Typo.title).monospacedDigit()
                 }
             }
             .foregroundStyle(color)
@@ -211,7 +209,7 @@ public struct MetricTile: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+            Text(title).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             Metric(value, unit: unit, color: color, large: true, rolling: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,7 +284,7 @@ public struct Pill: View {
             if let symbol { Image(systemName: symbol).imageScale(.small) }
             Text(text)
         }
-        .font(Typo.captionStrong)
+        .font(Typo.caption)
         .padding(.horizontal, 12)
         .frame(minHeight: Metrics.chipHeight - 4)
         .foregroundStyle(foreground)
@@ -310,7 +308,7 @@ public struct ScreenHeader<Trailing: View>: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 if let eyebrow {
-                    Text(eyebrow).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text(eyebrow).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
                 Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
             }

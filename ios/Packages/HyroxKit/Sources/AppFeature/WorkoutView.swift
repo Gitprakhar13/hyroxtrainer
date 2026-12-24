@@ -62,10 +62,10 @@ struct WorkoutView: View {
                     }
                     .accessibilityLabel("End workout")
                     Spacer()
-                    Text(plan.title).font(Typo.subheadStrong).foregroundStyle(Palette.onHeroSecondary)
+                    Text(plan.title).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     Spacer()
                     Text(Self.clock(elapsed(at: context.date)))
-                        .font(Typo.numberDetail).monospacedDigit()
+                        .font(Typo.subheadStrong).monospacedDigit()
                         .frame(minWidth: 44, alignment: .trailing)
                         .accessibilityLabel("Elapsed time")
                 }
@@ -92,7 +92,7 @@ struct WorkoutView: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: Metrics.space3) {
-                    Text("Up next").font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
+                    Text("Up next").font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                     Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
                         .font(Typo.subheadStrong).lineLimit(1)
                     Spacer(minLength: 0)
@@ -105,7 +105,7 @@ struct WorkoutView: View {
                 HStack(spacing: Metrics.space3) {
                     Button(action: togglePause) {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
-                            .font(Typo.title2)
+                            .font(Typo.title)
                             .frame(width: 64, height: 64)
                             .background(Palette.onHeroFill, in: Circle())
                     }
@@ -115,7 +115,7 @@ struct WorkoutView: View {
                             Text(nextLabel(step))
                             Image(systemName: isLast ? "checkmark" : "arrow.right").font(Typo.headline)
                         }
-                        .font(Typo.title3)
+                        .font(Typo.headline)
                         .foregroundStyle(Palette.hero)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(Palette.onHero, in: Capsule())
@@ -235,7 +235,7 @@ private struct BlockFace: View {
     var body: some View {
         VStack(spacing: Metrics.space5) {
             Text(step.tag)
-                .font(Typo.subheadStrong)
+                .font(Typo.subhead)
                 .padding(.horizontal, Metrics.space4).frame(minHeight: 30)
                 .background(Palette.onHeroFill, in: Capsule())
             ZStack {
@@ -255,7 +255,7 @@ private struct BlockFace: View {
             .frame(width: 230, height: 230)
             .accessibilityElement(children: .combine)
             VStack(spacing: Metrics.space2) {
-                Text(step.title).font(Typo.title)
+                Text(step.title).font(Typo.largeTitle)
                 if !step.detail.isEmpty {
                     Text(step.detail).font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
@@ -443,23 +443,23 @@ struct ShareCard: View {
             VStack(alignment: .leading, spacing: Metrics.space2) {
                 HeroChip(card.chip)
                 Text(card.word)
-                    .font(.system(size: 64, weight: .bold).width(.expanded)) // fixed art: texture, not information
+                    .font(.system(size: 64, weight: .bold)) // fixed art: texture, not information
                     .foregroundStyle(Palette.onHero.opacity(0.14))
                     .lineLimit(2).minimumScaleFactor(0.5)
                     .offset(y: settled || !animated || reduceMotion ? 0 : 12)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 if animated { HeroNumber(card.number) } else {
-                    Text(card.number).font(.system(size: 64, weight: .bold).width(.expanded)).monospacedDigit() // fixed art: share image
+                    Text(card.number).font(.system(size: 48, weight: .semibold)).monospacedDigit() // fixed art: share image
                 }
-                Text(card.unit).font(Typo.title3)
+                Text(card.unit).font(Typo.body)
                 Text(card.detail).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !card.stats.isEmpty {
                     HStack(spacing: Metrics.space6) {
                         ForEach(card.stats.indices, id: \.self) { i in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(card.stats[i].0).font(Typo.numberMedium).monospacedDigit()
+                                Text(card.stats[i].0).font(Typo.title).monospacedDigit()
                                 Text(card.stats[i].1).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                             }
                         }

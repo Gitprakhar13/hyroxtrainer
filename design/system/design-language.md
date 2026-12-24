@@ -1,6 +1,6 @@
 # HyroxTrainer
 
-**A coach in your pocket: calm screens, bold numbers, plain words.**
+**A coach in your pocket: calm screens, clear numbers, plain words.**
 
 This is the design system for the HyroxTrainer iOS app. It keeps the Harbor palette (blue, teal, green), adds one electric blue hero card per screen (Prakhar's pick from the Pixlpin step-counter share card), and adds the rules that make every screen feel like the same app: one type scale, one family of curves, colour that always means something, and one way to move. It follows Apple's Human Interface Guidelines and iOS 26 conventions.
 
@@ -16,7 +16,7 @@ Status: **draft for Prakhar's approval.** Nothing in the app changes until it is
 ## The eight principles
 
 1. **One screen, one job.** Every screen answers one question (What do I do today? Am I on track?) and has at most one primary action. Everything else is secondary or text buttons.
-2. **Numbers are the hero.** The thing a user came for is a number: set it in SF Pro Expanded, bold, large, in the colour of what it measures, with a short plain-word unit under it (`number-md` over `footnote`). Never bury a number in a sentence when it can stand alone.
+2. **Numbers are the hero.** The thing a user came for is a number: give the one that matters most `number-hero`, and keep the rest quiet, beside a plain-word unit. Never bury a number in a sentence when it can stand alone.
 3. **Colour means something.** The ground is neutral (`bg`, `surface`, `ink`). Colour is spent only on: the action (`accent`), the kind of work (`run`, `strength`, `stations`, `recovery`), and state (`success` with a check, `danger` with an icon). No decorative colour, no orange, no particles or sparkles.
 4. **One hero per screen.** Each screen gets at most one electric blue `hero` card: white text, one huge rolling number, one white button. Today's session, the live workout, the finish and milestone cards, the Progress headline. Everything else sits on neutral cards. The old blue-to-teal gradient stays only on the splash and app icon.
 5. **Curves nest.** Corners are continuous and concentric: an inner corner = outer corner − the padding between them. Five radii cover the app (`radius-card` 28, `radius-row` 20, `radius-tile` 12, `radius-icon` 10, `radius-capsule`). Anything pressable that is not a card is a capsule.
@@ -26,29 +26,31 @@ Status: **draft for Prakhar's approval.** Nothing in the app changes until it is
 
 ## Typography
 
-SF Pro for words, **SF Pro Expanded for numbers** (`.system(.title).width(.expanded).bold().monospacedDigit()`), the wide poster numerals of the share card. Two weights do most of the work: regular for reading, semibold or bold for labels and titles. **Heavy and black are retired.**
+The scale is **Quiet** (Prakhar's pick, 2026-12-24): six sizes, one width, regular by default. Size and space set the order of a screen; weight only marks names.
 
-Every style maps to a Dynamic Type text style, so it scales. Fixed `size:` fonts are allowed only inside fixed-size art (the logo, the station ring centre), and even then via `@ScaledMetric`.
+SF Pro at its standard width for words and numbers. Three weights: **regular** for reading, **semibold** for names, titles and buttons, **bold** for the screen title only. Heavy, black, medium and Expanded are retired.
+
+Every style maps to a Dynamic Type text style, so it scales. Fixed `size:` fonts are allowed only inside fixed-size art (avatars, emoji, the share card), marked `// fixed art`.
 
 | Style | SwiftUI | Use |
 |---|---|---|
-| `number-hero` 64 bold expanded | `.largeTitle` scaled ×1.9 | One per screen, on the hero card |
-| `number-lg` 34 bold expanded | `.largeTitle`, expanded | Metric tiles, race strip |
-| `number-md` 24 bold expanded | `.title2` scaled, expanded | Sets, reps, distance on exercise rows |
-| `number-sm` 17 semibold expanded | `.headline`, expanded | Counts in rows and chips |
-| `number-detail` 15 semibold expanded | `.subheadline`, expanded | Numbers inside row details |
-| `number-tiny` 13 semibold expanded | `.footnote`, expanded | Numbers inside chips and tiny labels |
-| `large-title` 34 bold | `.largeTitle.bold()` | Tab titles |
-| `title` 28 bold | `.title.bold()` | Session name, sheet title |
-| `title-2` 22 bold | `.title2.bold()` | Card titles |
-| `title-3` 20 semibold | `.title3.weight(.semibold)` | Section and card headers |
-| `headline` 17 semibold | `.headline` | Row titles, buttons |
-| `body` 17 | `.body` | Coach notes, how-to |
-| `subheadline` 15 | `.subheadline` | Row details |
-| `footnote` 13 medium | `.footnote.weight(.medium)` | Units, chips (`Typo.caption`; `captionStrong` for labels) |
-| `caption` 12 medium | `.caption.weight(.medium)` | Timestamps only (`Typo.caption2`; `micro` semibold for week letters) |
+| `number-hero` 48 semibold | `HeroNumber` | One per screen, on the hero card |
+| `number-lg` 34 semibold | `Typo.numberLarge` | A number inside a ring or a tile |
+| `large-title` 34 bold | `Typo.largeTitle` | The screen's title |
+| `title` 20 semibold | `Typo.title` | Session names, card and section titles |
+| `headline` 17 semibold | `Typo.headline` | Exercise names, row titles, buttons |
+| `body` 17 | `Typo.body` | Coach notes, how-to, the unit beside the big number |
+| `subheadline` 15 | `Typo.subhead` | Exercise numbers, row details, the line above a screen title |
+| `subheadline-strong` 15 semibold | `Typo.subheadStrong` | Small buttons, names in compact rows |
+| `footnote` 13 | `Typo.caption` | Labels, chips, week letters, timestamps. The smallest size |
 
-Rules: sentence case for text, Title Case for buttons (Start Workout, Save Workout). No all-caps labels. Line length under 60 characters in coach notes.
+Rules:
+
+- One 48 point number per screen. Any other number takes the style of the words around it, with monospaced digits.
+- Exercise numbers read as one line, "4 sets · 8 reps · 40 kg weight": numbers in `ink`, units in `ink-2`.
+- Whole sentences are never semibold.
+- Do not add a size between two of these. If something needs to stand out, give it space or move it up.
+- Sentence case for text, Title Case for buttons (Start Workout, Save Workout). No all-caps labels. Line length under 60 characters in coach notes.
 
 ## Colour
 
@@ -82,7 +84,7 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
 - **List row:** a small card (`radius-row`) with a 40 pt icon well, title, detail and a trailing value or chevron.
-- **Exercise row:** figure well (64 pt), exercise name, up to three metrics, how-to on tap.
+- **Exercise row:** figure well (64 pt), exercise name, its numbers on one 15 point line, how-to on tap.
 - **Chip:** 32 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
 - **Coach note:** a card with the coach mark, one bold line and one or two sentences of why, and at most one action.
@@ -132,7 +134,7 @@ What the code on main (19aaf62) does today against this system, and how the fixe
 |---|---|---|---|
 | 1 | **75 fixed-size fonts** (`.system(size: 15, weight: .bold)` and others) that ignore Dynamic Type, in 44 different size/weight combinations | 20 files | Replace with the type tokens; fixed art uses `@ScaledMetric` |
 | 2 | **Five weights mixed** (regular, medium, semibold, bold, heavy, black); titles use heavy | Theme `Typo`, 219 ad hoc `.font(.system…)` calls | Regular, semibold, bold only; heavy and black retired |
-| 3 | **Numbers in the default font** on most screens, with no shared style | Today, Progress, Workout | `number-*` styles in SF Pro Expanded with monospaced digits and the rolling transition |
+| 3 | **Numbers in the default font** on most screens, with no shared style | Today, Progress, Workout | Shared number styles with monospaced digits and the rolling transition (Expanded until 2026-12-24, standard width since) |
 | 4 | **Nine corner radii** (8, 9, 11, 12, 13, 14, 16, 18, 20) besides the two theme ones, not nested | Throughout | Five concentric radii tokens |
 | 5 | **Eight spring variants and nine ease-out durations** | AppFeature | Snappy, smooth, bouncy, draw |
 | 6 | **Off-palette colours**: amber caution (`#F5A623`), Health red `#E5484D` used as a tile colour, ad hoc greys and blues hard-coded | ProgressInsightCards, CoachViews, ProfileView, WorkoutView | Caution becomes neutral with an icon; Health uses `health` only for the Health link; all hex moves into tokens |
@@ -154,7 +156,7 @@ What the code on main (19aaf62) does today against this system, and how the fixe
 
 Each PR is app-only (no server or database change) and ships in the next TestFlight build.
 
-In practice the six steps landed as one PR (#57), so the app never shows half of each system. Old aliases are gone, and `scripts/design-lint.sh` runs in CI: it fails on fixed font sizes, raw text styles, heavy or black weights, raw corner radii, ad hoc springs, raw colours, off-grid spacing and short forms in copy. Deliberate artwork (emoji, avatars, share card texture) carries a `// fixed art` comment.
+In practice the six steps landed as one PR (#57), so the app never shows half of each system. Old aliases are gone, and `scripts/design-lint.sh` runs in CI: it fails on fixed font sizes, raw text styles, wide type, medium, heavy or black weights, raw corner radii, ad hoc springs, raw colours, off-grid spacing and short forms in copy. Deliberate artwork (emoji, avatars, share card texture) carries a `// fixed art` comment.
 
 ## Buttons
 
