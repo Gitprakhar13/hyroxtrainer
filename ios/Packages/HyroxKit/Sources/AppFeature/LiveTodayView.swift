@@ -10,46 +10,17 @@ struct LiveTodayView: View {
     @State private var logging: LogTarget?
     @State private var workout: WorkoutPlan?
     @State private var open: OpenSession?
-
-    /// A session's sheet, opened straight to Move, Skip or the invite.
-    struct OpenSession: Identifiable {
-        var session: PlannedSession
-        var mode: SessionSheet.Mode
-        var id: UUID { session.id }
-    }
-
-    /// A session to log, with minutes from a finished workout if there was one.
-    struct LogTarget: Identifiable {
-        var session: PlannedSession
-        var minutes: Int?
-        var id: UUID { session.id }
-    }
+    /// The hero's Start Workout has scrolled away, so one stays at the bottom.
+    @State private var startScrolledAway = false
 
     var body: some View {
         let today = app.plans.today
         let day = today?.date ?? .today
         let week = plan.week(for: day)
-        let lit = plan.prediction == nil ? Self.planProgress(week: week, of: plan.weeks.count) : Self.stationsOnPace(plan.prediction)
-        Screen(title: "Today", eyebrow: eyebrow(day: day, week: week)) {
+        Screen(title: "Today", eyebrow: eyebrow(day: day, week: week, daysToRace: today?.plan?.daysToRace)) {
             ProfileAvatarButton()
         } content: {
-            RaceRingCard(
-                lit: lit,
-                predicted: plan.prediction?.totalSeconds,
-                goal: plan.goal?.targetSeconds,
-                headline: plan.prediction != nil ? "Predicted race finish" : today?.plan?.daysToRace != nil ? "Race countdown" : plan.name,
-                detail: ringDetail(lit, week: week),
-                daysToGo: today?.plan?.daysToRace
-            )
-
-            // The coach right under the race plan, so a suggestion opened
-            // from a notification is the first thing on screen.
-            CoachCard().riseIn(delay: 0.3)
-
-            // Train together: today's joint sessions and invites to answer.
-            ForEach(Array(app.social.forToday(day).enumerated()), id: \.element.id) { i, invite in
-                InviteCard(invite: invite).riseIn(i, delay: 0.36)
-            }
+            TodayNotices(invites: app.social.forToday(day))
 
             if let first = Self.upcomingStart(plan, today: day) {
                 // The plan hasn't begun: show the real day, not week 1's Monday.
@@ -61,7 +32,7 @@ struct LiveTodayView: View {
                             onLog: { logging = LogTarget(session: $0) },
                             canInvite: { app.social.canInvite(to: $0) },
                             onAction: { open = OpenSession(session: $0, mode: $1) })
-                    .riseIn(delay: 0.42)
+                    .riseIn()
             } else if let week {
                 WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
@@ -75,9 +46,9 @@ struct LiveTodayView: View {
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         open = OpenSession(session: session, mode: mode)
                     }
-                })
-                .riseIn(delay: 0.42)
-                if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.56) }
+                }, onStartScrolledAway: { startScrolledAway = $0 })
+                .riseIn()
+                if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.1) }
             } else if let next = today?.nextSession {
                 Card(background: Palette.tealTint) {
                     Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")
@@ -93,31 +64,24 @@ struct LiveTodayView: View {
             await app.plans.refreshHistory()
             await app.coach.refresh()
         }
-        .sheet(item: $logging) { LogSessionSheet(session: $0.session, minutes: $0.minutes) }
-        .sheet(item: $open) { opened in
-            let session = opened.session
-            if let week = plan.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) {
-                SessionSheet(
-                    model: SessionSheetModel(session: session, week: week, plan: plan, isDone: app.plans.isLogged(session.id)),
-                    onStart: {
-                        open = nil
-                        workout = WorkoutPlan(session: session)
-                    },
-                    onMove: { day in
-                        open = nil
-                        Task { await app.plans.move(session, to: day) }
-                    },
-                    onSkip: { reason in
-                        open = nil
-                        Task { await app.plans.skip(session, reason: reason.rawValue) }
-                    },
-                    onClose: { open = nil },
-                    trainTogether: app.social.canInvite(to: session) ? session : nil,
-                    initialMode: opened.mode)
+        .safeAreaInset(edge: .bottom) {
+            if startScrolledAway, let session = todayToStart {
+                StartWorkoutButton { workout = WorkoutPlan(session: session) }
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.vertical, Metrics.space2)
+                    .background(.bar)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .workoutCover(item: $workout) { running in
-            WorkoutView(plan: running) { workout = nil }
+        .animation(Motion.snappy, value: startScrolledAway)
+        .sessionHost(plan: plan, open: $open, workout: $workout, logging: $logging)
+    }
+
+    /// Today's first session still to do, the one on the hero card.
+    private var todayToStart: PlannedSession? {
+        let day = app.plans.today?.date ?? .today
+        return plan.week(for: day)?.sessions.first {
+            $0.scheduledOn == day && $0.status == .planned && $0.kind != .rest && status(log: app.plans.today?.log(for: $0), session: $0) == nil
         }
     }
 
@@ -164,31 +128,13 @@ struct LiveTodayView: View {
         return session.status == .skipped ? "Skipped" : nil
     }
 
-    private func eyebrow(day: LocalDay, week: PlanWeek?) -> String {
+    private func eyebrow(day: LocalDay, week: PlanWeek?, daysToRace: Int?) -> String {
         let weekday = day.date().formatted(.dateTime.weekday(.wide))
         if let start = Self.upcomingStart(plan, today: day) {
             let days = day.days(until: start)
             return "\(weekday) · week 1 starts \(days == 1 ? "tomorrow" : "in \(days) days")"
         }
-        guard let week else { return weekday }
-        return "\(weekday), week \(week.number) of \(plan.weeks.count)"
-    }
-
-    /// Without a prediction the card is a countdown: race day and how far
-    /// through the plan you are. With one, how many stations are on pace.
-    private func ringDetail(_ lit: [Bool], week: PlanWeek?) -> String {
-        guard plan.prediction != nil else {
-            return RaceStrip.detail(raceDay: plan.goal?.raceDate?.date(), week: week?.number, of: plan.weeks.count)
-        }
-        let behind = zip(Stations.names, lit).filter { !$0.1 }.map(\.0)
-        return RaceStrip.detail(goal: plan.goal?.targetSeconds, onPace: lit.filter { $0 }.count, behind: behind)
-    }
-
-    /// The ring as plan progress: one eighth lights per eighth of the weeks done.
-    static func planProgress(week: PlanWeek?, of total: Int) -> [Bool] {
-        guard let week, total > 0 else { return Array(repeating: false, count: 8) }
-        let lit = Int((Double(week.number - 1) / Double(total) * 8).rounded(.down))
-        return (0..<8).map { $0 < lit }
+        return TodayHeader.line(weekday: weekday, week: week?.number, of: plan.weeks.count, daysToRace: daysToRace)
     }
 
     private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
@@ -212,12 +158,6 @@ struct LiveTodayView: View {
     static func firstSession(_ plan: PlanTree, from start: LocalDay) -> PlannedSession? {
         plan.weeks.flatMap(\.sessions).filter { $0.status == .planned && $0.scheduledOn >= start }
             .min { $0.scheduledOn < $1.scheduledOn }
-    }
-
-    /// A station is on pace when its predicted time is at or under target.
-    static func stationsOnPace(_ prediction: Prediction?) -> [Bool] {
-        guard let gaps = prediction?.stationGapSeconds else { return Array(repeating: false, count: 8) }
-        return (0..<8).map { $0 < gaps.count && gaps[$0] <= 0 }
     }
 }
 
@@ -249,7 +189,7 @@ struct PrePlanCard: View {
                     .font(Typo.subhead)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "sparkles").foregroundStyle(Palette.accent)
+                Image(systemName: "calendar").foregroundStyle(Palette.accent)
             }
             .padding(Metrics.space3)
             .frame(maxWidth: .infinity, alignment: .leading)

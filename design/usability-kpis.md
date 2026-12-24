@@ -7,6 +7,8 @@ What we measure to know the app is getting easier. `ios/HyroxTrainerUITests/Usab
 | Exercises visible when Today opens, of 5 | 0 | 5 |
 | Swipes to the last exercise on Today | 2 | 0 |
 | Swipes to the last session of the week on Plan | 1 | 0 |
+| Start Workout visible when Today opens, with an invite waiting | No | Yes |
+| Start Workout visible at the end of Today | No | Yes |
 | Taps to start today's workout | 1 | 1 |
 | Taps to a session next week, from Today | 3 | 3 |
 

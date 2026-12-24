@@ -8,8 +8,8 @@ final class UsabilityKPIUITests: XCTestCase {
     private var app: XCUIApplication!
 
     private enum Target {
-        static let exercisesVisibleOnToday = 0
-        static let swipesToLastExercise = 2
+        static let exercisesVisibleOnToday = 5
+        static let swipesToLastExercise = 0
         static let swipesToLastSessionOfTheWeek = 1
         static let tapsToStartWorkout = 1
         static let tapsToASessionNextWeek = 3
@@ -29,6 +29,17 @@ final class UsabilityKPIUITests: XCTestCase {
         report("Exercises visible when Today opens", exercises.filter(isFullyVisible).count,
                atLeast: Target.exercisesVisibleOnToday)
         report("Swipes to the last exercise on Today", swipes(to: exercises[4]), atMost: Target.swipesToLastExercise)
+    }
+
+    func testStartWorkoutIsAlwaysOnScreen() {
+        launch("usabilityInvite")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("invited you").waitForExistence(timeout: 5))
+        settle()
+        report("Start Workout visible when Today opens, with an invite", isFullyVisible(startButton) ? 1 : 0, atLeast: 1)
+        for _ in 0..<3 { app.swipeUp() }
+        settle()
+        report("Start Workout visible at the end of Today", isFullyVisible(startButton) ? 1 : 0, atLeast: 1)
     }
 
     func testStartingTodaysWorkoutTakesOneTap() {
