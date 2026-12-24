@@ -104,7 +104,8 @@ struct WeekList: View {
                                     .accessibilityLabel("Key session")
                             }
                         }
-                        Text(session.summary).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                        Text(session.summary).font(Typo.subhead).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(Typo.caption).foregroundStyle(Palette.textSecondary)
