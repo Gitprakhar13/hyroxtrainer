@@ -78,7 +78,9 @@ struct AIConsentSheet: View {
             dismiss()
             onAnswer()
         }
-        .presentationDetents([.medium, .large])
+        // Room for the grab handle above the icon.
+        .padding(.top, Metrics.space4)
+        .presentationDetents([.fraction(0.65), .large])
         .presentationDragIndicator(.visible)
     }
 }

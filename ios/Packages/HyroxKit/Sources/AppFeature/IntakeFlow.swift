@@ -241,9 +241,9 @@ struct IntakeFlow: View {
                 }
                 .transition(.opacity)
             }
-            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.format)
-            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.division)
+            // Men is picked at first, so this must show without scrolling.
             Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.category)
+            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.format)
         }
         .animation(Motion.smooth, value: draft.hasRace)
     }
@@ -278,6 +278,7 @@ struct IntakeFlow: View {
                 }
                 .transition(.opacity)
             }
+            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.division)
         }
         .animation(Motion.smooth, value: draft.answers.goal == .finish)
     }
