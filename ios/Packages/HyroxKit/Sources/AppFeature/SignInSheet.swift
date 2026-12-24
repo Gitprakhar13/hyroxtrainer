@@ -128,7 +128,7 @@ struct AccountButtons: View {
             }
             Button("Stay as Guest", role: .cancel) { auth.cancelSwitch() }
         } message: {
-            Text("That \(auth.pendingSwitch?.provider.label ?? "") account already has a HyroxTrainer account. Switch to it? Your guest plan is kept for 30 days in case you change your mind.")
+            Text("That \(auth.pendingSwitch?.provider.label ?? "") account already has a HyroxTrainer account. Switch to it? Your guest plan and workouts don't move over, and they're deleted after 30 days.")
         }
     }
 
