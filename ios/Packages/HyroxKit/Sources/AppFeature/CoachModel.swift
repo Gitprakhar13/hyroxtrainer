@@ -12,6 +12,9 @@ public final class CoachModel {
     /// From the server when it has one, otherwise worked out on the phone.
     public private(set) var localReadiness: Readiness?
     public private(set) var isSharing: Bool
+    /// Sharing was turned off here but the server hasn't confirmed yet, so
+    /// it still has the uploads. Nothing new is sent; each refresh retries.
+    public private(set) var isStopping: Bool
     /// The suggestion being accepted or declined.
     public private(set) var working: UUID?
     public var errorMessage: String?
@@ -19,6 +22,10 @@ public final class CoachModel {
     /// Suggestions the server says are already decided or expired. Today's
     /// saved copy can still hold one until it reloads, so hide them here.
     private var gone: Set<UUID> = []
+    private var account: UUID?
+    /// Goes up with each change to sharing on this phone, so an older answer
+    /// from the server can't undo it.
+    private var sharingChanges = 0
 
     private let api: (any CoreAPI)?
     private let health: HealthModel
@@ -33,6 +40,8 @@ public final class CoachModel {
     private static let sharingKey = "coachSharing"
     private static let sharingVersionKey = "coachSharingTermsVersion"
     private static let lastUploadKey = "coachLastUpload"
+    /// The account whose sharing still has to be stopped on the server.
+    private static let stoppingKey = "coachStopPending"
 
     public init(api: (any CoreAPI)?, health: HealthModel, plans: PlanStore, notifications: NotificationModel? = nil,
                 defaults: UserDefaults = .standard) {
@@ -44,6 +53,38 @@ public final class CoachModel {
         // Agreed to an older version of the terms: ask again before sharing.
         isSharing = defaults.bool(forKey: Self.sharingKey)
             && defaults.string(forKey: Self.sharingVersionKey) == CoachTerms.version
+        isStopping = defaults.string(forKey: Self.stoppingKey) == ""
+    }
+
+    /// Sharing belongs to the account, not the phone. Signing out or
+    /// switching forgets it here; the next refresh asks the server.
+    func accountChanged(to id: UUID?) {
+        if id == nil || (account != nil && account != id) {
+            setSharing(false)
+            suggestions = []
+            localReadiness = nil
+            gone = []
+        }
+        account = id
+        isStopping = id != nil && defaults.string(forKey: Self.stoppingKey) == accountKey
+    }
+
+    private var accountKey: String { account?.apiString ?? "" }
+
+    private func setSharing(_ on: Bool) {
+        sharingChanges += 1
+        isSharing = on
+        defaults.set(on, forKey: Self.sharingKey)
+        if on {
+            defaults.set(CoachTerms.version, forKey: Self.sharingVersionKey)
+        } else {
+            defaults.removeObject(forKey: Self.lastUploadKey)
+        }
+    }
+
+    private func clearStopping() {
+        isStopping = false
+        defaults.removeObject(forKey: Self.stoppingKey)
     }
 
     /// Today's readiness: the server's, or the phone's estimate.
@@ -65,7 +106,7 @@ public final class CoachModel {
     }
 
     /// Offer sharing once Health is connected and there's a plan to coach.
-    public var canOffer: Bool { !isSharing && health.isConnected && plans.hasOwnPlan && api != nil }
+    public var canOffer: Bool { !isSharing && !isStopping && health.isConnected && plans.hasOwnPlan && api != nil }
 
     // MARK: Consent
 
@@ -74,9 +115,8 @@ public final class CoachModel {
         guard let api else { return }
         do {
             try await api.grantConsent(CoachTerms.scope, policyVersion: CoachTerms.version)
-            defaults.set(true, forKey: Self.sharingKey)
-            defaults.set(CoachTerms.version, forKey: Self.sharingVersionKey)
-            isSharing = true
+            clearStopping()
+            setSharing(true)
             showConsent = false
             await health.requestCoachAccess()
             // The coach's suggestions and "great work" notes come as notifications.
@@ -88,12 +128,34 @@ public final class CoachModel {
         }
     }
 
-    /// Stop sharing: the server stops collecting and deletes what it has.
+    /// Stop sharing: uploads stop at once, and the server deletes what it
+    /// has. If it can't be reached, that is retried until it confirms.
     public func stopSharing() async {
-        defaults.set(false, forKey: Self.sharingKey)
-        defaults.removeObject(forKey: Self.lastUploadKey)
-        isSharing = false
-        try? await api?.revokeConsent(CoachTerms.scope)
+        setSharing(false)
+        isStopping = true
+        defaults.set(accountKey, forKey: Self.stoppingKey)
+        await finishStopping()
+    }
+
+    func finishStopping() async {
+        guard isStopping, let api else { return }
+        let change = sharingChanges
+        do {
+            try await api.revokeConsent(CoachTerms.scope)
+            if change == sharingChanges { clearStopping() }
+        } catch {
+            // Offline: the next refresh tries again.
+        }
+    }
+
+    /// The server knows whether this account shares: a new phone, or one
+    /// that signed out and in again, shows what is really happening.
+    private func syncSharing() async {
+        guard let api, !isStopping else { return }
+        let change = sharingChanges
+        guard let consents = try? await api.activeConsents(), change == sharingChanges else { return }
+        let agreed = consents.contains { $0.scope == CoachTerms.scope && $0.policyVersion == CoachTerms.version }
+        if agreed != isSharing { setSharing(agreed) }
     }
 
     // MARK: Refresh
@@ -103,6 +165,8 @@ public final class CoachModel {
     public func refresh(today: LocalDay = .today) async {
         let days = await health.dailyMetrics(days: 35, today: today)
         localReadiness = FitnessMath.readiness(days, today: today)
+        await finishStopping()
+        await syncSharing()
         if isSharing {
             // Sharing from before notifications existed: offer them once.
             if !defaults.bool(forKey: Self.notificationsOfferedKey) {
@@ -132,8 +196,7 @@ public final class CoachModel {
             if let job = stored.jobId { await waitForCoach(job) }
         } catch CoreAPIError.server(let status, let code, _) where status == 403 && code == "consent_required" {
             // The server lost the consent (revoked on another phone): ask again.
-            defaults.set(false, forKey: Self.sharingKey)
-            isSharing = false
+            setSharing(false)
         } catch {
             // Offline, or a server without the coach yet: try next time.
         }

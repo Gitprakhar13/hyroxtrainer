@@ -55,11 +55,13 @@ export function requireUser(db: Db, verify: Verifier): MiddlewareHandler {
     } catch {
       throw new ApiError(401, "unauthorized", "Invalid or expired token");
     }
-    const { rows } = await db.query<{ is_guest: boolean }>(
-      "select is_guest from identity.users where id = $1 and deleted_at is null",
+    const { rows } = await db.query<{ is_guest: boolean; left: boolean }>(
+      "select is_guest, left_at is not null as left from identity.users where id = $1 and deleted_at is null",
       [sub],
     );
     if (!rows[0]) throw new ApiError(401, "unauthorized", "Unknown user");
+    // A guest marked as left behind is in use after all: keep it.
+    if (rows[0].left) await db.query("update identity.users set left_at = null where id = $1", [sub]);
     c.set("caller", { userId: sub, isGuest: rows[0].is_guest });
     await next();
   };

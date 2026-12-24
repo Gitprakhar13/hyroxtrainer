@@ -88,6 +88,9 @@ public struct Me: Decodable, Equatable, Sendable {
     public var isPrivate: Bool?
     /// What followers see (goal, predicted_time, adherence, workouts).
     public var privacy: PrivacySettings?
+    /// The server can end the Sign in with Apple connection on Delete
+    /// Account. Older servers leave it out.
+    public var appleRevocation: Bool?
 
     public init(id: UUID, isGuest: Bool, email: String? = nil, username: String? = nil, displayName: String? = nil,
                 nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil,
@@ -103,6 +106,17 @@ public struct Me: Decodable, Equatable, Sendable {
         self.nameSource = nameSource
         self.photoUpdatedAt = photoUpdatedAt
         self.activePlanId = activePlanId
+    }
+}
+
+/// Something the person agreed to (GET /v1/me/consents).
+public struct Consent: Decodable, Equatable, Sendable {
+    public var scope: String
+    public var policyVersion: String
+
+    public init(scope: String, policyVersion: String) {
+        self.scope = scope
+        self.policyVersion = policyVersion
     }
 }
 

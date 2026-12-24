@@ -1,3 +1,7 @@
+import AuthenticationServices
+#if canImport(_AuthenticationServices_SwiftUI)
+import _AuthenticationServices_SwiftUI
+#endif
 import AuthKit
 import DesignSystem
 import HyroxCore
@@ -11,8 +15,11 @@ struct ProfileView: View {
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @State private var editing = false
+    @Environment(\.authorizationController) private var authorizationController
     @State private var confirmDelete = false
     @State private var confirmSignOut = false
+    /// Apple's sheet was closed while deleting: ask before going on without it.
+    @State private var confirmWithoutApple = false
     @State private var confirmUnsent = false
     @State private var privacy = false
     @State private var remindersOpen = false
@@ -33,7 +40,12 @@ struct ProfileView: View {
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity)
-            deleteAccount
+            // Away from Sign Out, so one is never tapped for the other. Guests
+            // have it too: their plan and workouts are on the server.
+            if app.auth.state.user != nil {
+                VStack(spacing: Metrics.space1) { deleteButton(isGuest ? "Delete My Data" : "Delete Account") }
+                    .padding(.top, Metrics.space8)
+            }
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
@@ -124,7 +136,7 @@ struct ProfileView: View {
     /// On: the daily health summary goes to the coach. Off revokes it.
     @ViewBuilder
     private var coachRow: some View {
-        if app.health.isConnected, app.plans.isAvailable {
+        if app.plans.isAvailable, app.health.isConnected || app.coach.isSharing || app.coach.isStopping {
             Toggle(isOn: Binding(
                 get: { app.coach.isSharing },
                 set: { on in
@@ -136,7 +148,8 @@ struct ProfileView: View {
                         .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
-                        Text("Daily summary from Apple Health").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        Text(app.coach.isStopping ? "Stopped. Sent summaries are deleted once you're online." : "Daily summary from Apple Health")
+                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
             }
@@ -251,36 +264,72 @@ struct ProfileView: View {
         } message: {
             Text("They're saved only on this phone. Connect to the internet and try again to keep them.")
         }
+        .confirmationDialog(isGuest ? "Delete your data?" : "Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(isGuest ? "Delete My Data" : "Delete Account", role: .destructive) { Task { await deleteEverything() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteMessage)
+        }
+        .confirmationDialog("Delete without Apple?", isPresented: $confirmWithoutApple, titleVisibility: .visible) {
+            Button("Delete Account", role: .destructive) { Task { await delete(appleCode: nil) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your account and data are deleted, but HyroxTrainer stays in your Apple Account's list of apps. You can remove it there yourself, in Settings.")
+        }
     }
 
-    /// Away from Sign Out, so one is never tapped for the other.
+    // MARK: Delete
+
+    private var isGuest: Bool { app.auth.state.user?.isGuest == true }
+
     @ViewBuilder
-    private var deleteAccount: some View {
-        if case .signedIn = app.auth.state, app.profile.isAvailable {
-            VStack(spacing: Metrics.space1) {
-                Button(role: .destructive) { confirmDelete = true } label: {
-                    Label("Delete Account", systemImage: "trash").font(Typo.subhead).foregroundStyle(Palette.danger)
-                        .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
-                }
-                .disabled(app.profile.isWorking)
-                .overlay { if app.profile.isWorking && !editing { ProgressView() } }
-                if let message = app.profile.errorMessage, !editing {
-                    Label(message, systemImage: "exclamationmark.circle.fill")
-                        .font(Typo.caption).foregroundStyle(Palette.danger)
-                }
+    private func deleteButton(_ title: String) -> some View {
+        if app.profile.isAvailable {
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label(title, systemImage: "trash").font(Typo.subheadStrong).foregroundStyle(Palette.danger)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .padding(.top, Metrics.space8)
-            .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Account", role: .destructive) {
-                    Task {
-                        if await app.deleteAccount() { hasSeenWelcome = false }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
+            .disabled(app.profile.isWorking)
+            .overlay { if app.profile.isWorking && !editing { ProgressView() } }
+            if let message = app.profile.errorMessage, !editing {
+                Label(message, systemImage: "exclamationmark.circle.fill")
+                    .font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
+    }
+
+    /// Apple asks apps to end Sign in with Apple when an account is deleted.
+    private var disconnectsApple: Bool {
+        app.profile.me?.appleRevocation == true && app.auth.state.user?.providers.contains(.apple) == true
+    }
+
+    private var deleteMessage: String {
+        if isGuest {
+            return "This deletes your plans, workouts and answers from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone."
+        }
+        let apple = disconnectsApple ? " Apple will ask you to sign in once more to disconnect it." : ""
+        return "This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone.\(apple) Data in Apple Health stays on your phone."
+    }
+
+    private func deleteEverything() async {
+        guard disconnectsApple else { return await delete(appleCode: nil) }
+        do {
+            let result = try await authorizationController.performRequest(ASAuthorizationAppleIDProvider().createRequest())
+            var code: String?
+            if case .appleID(let credential) = result {
+                code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+            }
+            await delete(appleCode: code)
+        } catch let error as ASAuthorizationError where error.code == .canceled {
+            confirmWithoutApple = true
+        } catch {
+            // Apple's sheet isn't working: that must not block the deletion.
+            await delete(appleCode: nil)
+        }
+    }
+
+    private func delete(appleCode: String?) async {
+        if await app.deleteAccount(appleCode: appleCode) { hasSeenWelcome = false }
     }
 
     private var unsentTitle: String {
