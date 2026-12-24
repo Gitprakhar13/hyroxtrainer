@@ -222,6 +222,19 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         try check()
         return serverLogs.filter { from <= LocalDay($0.completedAt) && LocalDay($0.completedAt) <= to }
     }
+    func deleteLog(_ id: UUID) async throws {
+        try check(); calls.append("deleteLog")
+        guard serverLogs.contains(where: { $0.id == id }) else {
+            throw CoreAPIError.server(status: 404, code: "not_found", message: "Log not found")
+        }
+        serverLogs.removeAll { $0.id == id }
+    }
+    func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog {
+        try check()
+        let i = serverLogs.firstIndex { $0.id == id }!
+        serverLogs[i].followersSee = on
+        return serverLogs[i]
+    }
     func logs(after cursor: UUID) async throws -> LogPage {
         try check()
         let rest = Array(serverLogs.drop { $0.id != cursor }.dropFirst())
@@ -469,6 +482,45 @@ final class PlanStoreTests: XCTestCase {
         await store.loadOlderHistory()
         XCTAssertTrue(store.reachedFirstWorkout)
         XCTAssertEqual((store.history + store.olderHistory).map(\.id), api.serverLogs.map(\.id))
+    }
+
+    func testDeletingAWorkoutWaitsForTheServer() async {
+        let api = FakeAPI()
+        api.serverLogs = (0..<2).map { i in
+            WorkoutLog(id: UUID(), planId: nil, sessionId: nil, completedAt: Date().addingTimeInterval(Double(-i) * 86_400),
+                       status: .completed, kind: "run", durationMinutes: 30, rpe: 4, painFlag: false, notes: nil, load: 120)
+        }
+        let (first, second) = (api.serverLogs[0], api.serverLogs[1])
+        let store = PlanStore(api: api, cache: .none)
+        await store.refreshHistory()
+
+        api.offline = true
+        let offline = await store.deleteLog(first)
+        XCTAssertFalse(offline)
+        XCTAssertNotNil(store.errorMessage)
+        XCTAssertEqual(store.history.count, 2, "still there: the server has it")
+
+        api.offline = false
+        let deleted = await store.deleteLog(first)
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(store.history.map(\.id), [second.id])
+
+        // Deleted on another phone meanwhile: gone here too.
+        api.serverLogs = []
+        let gone = await store.deleteLog(second)
+        XCTAssertTrue(gone)
+        XCTAssertTrue(store.history.isEmpty)
+    }
+
+    func testHidingAWorkoutFromFollowers() async {
+        let api = FakeAPI()
+        api.serverLogs = [WorkoutLog(id: UUID(), planId: nil, sessionId: nil, completedAt: Date(), status: .completed, kind: "run",
+                                     durationMinutes: 30, rpe: 4, painFlag: false, notes: nil, load: 120, followersSee: true)]
+        let store = PlanStore(api: api, cache: .none)
+        await store.refreshHistory()
+        await store.shareLog(store.history[0], on: false)
+        XCTAssertEqual(store.history[0].followersSee, false)
+        XCTAssertNil(store.changingLog)
     }
 
     func testSkippingSendsTheReason() async {

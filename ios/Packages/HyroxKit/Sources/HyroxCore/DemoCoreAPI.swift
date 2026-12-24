@@ -58,7 +58,10 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
             if let name = patch.displayName { profile.displayName = name }
             if let source = patch.nameSource { profile.nameSource = source }
-            if let isPrivate = patch.isPrivate { profile.isPrivate = isPrivate }
+            if let isPrivate = patch.isPrivate {
+                profile.isPrivate = isPrivate
+                profile.visibilityChosen = true
+            }
             if let seed = patch.avatarSeed { profile.avatarSeed = seed }
             if let p = patch.privacy {
                 var merged = profile.privacy ?? PrivacySettings()
@@ -66,6 +69,7 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
                 merged.predictedTime = p.predictedTime ?? merged.predictedTime
                 merged.adherence = p.adherence ?? merged.adherence
                 merged.workouts = p.workouts ?? merged.workouts
+                merged.imports = p.imports ?? merged.imports
                 profile.privacy = merged
             }
             return profile
@@ -226,9 +230,29 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if let id = logKeys[idempotencyKey], let log = logsByID[id] { return log }
             let log = WorkoutLog(id: UUID(), planId: activeID, sessionId: request.sessionId, completedAt: request.completedAt,
                                  status: request.status, kind: request.kind ?? "run", durationMinutes: request.durationMinutes,
-                                 rpe: request.rpe, painFlag: request.painFlag, notes: request.notes, load: 0)
+                                 rpe: request.rpe, painFlag: request.painFlag, notes: request.notes, load: 0,
+                                 source: "manual", followersSee: true)
             logsByID[log.id] = log
             logKeys[idempotencyKey] = log.id
+            return log
+        }
+    }
+
+    public func deleteLog(_ id: UUID) async throws {
+        try locked {
+            guard logsByID.removeValue(forKey: id) != nil else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Log not found")
+            }
+        }
+    }
+
+    public func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog {
+        try locked {
+            guard var log = logsByID[id] else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Log not found")
+            }
+            log.followersSee = on
+            logsByID[id] = log
             return log
         }
     }

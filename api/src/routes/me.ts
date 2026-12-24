@@ -13,7 +13,7 @@ export function meRoutes(db: Db, revokeApple?: RevokeApple) {
 
   const profileQuery = `select u.id, u.is_guest, u.email, u.created_at, p.username, p.display_name, p.name_source,
             p.units, p.tier, p.division, p.active_plan_id, a.updated_at as photo_updated_at,
-            p.is_private, p.privacy, p.avatar_seed
+            p.is_private, p.privacy, p.avatar_seed, p.visibility_chosen_at is not null as visibility_chosen
        from identity.users u
        left join profile.profiles p on p.user_id = u.id
        left join profile.avatars a on a.user_id = u.id
@@ -45,6 +45,8 @@ export function meRoutes(db: Db, revokeApple?: RevokeApple) {
           predicted_time: Shared,
           adherence: Shared,
           workouts: Shared,
+          // Workouts imported from Apple Health; off unless turned on.
+          imports: Shared,
         })
         .partial()
         .strict(),
@@ -66,6 +68,7 @@ export function meRoutes(db: Db, revokeApple?: RevokeApple) {
       const sets = [
         ...fields.map((k, i) => `${k} = $${i + 2}`),
         ...(privacy ? [`privacy = privacy || $${fields.length + 2}::jsonb`] : []),
+        ...(body.is_private !== undefined ? ["visibility_chosen_at = coalesce(visibility_chosen_at, now())"] : []),
       ].join(", ");
       try {
         await db.query("insert into profile.profiles (user_id) values ($1) on conflict (user_id) do nothing", [userId]);

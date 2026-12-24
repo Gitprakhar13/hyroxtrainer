@@ -441,8 +441,12 @@ public struct PrivacySettings: Codable, Equatable, Sendable {
     public var predictedTime: String?
     public var adherence: String?
     public var workouts: String?
+    /// Workouts imported from Apple Health. Not shown unless turned on.
+    public var imports: String?
 
-    public init(goal: String? = nil, predictedTime: String? = nil, adherence: String? = nil, workouts: String? = nil) {
+    public init(goal: String? = nil, predictedTime: String? = nil, adherence: String? = nil, workouts: String? = nil,
+                imports: String? = nil) {
+        self.imports = imports
         self.goal = goal
         self.predictedTime = predictedTime
         self.adherence = adherence
