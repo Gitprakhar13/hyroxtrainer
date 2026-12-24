@@ -86,9 +86,12 @@ jobs:
       - name: Workout timer builds for the Watch
         working-directory: ios/Packages/HyroxKit
         run: |
-          swift build --target WorkoutCore --scratch-path .build-watch \
-            --triple arm64-apple-watchos11.0-simulator \
-            --sdk "$(xcrun --sdk watchsimulator --show-sdk-path)"
+          # xcodebuild, not swift build: SwiftPM checks the whole package and
+          # stops on GoogleSignIn's watchOS minimums, which the Watch never uses.
+          xcodebuild build \
+            -scheme WorkoutCore \
+            -destination 'generic/platform=watchOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen
