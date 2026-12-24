@@ -63,6 +63,22 @@ public struct WorkoutClock: Sendable {
         return false
     }
 
+    public var canGoBack: Bool { current > 0 && !isFinished }
+
+    /// Back to the step before, as if Next was never pressed: its time runs
+    /// on and its split is saved when it is done again. A timed step whose
+    /// clock has run out starts over instead, or it would move on at once.
+    public mutating func goBack(now: Date = .now) {
+        guard canGoBack else { return }
+        resume(now: now)
+        let earlier = splits.removeLast().seconds
+        let since = spent(at: now)
+        current -= 1
+        let total = earlier + since
+        let ranOut = step.seconds.map { total >= TimeInterval($0) } ?? false
+        stepStartedAt = ranOut ? now : now.addingTimeInterval(-total)
+    }
+
     private mutating func moveOn(at date: Date) {
         splits.append(Split(step: current, seconds: max(0, date.timeIntervalSince(stepStartedAt)), completed: true))
         current += 1

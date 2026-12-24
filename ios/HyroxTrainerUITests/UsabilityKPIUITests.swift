@@ -14,6 +14,7 @@ final class UsabilityKPIUITests: XCTestCase {
         static let daysVisibleOnPlan = 7
         static let tapsToStartWorkout = 1
         static let tapsToASessionNextWeek = 3
+        static let tapsToUndoAnEarlyNext = 1
     }
 
     override func setUp() {
@@ -49,6 +50,32 @@ final class UsabilityKPIUITests: XCTestCase {
         startButton.tap()
         XCTAssertTrue(app.buttons["End workout"].waitForExistence(timeout: 5))
         report("Taps to start today's workout", 1, atMost: Target.tapsToStartWorkout)
+    }
+
+    func testComingBackShowsTheWorkoutAtOnce() {
+        launch("usability")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["End workout"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        report("Workout controls usable on returning to the app", app.buttons["End workout"].isHittable ? 1 : 0, atLeast: 1)
+    }
+
+    func testAnEarlyNextTakesOneTapToUndo() {
+        launch("usability")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.tap()
+        let back = app.buttons["Previous step"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertFalse(back.isEnabled, "nothing before the first step")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next' OR label BEGINSWITH 'Done'")).firstMatch.tap()
+        XCTAssertTrue(back.isEnabled)
+        back.tap()
+        XCTAssertFalse(back.isEnabled, "back on the first step")
+        report("Taps to undo an early Next", 1, atMost: Target.tapsToUndoAnEarlyNext)
     }
 
     func testPlanShowsTheWeek() {

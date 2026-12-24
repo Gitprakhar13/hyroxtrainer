@@ -30,6 +30,15 @@ final class WorkoutRunTests: XCTestCase {
         XCTAssertEqual(updates.last?.stepStartedAt, t0.addingTimeInterval(60))
     }
 
+    func testBackUpdatesTheLockScreenToo() {
+        let run = makeRun()
+        run.advance(now: t0.addingTimeInterval(60))
+        run.goBack(now: t0.addingTimeInterval(65))
+        XCTAssertEqual(run.current, 0)
+        XCTAssertEqual(updates.last?.step, 0)
+        XCTAssertEqual(updates.last?.stepStartedAt, t0)
+    }
+
     func testLatePressDoesNotSkipAStepTheClockAlreadyPassed() {
         let run = makeRun()
         // The lock screen still showed the warm-up (step 0) when Next was
