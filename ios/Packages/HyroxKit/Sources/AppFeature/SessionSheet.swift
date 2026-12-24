@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// One move in the session sheet's write-up.
 struct MoveCard: Identifiable, Equatable {

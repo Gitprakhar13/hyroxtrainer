@@ -268,6 +268,8 @@ public struct PlannedSession: Codable, Identifiable, Equatable, Sendable {
     public var status: SessionStatus
     public var rationale: String?
     public var blocks: [PlanBlock]
+    /// Why it was skipped. Missing on older servers.
+    public var skipReason: String? = nil
 
     /// One line for a list row: the first two blocks.
     public var summary: String {
@@ -370,6 +372,17 @@ public struct WorkoutLog: Codable, Identifiable, Equatable, Sendable {
     public var load: Int
 }
 
+/// Older workouts, newest first, and where to continue (nil: that was all).
+public struct LogPage: Decodable, Equatable, Sendable {
+    public var logs: [WorkoutLog]
+    public var nextCursor: UUID?
+
+    public init(logs: [WorkoutLog], nextCursor: UUID? = nil) {
+        self.logs = logs
+        self.nextCursor = nextCursor
+    }
+}
+
 public struct Today: Codable, Equatable, Sendable {
     public var date: LocalDay
     public var plan: TodayPlan?
@@ -448,6 +461,39 @@ public struct CreatePlanRequest: Encodable, Equatable, Sendable {
     public var athlete: Athlete? = nil
 }
 
+/// One step of a workout as it was done: a rep, a set, a run, a station or
+/// the changeover between them.
+public struct BlockResult: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case work, changeover }
+
+    public var blockId: UUID?
+    public var exerciseId: String?
+    public var kind: Kind
+    /// Order in the workout, from 0.
+    public var position: Int
+    /// The rep, set or round, from 1.
+    public var round: Int?
+    public var reps: Int?
+    public var distanceM: Int?
+    public var durationS: Int?
+    public var loadKg: Double?
+    public var paceSKm: Int?
+
+    public init(blockId: UUID? = nil, exerciseId: String? = nil, kind: Kind = .work, position: Int, round: Int? = nil,
+                reps: Int? = nil, distanceM: Int? = nil, durationS: Int? = nil, loadKg: Double? = nil, paceSKm: Int? = nil) {
+        self.blockId = blockId
+        self.exerciseId = exerciseId
+        self.kind = kind
+        self.position = position
+        self.round = round
+        self.reps = reps
+        self.distanceM = distanceM
+        self.durationS = durationS
+        self.loadKg = loadKg
+        self.paceSKm = paceSKm
+    }
+}
+
 public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var sessionId: UUID?
     public var completedAt: Date
@@ -462,10 +508,14 @@ public struct CreateLogRequest: Codable, Equatable, Sendable {
     public var distanceM: Int?
     /// "healthkit" for workouts read from Apple Health.
     public var source: String?
+    /// The time of each step, from the workout timer.
+    public var blockResults: [BlockResult]?
 
     public init(sessionId: UUID?, completedAt: Date = .now, kind: String? = nil, status: LogStatus,
                 durationMinutes: Int?, rpe: Int?, painFlag: Bool = false, notes: String? = nil,
-                avgHr: Int? = nil, distanceM: Int? = nil, source: String? = nil) {
+                avgHr: Int? = nil, distanceM: Int? = nil, source: String? = nil,
+                blockResults: [BlockResult]? = nil) {
+        self.blockResults = blockResults.flatMap { $0.isEmpty ? nil : $0 }
         self.avgHr = avgHr.flatMap { (30...230).contains($0) ? $0 : nil }
         self.distanceM = distanceM.flatMap { $0 >= 0 ? $0 : nil }
         self.source = source
@@ -478,15 +528,26 @@ public struct CreateLogRequest: Codable, Equatable, Sendable {
         self.painFlag = painFlag
         self.notes = notes.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
+
+    /// The same workout without its planned session, for when that session
+    /// no longer exists (the plan was rebuilt or deleted).
+    public func withoutSession() -> CreateLogRequest {
+        var copy = self
+        copy.sessionId = nil
+        return copy
+    }
 }
 
 public struct SessionPatch: Encodable, Equatable, Sendable {
     public var status: SessionStatus?
     public var scheduledOn: LocalDay?
+    /// Only with status skipped.
+    public var skipReason: String?
 
-    public init(status: SessionStatus? = nil, scheduledOn: LocalDay? = nil) {
+    public init(status: SessionStatus? = nil, scheduledOn: LocalDay? = nil, skipReason: String? = nil) {
         self.status = status
         self.scheduledOn = scheduledOn
+        self.skipReason = status == .skipped ? skipReason : nil
     }
 }
 

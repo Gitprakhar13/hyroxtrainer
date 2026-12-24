@@ -219,6 +219,28 @@ describe("plan lifecycle", () => {
     expect(logs.body.logs).toHaveLength(1);
   });
 
+  it("keeps the timer's splits in order, with rounds and changeovers", async () => {
+    const u = await newUser();
+    const at = new Date().toISOString();
+    const log = await call(u, "POST", "/v1/logs", {
+      completed_at: at, status: "completed", kind: "stations", duration_minutes: 8, rpe: 7,
+      block_results: [
+        { exercise_id: "sled_push", position: 2, distance_m: 50, duration_s: 100, load_kg: 152 },
+        // A block that's no longer in the plan: the split still counts.
+        { block_id: randomUUID(), exercise_id: "run", position: 0, round: 1, distance_m: 1000, duration_s: 300, pace_s_km: 300 },
+        { kind: "changeover", position: 1, duration_s: 25 },
+      ],
+    }, { "idempotency-key": "splits" });
+    expect(log.status).toBe(201);
+    expect(log.body.block_results).toMatchObject([
+      { exercise_id: "run", kind: "work", block_id: null, position: 0, round: 1, duration_s: 300, pace_s_km: 300 },
+      { exercise_id: null, kind: "changeover", position: 1, duration_s: 25 },
+      { exercise_id: "sled_push", kind: "work", position: 2, distance_m: 50 },
+    ]);
+    const bad = { completed_at: at, status: "completed", kind: "run", duration_minutes: 5, block_results: [{ kind: "nap", position: 0 }] };
+    expect((await call(u, "POST", "/v1/logs", bad, { "idempotency-key": "bad" })).status).toBe(400);
+  });
+
   it("logs unplanned work against the active plan", async () => {
     const u = await newUser();
     const log = await call(u, "POST", "/v1/logs", { completed_at: new Date().toISOString(), status: "completed", kind: "other", duration_minutes: 60, rpe: 5 }, { "idempotency-key": "hike" });
@@ -394,12 +416,48 @@ describe("session edits", () => {
     expect(moved.body).toMatchObject({ scheduled_on: free, source: "edited" });
     const skipped = await call(u, "PATCH", `/v1/sessions/${b!.id}`, { status: "skipped" });
     expect(skipped.body.status).toBe("skipped");
+    // The reason is kept with the session, without another plan version.
+    const why = await call(u, "PATCH", `/v1/sessions/${b!.id}`, { status: "skipped", skip_reason: "travel" });
+    expect(why.body).toMatchObject({ status: "skipped", skip_reason: "travel" });
+    expect((await call(u, "PATCH", `/v1/sessions/${b!.id}`, { scheduled_on: b!.scheduled_on, skip_reason: "x" })).status).toBe(400);
 
     const after = (await call(u, "GET", `/v1/plans/${planId}`)).body;
     expect(after.current_version).toBe(3);
     const versions = await db.query("select version, created_by, diff from plans.plan_versions where plan_id = $1 order by version", [planId]);
     expect(versions.rows.map((r) => r.created_by)).toEqual(["generator", "user_edit", "user_edit"]);
     expect(versions.rows[1].diff).toMatchObject({ session_id: a!.id, after: { scheduled_on: free } });
+
+    const kept = allWeeks(after as Tree)[0]!.sessions.find((s) => s.id === b!.id);
+    expect(kept).toMatchObject({ skip_reason: "travel" });
+    const undone = await call(u, "PATCH", `/v1/sessions/${b!.id}`, { status: "planned" });
+    expect(undone.body).toMatchObject({ status: "planned", skip_reason: null });
+  });
+});
+
+describe("workout history", () => {
+  it("pages through more than 200 logs without losing or repeating one", async () => {
+    const u = await newUser();
+    const other = await newUser();
+    // Pairs share a time, so a page can end in the middle of a tie.
+    await db.query(
+      `insert into training.workout_logs (user_id, completed_at, status, kind, duration_minutes)
+       select $1, now() - make_interval(days => n / 2), 'completed', 'run', 30 from generate_series(0, 449) n`,
+      [u.id],
+    );
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: { body: { logs: { id: string }[]; next_cursor: string | null } } =
+        await call(u, "GET", `/v1/logs${cursor ? `?cursor=${cursor}` : ""}`);
+      seen.push(...page.body.logs.map((l) => l.id));
+      cursor = page.body.next_cursor;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(3);
+    expect(seen).toHaveLength(450);
+    expect(new Set(seen).size).toBe(450);
+    expect((await call(other, "GET", `/v1/logs?cursor=${seen[0]}`)).status).toBe(404);
   });
 });
 

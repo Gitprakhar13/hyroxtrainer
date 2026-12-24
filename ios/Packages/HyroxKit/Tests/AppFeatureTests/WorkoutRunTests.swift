@@ -1,5 +1,6 @@
 import XCTest
 import WorkoutActivity
+import WorkoutCore
 @testable import AppFeature
 @testable import HyroxCore
 
