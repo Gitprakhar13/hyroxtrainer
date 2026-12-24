@@ -23,22 +23,8 @@ struct TodayView: View {
                 ProfileAvatarButton()
             }
         } content: {
-            WeekPlanner(days: plan.thisWeek.enumerated().map { i, s in
-                let isToday = i == plan.todayIndex
-                let due = plan.thisWeek.filter { $0.kind != .rest }
-                let context = Motivation.Context(
-                    kind: s.kind, isKey: s.kind == .run && s.minutes >= 60, isToday: isToday, isPast: i < plan.todayIndex,
-                    isDone: s.done, doneThisWeek: due.filter(\.done).count, dueThisWeek: due.count,
-                    weekNumber: plan.currentWeek, totalWeeks: plan.totalWeeks, seed: i)
-                let session = s.kind == .rest ? [] : [DaySession(
-                    id: s.id, title: s.title, kind: s.kind, minutes: s.minutes, chips: [s.detail],
-                    rationale: isToday ? s.why : nil, status: s.done ? "Done" : nil,
-                    canStart: isToday && !s.done, canLog: false)]
-                return DayPlan(id: s.id, letter: String(s.day.prefix(1)), name: s.day, heading: s.day,
-                               sessions: session, isToday: isToday, isPast: i < plan.todayIndex,
-                               motivation: Motivation.line(context))
-            }, onStart: { _ in workout = WorkoutPlan(sample: plan.today) })
-            .riseIn(delay: 0.42)
+            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) })
+                .riseIn()
 
             MakeItMineButton(compact: false)
                 .frame(maxWidth: .infinity)

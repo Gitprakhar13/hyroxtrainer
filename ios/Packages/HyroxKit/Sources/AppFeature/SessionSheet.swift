@@ -302,7 +302,7 @@ extension SessionSheetModel {
     init(session: PlannedSession, week: PlanWeek, plan: PlanTree, isDone: Bool) {
         let moves = session.blocks.sorted { $0.position < $1.position }.map { b in
             MoveCard(id: b.id.uuidString, name: b.label, amount: Self.amount(b), target: Self.target(b),
-                     exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session),
+                     exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session.kind),
                      notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
                      metrics: StepMetric.metrics(for: b))
         }
@@ -348,14 +348,14 @@ extension SessionSheetModel {
         return nil
     }
 
-    static func kind(of exerciseID: String?, in session: PlannedSession) -> TrainingKind {
+    static func kind(of exerciseID: String?, in session: TrainingKind) -> TrainingKind {
         switch exerciseID {
         case "run": .run
         case "skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls": .stations
         // A bike block standing in for a run keeps the run's colour.
-        case "bike": session.kind == .run ? .run : .recovery
+        case "bike": session == .run ? .run : .recovery
         case "mobility": .recovery
-        case nil: session.kind
+        case nil: session
         default: .strength
         }
     }

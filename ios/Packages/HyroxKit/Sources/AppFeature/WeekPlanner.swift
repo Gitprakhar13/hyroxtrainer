@@ -17,7 +17,7 @@ struct DayPlan: Identifiable, Equatable {
     var motivation: String
 
     var kind: TrainingKind { sessions.first?.kind ?? .rest }
-    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && $0.status != "Skipped" } }
+    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && !$0.isSkipped } }
     var title: String { sessions.first?.title ?? "Rest" }
 }
 
@@ -34,10 +34,27 @@ struct DaySession: Identifiable, Equatable {
     var canLog: Bool
     /// Every exercise in order, shown in full on the day card.
     var steps: [DayStep] = []
-    /// Still ahead and not done, so it can be moved or skipped.
+    var isKey = false
+    /// Not done or skipped, so it can be moved or skipped.
     var canEdit = false
     /// You have a training partner to invite.
     var canInvite = false
+
+    var isSkipped: Bool { status?.hasPrefix("Skipped") ?? false }
+
+    /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
+    var summary: String {
+        if isSkipped { return "Skipped" }
+        var parts = minutes > 0 ? ["\(minutes) minutes"] : []
+        if let status {
+            // What was logged already has its own minutes.
+            guard status == "Done" else { return status }
+            parts.append("done")
+        } else if !steps.isEmpty {
+            parts.append(steps.count == 1 ? "1 exercise" : "\(steps.count) exercises")
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
 /// One exercise on the day card: "Jog", "8 rounds of 1 min",
@@ -55,14 +72,16 @@ struct DayStep: Identifiable, Equatable {
 
     /// A session's blocks in plan order, with the same reps, paces and
     /// rest the session sheet shows.
-    static func steps(for session: PlannedSession) -> [DayStep] {
-        session.blocks.sorted { $0.position < $1.position }.map { b in
+    static func steps(for session: PlannedSession) -> [DayStep] { steps(session.blocks, kind: session.kind) }
+
+    static func steps(_ blocks: [PlanBlock], kind: TrainingKind) -> [DayStep] {
+        blocks.sorted { $0.position < $1.position }.map { b in
             let hasDose = b.reps != nil || b.distanceM != nil || b.durationS != nil
             return DayStep(id: b.id.uuidString, name: b.label, amount: hasDose ? SessionSheetModel.amount(b) : "",
                            target: SessionSheetModel.target(b),
                            notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
                            exerciseID: b.exerciseId,
-                           kind: SessionSheetModel.kind(of: b.exerciseId, in: session),
+                           kind: SessionSheetModel.kind(of: b.exerciseId, in: kind),
                            metrics: StepMetric.metrics(for: b))
         }
     }
@@ -315,6 +334,7 @@ struct WeekPlanner: View {
     var onLog: ((String) -> Void)? = nil
     /// Move, Skip or With a Friend for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
+    var onPutBack: ((String) -> Void)? = nil
     /// Start Workout on the hero scrolled off the top, or came back.
     var onStartScrolledAway: ((Bool) -> Void)? = nil
     @State private var selection: String?
@@ -449,7 +469,7 @@ struct WeekPlanner: View {
     private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
         Card(padding: 0) {
             VStack(alignment: .leading, spacing: Metrics.space3) {
-                details(hero)
+                SessionDetails(session: hero, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
                 ForEach(day.sessions.filter { $0.id != hero.id }) { other in
                     Divider().overlay(Palette.separator)
                     sessionView(other)
@@ -524,35 +544,7 @@ struct WeekPlanner: View {
             if session.status == nil && session.canStart {
                 StartWorkoutButton { onStart(session.id) }
             }
-            details(session)
-        }
-    }
-
-    /// Steps, why, log and actions for one session.
-    @ViewBuilder
-    private func details(_ session: DaySession) -> some View {
-        if !session.steps.isEmpty {
-            SessionSteps(steps: session.steps)
-        } else if !session.chips.isEmpty {
-            FlowChips(chips: session.chips.map { PlainWords.clean($0) })
-        }
-        if let why = session.rationale {
-            Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
-                .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if session.status == nil && session.canLog, let onLog {
-            Button { onLog(session.id) } label: {
-                Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
-                    .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .font(Typo.subheadStrong)
-            .foregroundStyle(Palette.accentText)
-        }
-        if session.canEdit, let onAction {
-            SessionActions(canInvite: session.canInvite) { onAction(session.id, $0) }
+            SessionDetails(session: session, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
         }
     }
 }
@@ -595,52 +587,6 @@ struct SessionHeader: View {
 enum Celebrate {
     /// Finished work is solid green (success), always with a check.
     static let gradient = Palette.success
-}
-
-/// "4 of 5 done this week" as a bar that fills green to teal, with a
-/// trophy when the week is complete.
-struct WeekProgressBar: View {
-    let done: Int
-    let due: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var fraction: CGFloat { due == 0 ? 0 : min(1, CGFloat(done) / CGFloat(due)) }
-
-    var body: some View {
-        if due > 0 {
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                HStack {
-                    HStack(spacing: Metrics.space1) {
-                        RollingNumber("\(done)", font: Typo.headline)
-                            .foregroundStyle(done > 0 ? Palette.successText : Palette.textSecondary)
-                        Text(done >= due ? "of \(due) done. Week complete." : "of \(due) done this week")
-                            .font(Typo.subhead)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
-                    Spacer()
-                    if done >= due {
-                        Image(systemName: "trophy.fill")
-                            .font(Typo.subhead)
-                            .foregroundStyle(Celebrate.gradient)
-                            .symbolEffect(.bounce, value: done)
-                    }
-                }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.fill)
-                        if done > 0 {
-                            Capsule().fill(Celebrate.gradient)
-                                .frame(width: max(12, geo.size.width * fraction))
-                        }
-                    }
-                }
-                .frame(height: 8)
-                .animation(reduceMotion ? Motion.reduced : Motion.draw, value: done)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(done >= due ? "Week complete, \(done) of \(due) sessions done" : "\(done) of \(due) sessions done this week")
-        }
-    }
 }
 
 /// What was logged, right under the session title: "Done · 30 min ·
