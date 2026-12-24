@@ -18,6 +18,7 @@ check() {
 check "Fixed font size" '\.font\(\.system\(size:'
 check "Raw text style" '\.font\(\.(largeTitle|title|title2|title3|headline|body|callout|subheadline|footnote|caption|caption2)\b'
 check "Text style with its own weight" '\.system\(\.[a-z]'
+check "Retired type token" 'Typo\.(title2|title3|callout|captionStrong|caption2|micro|number(Hero|Medium|Small|Detail|Tiny))\b'
 check "Wide type" '\.width\(\.expanded'
 check "Medium, heavy or black weight" '([^t]\(weight: |, weight: |[wW]eight\()\.(medium|heavy|black)\b'
 check "Bold outside the screen title" '\.bold\(\)|(weight: |[wW]eight\()\.bold\b'
