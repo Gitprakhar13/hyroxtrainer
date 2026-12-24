@@ -132,14 +132,14 @@ struct SessionSheet: View {
         HStack(spacing: Metrics.space3) {
             IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.headerLine).font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
-                Text(model.title).font(Typo.title2).lineLimit(2).minimumScaleFactor(0.85)
+                Text(model.headerLine).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                Text(model.title).font(Typo.title).lineLimit(2).minimumScaleFactor(0.85)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button { onClose() } label: {
                 Image(systemName: "xmark")
-                    .font(Typo.captionStrong)
+                    .font(Typo.caption)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(width: 30, height: 30)
                     .background(Palette.fill, in: Circle())
@@ -172,7 +172,7 @@ struct SessionSheet: View {
                 if let why = model.why {
                     VStack(alignment: .leading, spacing: Metrics.space2) {
                         Label("Why it's in your plan", systemImage: "lightbulb.fill")
-                            .font(Typo.captionStrong).foregroundStyle(Palette.accentText)
+                            .font(Typo.caption).foregroundStyle(Palette.accentText)
                         Text(why).font(Typo.subhead)
                     }
                     .padding(Metrics.space4)
@@ -206,7 +206,7 @@ struct SessionSheet: View {
             }
             if let notes = move.notes {
                 Label(notes, systemImage: "info.circle.fill")
-                    .font(Typo.subheadStrong)
+                    .font(Typo.subhead)
                     .foregroundStyle(Palette.accentText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -216,7 +216,7 @@ struct SessionSheet: View {
                 VStack(alignment: .leading, spacing: Metrics.space2) {
                     ForEach(entry.cues, id: \.self) { cue in
                         Label(cue, systemImage: "checkmark.circle.fill")
-                            .font(Typo.subheadStrong)
+                            .font(Typo.subhead)
                             .labelStyle(CueLabelStyle(color: Palette.accent))
                     }
                 }
@@ -230,7 +230,7 @@ struct SessionSheet: View {
 
     private func pill(_ text: String, color: Color, background: Color) -> some View {
         Text(text)
-            .font(Typo.micro)
+            .font(Typo.caption)
             .padding(.horizontal, Metrics.space2).frame(minHeight: 22)
             .foregroundStyle(color)
             .background(background, in: Capsule())
@@ -276,8 +276,8 @@ struct SessionSheet: View {
                     Button { chosenDay = option.day } label: {
                         VStack(spacing: Metrics.space1) {
                             Text(option.day.weekdayShort()).font(Typo.headline)
-                            Text(option.day.date().formatted(.dateTime.day().month(.abbreviated))).font(Typo.caption2)
-                            Text(option.note).font(Typo.caption2).foregroundStyle(isOn ? Palette.onAccent.opacity(0.85) : Palette.textSecondary)
+                            Text(option.day.date().formatted(.dateTime.day().month(.abbreviated))).font(Typo.caption)
+                            Text(option.note).font(Typo.caption).foregroundStyle(isOn ? Palette.onAccent.opacity(0.85) : Palette.textSecondary)
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 76)
@@ -345,7 +345,7 @@ struct UndoBanner: View {
     var body: some View {
         HStack(spacing: Metrics.space3) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
-            Text(text).font(Typo.subheadStrong).lineLimit(2)
+            Text(text).font(Typo.subhead).lineLimit(2)
             Spacer(minLength: 8)
             Button("Undo", action: onUndo)
                 .font(Typo.subheadStrong)

@@ -62,9 +62,9 @@ struct FriendsPreview: View {
                             avatar("SR", fg: Palette.strengthText, bg: Palette.strengthTint)
                         }
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Doubles team · Preview").font(Typo.captionStrong)
+                            Text("Doubles team · Preview").font(Typo.caption)
                                 .foregroundStyle(Palette.onHeroSecondary)
-                            Text("Train together").font(Typo.title3)
+                            Text("Train together").font(Typo.title)
                         }
                         Spacer()
                     }
@@ -95,12 +95,12 @@ struct FriendsPreview: View {
                         ZStack {
                             Circle().stroke(Palette.fill, lineWidth: 4)
                             DrawnArc(fraction: Double(p.done) / 5, color: p.ring, delay: 0.16 + Double(i) * 0.06)
-                            Text(p.initials).font(Typo.captionStrong).foregroundStyle(p.fg)
+                            Text(p.initials).font(Typo.caption).foregroundStyle(p.fg)
                                 .frame(width: 34, height: 34).background(p.bg, in: Circle())
                         }
                         .frame(width: 52, height: 52)
-                        Text(p.name).font(Typo.captionStrong)
-                        Text("\(p.done) of 5").font(Typo.micro).foregroundStyle(p.fg)
+                        Text(p.name).font(Typo.caption)
+                        Text("\(p.done) of 5").font(Typo.caption).foregroundStyle(p.fg)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Metrics.space3)

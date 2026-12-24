@@ -59,7 +59,7 @@ struct RemindersSheet: View {
                                 Text(next.title).font(Typo.subheadStrong)
                                 Text(next.body).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                                 Text(next.fireAt.formatted(.dateTime.weekday(.wide).hour().minute()))
-                                    .font(Typo.caption2).foregroundStyle(Palette.textSecondary)
+                                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                             .accessibilityElement(children: .combine)
                         } header: {

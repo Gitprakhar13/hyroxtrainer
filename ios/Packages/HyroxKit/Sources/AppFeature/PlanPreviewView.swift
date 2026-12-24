@@ -26,7 +26,7 @@ struct PlanPreviewView: View {
                         }
                         .frame(width: 168, height: 168)
                         VStack(spacing: Metrics.space1) {
-                            Text("Your plan is ready").font(Typo.title)
+                            Text("Your plan is ready").font(Typo.largeTitle)
                             Text(subtitle).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         }
                         .multilineTextAlignment(.center)
@@ -73,7 +73,7 @@ struct PlanPreviewView: View {
         let weeks = plan.weeks.sorted { $0.number < $1.number }
         return VStack(alignment: .leading, spacing: Metrics.space2) {
             HStack {
-                Text("Week \(viewing ?? 1)").font(Typo.title3)
+                Text("Week \(viewing ?? 1)").font(Typo.title)
                 Text(plan.phase(ofWeek: viewing ?? 1)?.name ?? "").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 Spacer()
                 Text("Swipe for more weeks").font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -119,11 +119,11 @@ struct PlanHeroCard: View {
     var body: some View {
         HeroCard {
             VStack(alignment: .leading, spacing: Metrics.space2) {
-                Text(plan.name).font(Typo.captionStrong).foregroundStyle(Palette.onHeroSecondary)
+                Text(plan.name).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                 if let daysToRace {
-                    Text("\(max(0, daysToRace)) days to go").font(Typo.title)
+                    Text("\(max(0, daysToRace)) days to go").font(Typo.numberLarge).monospacedDigit()
                 } else {
-                    Text("\(plan.weeks.count) weeks").font(Typo.title)
+                    Text("\(plan.weeks.count) weeks").font(Typo.numberLarge).monospacedDigit()
                 }
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
             }
@@ -212,7 +212,7 @@ struct JourneyCard: View {
                     let unit = geo.size.width / Double(max(totalWeeks, 1))
                     ForEach(phases) { phase in
                         Text(phase.name)
-                            .font(Typo.micro)
+                            .font(Typo.caption)
                             .foregroundStyle(Palette.phase(phase.type))
                             .brightness(-0.12)
                             .lineLimit(1).minimumScaleFactor(0.7)
@@ -235,7 +235,7 @@ struct TargetsCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: Metrics.space3) {
-                Text("Race targets").font(Typo.title2)
+                Text("Race targets").font(Typo.title)
                 row("Running, 8 x 1 km", color: Palette.accent, seconds: targets.runSeconds.reduce(0, +),
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
@@ -259,11 +259,11 @@ struct TargetsCard: View {
             Spacer()
             if let gap, gap > 0 {
                 Label("+\(Pace.format(gap))", systemImage: "exclamationmark.circle")
-                    .font(Typo.numberTiny).foregroundStyle(Palette.danger)
+                    .font(Typo.caption).foregroundStyle(Palette.danger)
                     .accessibilityLabel("\(gap) seconds to find")
             }
             Text(seconds >= 3600 ? RaceTime.format(seconds) : Pace.format(seconds))
-                .font(Typo.numberDetail).monospacedDigit()
+                .font(Typo.subhead).monospacedDigit()
         }
     }
 }
@@ -405,7 +405,7 @@ struct SessionRowView: View {
     }
 
     private var star: some View {
-        Image(systemName: "star.fill").font(Typo.captionStrong).foregroundStyle(Palette.accent)
+        Image(systemName: "star.fill").font(Typo.caption).foregroundStyle(Palette.accent)
             .accessibilityLabel("Key session")
     }
 }

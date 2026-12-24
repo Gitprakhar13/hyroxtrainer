@@ -158,50 +158,29 @@ private extension NSColor {
 #endif
 
 /// Type scale: SF Pro on text styles, so everything follows Dynamic Type.
-/// Three weights: regular, semibold, bold. Numbers use SF Pro Expanded
-/// (`Typo.number*`). Nothing is smaller than 12 pt.
+/// Six sizes: 48, 34, 20, 17, 15, 13. Regular is the default, semibold is for
+/// names, titles and buttons, bold only for the screen title. No wide type.
 public enum Typo {
-    /// 34 bold, tab titles.
+    /// 34 bold: the screen's title. The only bold text in the app.
     public static let largeTitle = Font.largeTitle.bold()
-    /// 28 bold, session names, sheet titles.
-    public static let title = Font.title.bold()
-    /// 22 bold, card titles.
-    public static let title2 = Font.title2.bold()
-    /// 20 semibold, section headers.
-    public static let title3 = Font.title3.weight(.semibold)
-    /// 17 semibold, row titles, exercise names, buttons.
+    /// 20 semibold: session names, card and section titles.
+    public static let title = Font.title3.weight(.semibold)
+    /// 17 semibold: exercise names, row titles, buttons.
     public static let headline = Font.headline
-    /// 17, coach notes and how-to.
+    /// 17: coach notes, how-to, the unit beside the big number.
     public static let body = Font.body
-    /// 16, secondary paragraphs.
-    public static let callout = Font.callout
-    /// 15, row details.
+    /// 15: exercise numbers, row details, the line above a screen title.
     public static let subhead = Font.subheadline
-    /// 15 semibold, emphasised details and chip-sized buttons.
+    /// 15 semibold: small buttons and names in compact rows. Not for sentences.
     public static let subheadStrong = Font.subheadline.weight(.semibold)
-    /// 13 medium, units under numbers, chips.
-    public static let caption = Font.footnote.weight(.medium)
-    /// 13 semibold, labels.
-    public static let captionStrong = Font.footnote.weight(.semibold)
-    /// 12 medium, timestamps only.
-    public static let caption2 = Font.caption.weight(.medium)
-    /// 12 semibold, tiny labels (week letters).
-    public static let micro = Font.caption.weight(.semibold)
+    /// 13: labels, chips, week letters, timestamps. The smallest size.
+    public static let caption = Font.footnote
 
-    // Numbers: SF Pro Expanded, monospaced digits (apply `.monospacedDigit()`
-    // or use `RollingNumber`).
-    /// 64 pt, one per screen on the hero card.
-    public static let numberHero = Font.system(size: 64, weight: .bold).width(.expanded)
-    /// 34 pt, metric tiles, race strip.
-    public static let numberLarge = Font.largeTitle.bold().width(.expanded)
-    /// 24 pt, exercise rows and summaries.
-    public static let numberMedium = Font.title2.bold().width(.expanded)
-    /// 17 pt, counts in rows and chips.
-    public static let numberSmall = Font.headline.width(.expanded)
-    /// 15 pt, numbers inside row details.
-    public static let numberDetail = Font.subheadline.weight(.semibold).width(.expanded)
-    /// 13 pt, numbers inside chips and tiny labels.
-    public static let numberTiny = Font.footnote.weight(.semibold).width(.expanded)
+    // Numbers use the same styles as words, at the standard width, with
+    // `.monospacedDigit()`. Two sizes are for numbers alone: `HeroNumber`
+    // (48 semibold, one per screen) and this one.
+    /// 34 semibold: a number inside a ring or a tile.
+    public static let numberLarge = Font.largeTitle.weight(.semibold)
 }
 
 /// Spacing on a 4-point grid, corner radii that nest (inner = outer − padding).

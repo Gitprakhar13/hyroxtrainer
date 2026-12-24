@@ -240,13 +240,13 @@ struct PrePlanCard: View {
         let startText = start.date().formatted(.dateTime.weekday(.wide).day().month())
         VStack(alignment: .leading, spacing: Metrics.space3) {
             Text("Today · \(today.date().formatted(.dateTime.weekday(.wide).day().month()))")
-                .font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
 
             Label {
                 Text(warmups.isEmpty
                      ? "Week 1 starts \(startText). \(days == 1 ? "Rest today; your first session is tomorrow." : "Rest up, or take an easy walk.")"
                      : "Warm-up day. Week 1 starts \(startText); until then, short easy sessions get you moving.")
-                    .font(Typo.subheadStrong)
+                    .font(Typo.subhead)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "sparkles").foregroundStyle(Palette.accent)
@@ -284,7 +284,7 @@ struct PrePlanCard: View {
             if let session {
                 Divider().overlay(Palette.separator)
                 Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
-                    .font(Typo.captionStrong).foregroundStyle(Palette.textSecondary)
+                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
                               exercises: session.blocks.count)
                 SessionSteps(steps: DayStep.steps(for: session))

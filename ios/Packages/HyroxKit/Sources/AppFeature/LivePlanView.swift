@@ -296,7 +296,7 @@ private struct EarlierRow: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.down")
-                    .font(Typo.captionStrong)
+                    .font(Typo.caption)
                     .foregroundStyle(Palette.textSecondary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
             }

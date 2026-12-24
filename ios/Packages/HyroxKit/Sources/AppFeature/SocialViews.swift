@@ -84,7 +84,7 @@ struct PersonRow<Trailing: View>: View {
                         HStack(spacing: Metrics.space1) {
                             Text(person.name).font(Typo.subheadStrong).lineLimit(1)
                             if person.isPrivate {
-                                Image(systemName: "lock.fill").font(Typo.micro)
+                                Image(systemName: "lock.fill").font(Typo.caption)
                                     .foregroundStyle(Palette.textSecondary).accessibilityLabel("Private account")
                             }
                         }
@@ -92,7 +92,7 @@ struct PersonRow<Trailing: View>: View {
                             Text(handle).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
                         }
                         if person.followsMe == .accepted, person.following != .accepted {
-                            Text("Follows you").font(Typo.caption2).foregroundStyle(Palette.tealText)
+                            Text("Follows you").font(Typo.caption).foregroundStyle(Palette.tealText)
                         }
                     }
                     Spacer(minLength: 0)
@@ -131,7 +131,7 @@ struct FeedCard: View {
                 NavigationLink(value: item.user) {
                     ZStack(alignment: .bottomTrailing) {
                         PersonAvatar(person: item.user, size: 44)
-                        Image(systemName: style.0).font(Typo.micro).foregroundStyle(style.1)
+                        Image(systemName: style.0).font(Typo.caption).foregroundStyle(style.1)
                             .frame(width: 20, height: 20).background(style.2, in: Circle())
                             .overlay(Circle().stroke(Palette.card, lineWidth: 2))
                             .offset(x: 4, y: 4)
@@ -183,7 +183,7 @@ struct InviteCard: View {
                     PersonAvatar(person: other, size: 40)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(headline).font(Typo.captionStrong).foregroundStyle(Palette.tealText)
+                    Text(headline).font(Typo.caption).foregroundStyle(Palette.tealText)
                     Text(invite.title).font(Typo.subheadStrong).lineLimit(2)
                     Text(whenWhere).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                 }
@@ -242,7 +242,7 @@ struct ReactionSummary: View {
                 let mine = r.emoji == state.myReaction
                 HStack(spacing: Metrics.space1) {
                     Text(r.emoji.emoji).font(.system(size: 13)) // fixed art: emoji
-                    Text("\(r.count)").font(Typo.numberTiny).monospacedDigit()
+                    Text("\(r.count)").font(Typo.caption).monospacedDigit()
                         .contentTransition(.numericText())
                 }
                 .padding(.horizontal, Metrics.space2)
@@ -272,10 +272,10 @@ struct ReactButton: View {
                 if let mine = state.myReaction {
                     Text(mine.emoji).font(.system(size: 22)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
-                    Image(systemName: "face.smiling").font(Typo.title3)
+                    Image(systemName: "face.smiling").font(Typo.title)
                         .foregroundStyle(Palette.accentText)
                         .overlay(alignment: .topTrailing) {
-                            Image(systemName: "plus").font(Typo.micro)
+                            Image(systemName: "plus").font(Typo.caption)
                                 .foregroundStyle(Palette.onAccent)
                                 .frame(width: 13, height: 13).background(Palette.accent, in: Circle())
                                 .offset(x: 5, y: -4)
