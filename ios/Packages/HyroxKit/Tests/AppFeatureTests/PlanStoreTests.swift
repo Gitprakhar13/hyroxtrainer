@@ -42,9 +42,24 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
 
     func grantConsent(_ scope: String, policyVersion: String) async throws {
         try check(); consents.append("grant:\(scope):\(policyVersion)")
+        serverConsents.removeAll { $0.scope == scope }
+        serverConsents.append(Consent(scope: scope, policyVersion: policyVersion))
     }
 
-    func revokeConsent(_ scope: String) async throws { try check(); consents.append("revoke:\(scope)") }
+    func revokeConsent(_ scope: String) async throws {
+        try check(); consents.append("revoke:\(scope)")
+        serverConsents.removeAll { $0.scope == scope }
+    }
+
+    /// What the server has on record; set it to act as another phone.
+    var serverConsents: [Consent] = []
+    func activeConsents() async throws -> [Consent] { try check(); return serverConsents }
+    func leaveGuest() async throws { try check(); calls.append("leaveGuest") }
+    var appleFails = false
+    func revokeApple(authorizationCode: String) async throws {
+        try check(); calls.append("revokeApple:\(authorizationCode)")
+        if appleFails { throw CoreAPIError.server(status: 500, code: "internal", message: "x") }
+    }
 
     private(set) var pushTokens: [String] = []
     func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {
