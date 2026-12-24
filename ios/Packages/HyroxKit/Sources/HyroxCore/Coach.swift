@@ -177,11 +177,12 @@ public struct DailyMetricsStored: Decodable, Equatable, Sendable {
 /// uploaded. Bump `version` whenever the text changes.
 public enum CoachTerms {
     public static let scope = "health_sync"
-    public static let version = "hs-2026-11-28"  // under 20 characters so older servers accept it
+    public static let version = "hs-2026-12-24"  // under 20 characters so older servers accept it
 
     public static let summary: [String] = [
-        "Once a day, HyroxTrainer sends a short summary from Apple Health to its servers: resting heart rate, HRV, sleep time, VO2 max and active energy.",
+        "Once a day, HyroxTrainer sends a short summary from Apple Health to its servers: resting heart rate, heart rate variability, sleep time, VO2 max and active energy.",
         "Your coach uses it, with your logged workouts, to judge recovery and training load and to suggest plan changes. Nothing changes without your OK.",
+        "If you also use the AI coach, averages of it go to Google Gemini, without your name.",
         "It is never sold, never used for ads, and never shared except with the services that run the app.",
         "You can stop sharing any time in Profile. Stopping removes the summaries already sent.",
     ]
@@ -193,7 +194,7 @@ public enum CoachTerms {
 
     2. Why. The summary is used only to coach you: to estimate your recovery and training load, and to suggest changes to your training plan. Every change is a suggestion that you accept or decline. Nothing is changed automatically.
 
-    3. Who sees it. Your data is stored with our hosting providers (Supabase and Google Cloud, in the United States) and is visible only to you and to the systems that run HyroxTrainer. We do not sell it, use it for advertising, or share it with data brokers. Data from Apple Health is never used for marketing, as Apple requires.
+    3. Who sees it. Your data is stored with our hosting providers (Supabase and Google Cloud, in the United States) and is visible only to you and to the systems that run HyroxTrainer. If you have also agreed to the AI Terms, averages of these numbers, without your name, email or account, are sent to Google Gemini, an AI service, to write and review your plan. Without that agreement they are not. We do not sell it, use it for advertising, or share it with data brokers. Data from Apple Health is never used for marketing, as Apple requires.
 
     4. Your choices. Sharing is optional; the app works without it, with less personal coaching. You can stop at any time in Profile > Coach data sharing. When you stop, we stop collecting and delete the summaries already stored. Deleting your account deletes all of your data.
 

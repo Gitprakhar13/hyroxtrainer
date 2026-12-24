@@ -251,7 +251,9 @@ struct CoachConsentSheet: View {
                 VStack(alignment: .leading, spacing: Metrics.space4) {
                     IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
                     Text("Share health data with your coach").font(Typo.largeTitle)
-                    Text("Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
+                    Text(app.coach.termsChanged
+                         ? "The terms changed since you agreed, so sharing is paused. Read what's new and choose again."
+                         : "Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     VStack(alignment: .leading, spacing: Metrics.space3) {
                         ForEach(CoachTerms.summary, id: \.self) { line in
@@ -284,8 +286,17 @@ struct CoachConsentSheet: View {
                     }
                     .buttonStyle(.primary)
                     .disabled(!agreed || working)
-                    Button("Not Now") { dismiss() }
+                    if app.coach.termsChanged {
+                        // Their earlier summaries are still on the server.
+                        Button("Stop Sharing and Delete") {
+                            Task { await app.coach.stopSharing() }
+                            dismiss()
+                        }
                         .buttonStyle(.outline)
+                    } else {
+                        Button("Not Now") { dismiss() }
+                            .buttonStyle(.outline)
+                    }
                 }
                 .padding(Metrics.space5)
             }
