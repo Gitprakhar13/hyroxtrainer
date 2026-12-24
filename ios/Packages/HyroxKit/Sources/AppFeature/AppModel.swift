@@ -44,14 +44,16 @@ public final class AppModel {
         self.health = healthModel
         let notificationModel = notifications ?? NotificationModel(api: api, permission: nil)
         self.notifications = notificationModel
-        self.coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notificationModel)
+        let coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notificationModel)
+        self.coach = coach
         let profile = ProfileModel(api: api)
         self.profile = profile
         let social = SocialModel(api: api)
         self.social = social
         let reminders = ReminderModel(plans: plans, scheduler: reminderScheduler, defaults: reminderDefaults)
         self.reminders = reminders
-        self.auth = AuthModel(backend: backend) { user in
+        self.auth = AuthModel(backend: backend, onChange: { user in
+            coach.accountChanged(to: user?.id)
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
                 Task {
@@ -66,7 +68,9 @@ public final class AppModel {
                 social.reset()
                 Task { await reminders.clear() }
             }
-        }
+        }, leaveGuest: {
+            _ = try? await api?.leaveGuest()
+        })
         WorkoutCommandCenter.handler = { [weak self] command in
             self?.handleWorkout(command)
         }
@@ -112,6 +116,8 @@ public final class AppModel {
             await plans.flushPendingLogs()
             guard plans.pendingLogs.isEmpty else { return false }
         }
+        // Turned coach sharing off while offline: tell the server now.
+        await coach.finishStopping()
         await notifications.signOut()
         await auth.signOut()
         return true
@@ -120,8 +126,10 @@ public final class AppModel {
     /// Delete Account: the server deletes everything, then the phone
     /// forgets the session and goes back to Welcome. Returns false (with
     /// profile.errorMessage set) when the server could not delete it.
-    public func deleteAccount() async -> Bool {
-        guard await profile.deleteAccount() else { return false }
+    /// With a fresh code from Apple, the server first ends the app's Sign
+    /// in with Apple connection.
+    public func deleteAccount(appleCode: String? = nil) async -> Bool {
+        guard await profile.deleteAccount(appleCode: appleCode) else { return false }
         await auth.accountDeleted()
         return true
     }

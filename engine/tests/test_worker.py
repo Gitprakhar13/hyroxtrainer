@@ -396,3 +396,22 @@ def test_five_k_time_for_someone_elses_plan_is_refused(conn):
         bid = cur.fetchone()[0]
     assert run_once(conn, "test")
     assert job(conn, bid)[0] == "dead"
+
+
+def test_drain_deletes_guests_left_behind_and_old_events(conn):
+    from hyrox_engine.worker import drain
+
+    gone, recent = make_user_and_goal(conn)[0], make_user_and_goal(conn)[0]
+    with conn.cursor() as cur:
+        cur.execute("update identity.users set left_at = now() - interval '31 days' where id = %s", (gone,))
+        cur.execute("update identity.users set left_at = now() - interval '2 days' where id = %s", (recent,))
+        for days in (91, 89):
+            cur.execute("""insert into ops.outbox (aggregate, aggregate_id, event_type, payload, created_at)
+                           values ('test', %s, %s, '{}', now() - make_interval(days => %s))""",
+                        (recent, f"purge.{days}", days))
+    drain(URL, "test")
+    with conn.cursor() as cur:
+        cur.execute("select id from identity.users where id = any(%s)", ([gone, recent],))
+        assert cur.fetchall() == [(recent,)]
+        cur.execute("select event_type from ops.outbox where event_type like 'purge.%%' and aggregate_id = %s", (recent,))
+        assert cur.fetchall() == [("purge.89",)]

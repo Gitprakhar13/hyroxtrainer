@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { appleRevoker } from "../src/apple.js";
 import { supabaseVerifier } from "../src/auth.js";
 import { createPool, type Db } from "../src/db.js";
 
@@ -326,6 +327,9 @@ describe("plan lifecycle", () => {
     expect(first.status).toBe(201);
     const again = await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
     expect(again.body.granted_at).toBe(first.body.granted_at);
+    // Agreeing to new terms replaces the old agreement.
+    await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v2" });
+    expect((await call(u, "GET", "/v1/me/consents")).body.consents).toMatchObject([{ scope: "health_data", policy_version: "v2" }]);
     expect((await call(u, "GET", "/v1/me/consents")).body.consents.map((c: { scope: string }) => c.scope)).toEqual(["health_data"]);
     expect((await call(u, "POST", "/v1/plans", planBody({ constraints: { avoid_body_areas: ["knees"] } }))).status).toBe(202);
     expect((await call(u, "DELETE", "/v1/me/consents/health_data")).status).toBe(204);
@@ -530,10 +534,23 @@ describe("feedback loop", () => {
     const audit = await db.query("select count(*)::int as n from ops.audit_log where subject_user_id = $1 and actor_type = 'engine'", [u.id]);
     expect(audit.rows[0].n).toBeGreaterThan(0);
 
-    // Turning sharing off deletes the uploads and the readiness built on them.
+    // Turning sharing off deletes the uploads, the readiness built on them
+    // and the readings copied into suggestions and events.
+    const evidence = JSON.stringify({ hrv_vs_baseline_pct: -30, rhr_vs_baseline_bpm: 8.6, sleep_minutes: 300, pain_flags_14d: 1 });
+    await db.query("insert into ops.outbox (aggregate, aggregate_id, event_type, payload) values ('suggestion', gen_random_uuid(), 'suggestion.created', jsonb_build_object('user_id', $1::text, 'evidence', $2::jsonb))", [u.id, evidence]);
+    await db.query("update engine.suggestions set evidence = evidence || $2::jsonb where user_id = $1", [u.id, evidence]);
     expect((await call(u, "DELETE", "/v1/me/consents/health_sync")).status).toBe(204);
     const left = await db.query("select count(*)::int as n from metrics.daily_metrics where user_id = $1", [u.id]);
     expect(left.rows[0].n).toBe(0);
+    const copies = await db.query(
+      `select payload -> 'evidence' as e from ops.outbox where payload ->> 'user_id' = $1::text and payload ? 'evidence'
+       union all select evidence from engine.suggestions where user_id = $1::uuid`, [u.id]);
+    expect(copies.rows.length).toBeGreaterThan(0);
+    for (const { e } of copies.rows) {
+      expect(e.pain_flags_14d).toBe(1);
+      expect(Object.keys(e)).not.toEqual(expect.arrayContaining(["hrv_vs_baseline_pct"]));
+      expect(e.sleep_minutes ?? e.rhr_vs_baseline_bpm).toBeUndefined();
+    }
     expect((await call(u, "GET", `/v1/today?date=${today}`)).body.readiness).toBeNull();
     expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).body.error.code).toBe("consent_required");
 
@@ -739,7 +756,82 @@ describe("account", () => {
     expect((await db.query("select count(*)::int as n from plans.plans where id = $1", [planId])).rows[0].n).toBe(0);
     const audit = await db.query("select action, resource from ops.audit_log where subject_user_id = $1", [u.id]);
     expect(audit.rows).toContainEqual({ action: "delete", resource: "account" });
+    const events = await db.query(
+      "select event_type from ops.outbox where payload::text like '%' || $1 || '%' or aggregate_id in ($1::uuid, $2::uuid)",
+      [u.id, planId],
+    );
+    expect(events.rows).toEqual([]);
     expect((await call(bystander, "GET", "/v1/me")).body.display_name).toBe("Still here");
+  });
+});
+
+describe("leaving a guest behind", () => {
+  it("deletes it after 30 days, unless it is used again", async () => {
+    const left = await newUser();
+    const back = await newUser();
+    const signedUp = await newUser();
+    await db.query("update identity.users set is_guest = false where id = $1", [signedUp.id]);
+    for (const u of [left, back, signedUp]) expect((await call(u, "POST", "/v1/me/leave-guest")).status).toBe(204);
+    const marked = async (id: string) =>
+      (await db.query("select left_at is not null as m from identity.users where id = $1", [id])).rows[0]?.m;
+    expect([await marked(left.id), await marked(signedUp.id)]).toEqual([true, false]);
+    await db.query("select ops.purge_expired()");
+    expect(await marked(left.id)).toBe(true); // not yet
+
+    await db.query("update identity.users set left_at = now() - interval '31 days' where left_at is not null");
+    expect((await call(back, "GET", "/v1/me")).status).toBe(200);
+    await db.query("select ops.purge_expired()");
+    expect(await marked(left.id)).toBeUndefined();
+    expect(await marked(back.id)).toBe(false);
+    expect(await marked(signedUp.id)).toBe(false);
+  });
+});
+
+describe("Sign in with Apple revocation", () => {
+  it("revokes only the linked Apple Account and never blocks deletion", async () => {
+    const { exportPKCS8, generateKeyPair, decodeProtectedHeader, decodeJwt } = await import("jose");
+    const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+    const sent: { url: string; form: URLSearchParams }[] = [];
+    let down = false;
+    const apple = (async (url: string, init: RequestInit) => {
+      const form = new URLSearchParams(init.body as string);
+      sent.push({ url, form });
+      if (down) return new Response("{}", { status: 500 });
+      if (url.endsWith("/auth/token")) {
+        const id_token = await new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(form.get("code")!)
+          .sign(new TextEncoder().encode(SECRET));
+        return Response.json({ refresh_token: "r-1", id_token });
+      }
+      return new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+    const revokeApple = appleRevoker({ key: await exportPKCS8(privateKey), keyId: "KEY1234567", teamId: "TEAM123456", clientId: "app.test", fetch: apple });
+    const withApple = createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }), revokeApple });
+    const u = await newUser();
+    await db.query("insert into identity.auth_identities (user_id, provider, provider_subject) values ($1, 'apple', $2)", [u.id, `apple-${u.id}`]);
+    const revoke = async (code: string) => {
+      const res = await withApple.request("/v1/me/revoke-apple", {
+        method: "POST",
+        headers: { authorization: `Bearer ${u.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ authorization_code: code }),
+      });
+      return [res.status, ((await res.json()) as { revoked: boolean }).revoked];
+    };
+
+    expect(await revoke("someone-else")).toEqual([200, false]);
+    expect(sent.map((s) => s.url)).toEqual(["https://appleid.apple.com/auth/token"]);
+    expect(await revoke(`apple-${u.id}`)).toEqual([200, true]);
+    const last = sent.at(-1)!;
+    expect(last.url).toBe("https://appleid.apple.com/auth/revoke");
+    expect(last.form.get("token")).toBe("r-1");
+    expect(decodeProtectedHeader(last.form.get("client_secret")!)).toMatchObject({ alg: "ES256", kid: "KEY1234567" });
+    expect(decodeJwt(last.form.get("client_secret")!)).toMatchObject({ iss: "TEAM123456", sub: "app.test", aud: "https://appleid.apple.com" });
+    down = true;
+    expect(await revoke(`apple-${u.id}`)).toEqual([200, false]);
+
+    // Not set up: the app is told, and nothing is sent.
+    expect((await call(u, "GET", "/v1/me")).body.apple_revocation).toBe(false);
+    expect((await call(u, "POST", "/v1/me/revoke-apple", { authorization_code: "x" })).body).toEqual({ revoked: false });
+    expect(appleRevoker({ key: "k" })).toBeUndefined();
   });
 });
 
@@ -1094,7 +1186,24 @@ describe("social", () => {
     await call(b, "PUT", `/v1/users/${a.id}/mute`);
     await call(a, "POST", "/v1/train-invites", { partner_id: b.id, starts_at: new Date(Date.now() + 86400_000).toISOString() });
     await call(a, "POST", `/v1/users/${b.id}/report`, { reason: "other" });
+    // Pushes on b's side that carry a's name: a reaction, an invite, a follow and a workout.
+    for (const [ref, data] of [
+      [`kudos:${theirLog}:${a.id}`, { log_id: theirLog }],
+      [`follow:${a.id}`, { user_id: a.id }],
+      [`workout:${logId}`, { log_id: logId }],
+      ["workout:keep", { log_id: theirLog }],
+    ] as const) {
+      await db.query(
+        "insert into notify.messages (user_id, kind, ref, title, body, data) values ($1, 'social', $2, 't', 'b', $3) on conflict do nothing",
+        [b.id, ref, JSON.stringify(data)]);
+    }
+    const invite = await db.query("select id from social.train_invites where host_id = $1", [a.id]);
+    await db.query(
+      "insert into notify.messages (user_id, kind, ref, title, body, data) values ($1, 'social', $2, 't', 'b', $3) on conflict do nothing",
+      [b.id, `invite:${invite.rows[0].id}`, JSON.stringify({ invite_id: invite.rows[0].id })]);
     expect((await call(a, "DELETE", "/v1/me")).status).toBe(204);
+    const pushes = await db.query("select ref from notify.messages where user_id = $1", [b.id]);
+    expect(pushes.rows).toEqual([{ ref: "workout:keep" }]);
     const left = await db.query(
       `select (select count(*) from social.follows where follower_id = $1 or followee_id = $1)
             + (select count(*) from social.reactions where user_id = $1 or log_id = $2)
