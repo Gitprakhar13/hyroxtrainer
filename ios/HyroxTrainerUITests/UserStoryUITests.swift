@@ -107,6 +107,24 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Make It Mine"].exists)
     }
 
+    func testClosingTheQuestionsKeepsTheAnswers() {
+        launch("signedIn")
+        tab("Plan")
+        button("Make It Mine", timeout: 8).tap()
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 2 of 5").waitForExistence(timeout: 3))
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 3 of 5").waitForExistence(timeout: 3))
+        button("5 days").tap()
+        button("Close").tap()
+        button("Make It Mine").tap()
+        XCTAssertTrue(text("Step 3 of 5").waitForExistence(timeout: 5), "opens where it was left")
+        XCTAssertTrue(button("5 days").isSelected)
+        button("Start Over").tap()
+        XCTAssertTrue(text("Step 1 of 5").waitForExistence(timeout: 3))
+        button("Close").tap()
+    }
+
     func testRaceDateTooSoonIsBlocked() {
         launch("signedIn")
         tab("Plan")
@@ -127,9 +145,9 @@ final class UserStoryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Easy run")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
-        // The half sheet shows the actions first; the write-up is further down.
-        XCTAssertTrue(buttonContaining("Move").waitForExistence(timeout: 5))
-        buttonContaining("Skip").tap()
+        // The day opens in place with its exercises and actions.
+        XCTAssertTrue(button("Move").exists)
+        button("Skip").tap()
         XCTAssertTrue(text("Why skip?").waitForExistence(timeout: 3))
         button("Tired").tap()
         button("Skip Session").tap()
@@ -146,7 +164,7 @@ final class UserStoryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        buttonContaining("Move").tap()
+        button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
         let sameWeek = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "after rest", "rest day now")).firstMatch
         XCTAssertTrue(sameWeek.waitForExistence(timeout: 3), "a day in the same week to move to")
@@ -163,7 +181,7 @@ final class UserStoryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        buttonContaining("Move").tap()
+        button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
         XCTAssertFalse(buttonContaining("next week").waitForExistence(timeout: 2), "never offers a next-week day")
     }
@@ -174,12 +192,33 @@ final class UserStoryUITests: XCTestCase {
         launch("signedInWithPlan")
         let todayButton = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "today")).firstMatch
         XCTAssertTrue(todayButton.waitForExistence(timeout: 8), "the strip marks today")
-        XCTAssertTrue(text("Today ·").waitForExistence(timeout: 3), "today's card is open by default")
-        XCTAssertTrue(buttonContaining("Start Workout").exists, "today's session can be started")
+        XCTAssertTrue(buttonContaining("Start Workout").waitForExistence(timeout: 3), "today's session can be started")
         // Tap another day: its card drops in.
         let other = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label ENDSWITH %@)", ",", "today")).element(boundBy: 0)
         other.tap()
-        XCTAssertFalse(text("Today ·").waitForExistence(timeout: 1.5), "card switches to the tapped day")
+        let day = other.label.prefix(3)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", String(day), ",")).firstMatch
+            .waitForExistence(timeout: 3), "card switches to the tapped day")
+    }
+
+    func testSkipFromTodayCanBeUndone() {
+        launch("usability")
+        let skip = button("Skip", timeout: 8)
+        while !skip.isHittable { app.swipeUp() }
+        skip.tap()
+        button("Skip Session").tap()
+        XCTAssertTrue(text("Skipped Strength and stations").waitForExistence(timeout: 5), "undo banner")
+        button("Undo").tap()
+        XCTAssertTrue(buttonContaining("Start Workout").waitForExistence(timeout: 5), "the session is back")
+    }
+
+    func testAnInviteOpensFromItsLineOnToday() {
+        launch("usabilityInvite")
+        let line = buttonContaining("invited you")
+        XCTAssertTrue(line.waitForExistence(timeout: 8))
+        line.tap()
+        button("I'm In").tap()
+        XCTAssertTrue(button("I'm In").waitForNonExistence(timeout: 5), "answering closes the sheet")
     }
 
     func testStartAndFinishAWorkoutLogsIt() {

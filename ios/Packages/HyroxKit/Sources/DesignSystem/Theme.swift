@@ -223,7 +223,6 @@ public enum Metrics {
     public static let smallButtonHeight: CGFloat = 40
     public static let chipHeight: CGFloat = 32
     public static let iconTile: CGFloat = 40
-    public static let figureWell: CGFloat = 64
     public static let hitTarget: CGFloat = 44
 }
 

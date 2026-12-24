@@ -18,7 +18,7 @@ struct DayPlan: Identifiable, Equatable {
     var motivation: String
 
     var kind: TrainingKind { sessions.first?.kind ?? .rest }
-    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && $0.status != "Skipped" } }
+    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && !$0.isSkipped } }
     var title: String { sessions.first?.title ?? "Rest" }
 }
 
@@ -35,10 +35,27 @@ struct DaySession: Identifiable, Equatable {
     var canLog: Bool
     /// Every exercise in order, shown in full on the day card.
     var steps: [DayStep] = []
-    /// Still ahead and not done, so it can be moved or skipped.
+    var isKey = false
+    /// Not done or skipped, so it can be moved or skipped.
     var canEdit = false
     /// You have a training partner to invite.
     var canInvite = false
+
+    var isSkipped: Bool { status?.hasPrefix("Skipped") ?? false }
+
+    /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
+    var summary: String {
+        if isSkipped { return "Skipped" }
+        var parts = minutes > 0 ? ["\(minutes) minutes"] : []
+        if let status {
+            // What was logged already has its own minutes.
+            guard status == "Done" else { return status }
+            parts.append("done")
+        } else if !steps.isEmpty {
+            parts.append(steps.count == 1 ? "1 exercise" : "\(steps.count) exercises")
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
 /// One exercise on the day card: "Jog", "8 rounds of 1 min",
@@ -56,16 +73,23 @@ struct DayStep: Identifiable, Equatable {
 
     /// A session's blocks in plan order, with the same reps, paces and
     /// rest the session sheet shows.
-    static func steps(for session: PlannedSession) -> [DayStep] {
-        session.blocks.sorted { $0.position < $1.position }.map { b in
+    static func steps(for session: PlannedSession) -> [DayStep] { steps(session.blocks, kind: session.kind) }
+
+    static func steps(_ blocks: [PlanBlock], kind: TrainingKind) -> [DayStep] {
+        blocks.sorted { $0.position < $1.position }.map { b in
             let hasDose = b.reps != nil || b.distanceM != nil || b.durationS != nil
             return DayStep(id: b.id.uuidString, name: b.label, amount: hasDose ? SessionSheetModel.amount(b) : "",
                            target: SessionSheetModel.target(b),
                            notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
                            exerciseID: b.exerciseId,
-                           kind: SessionSheetModel.kind(of: b.exerciseId, in: session),
+                           kind: SessionSheetModel.kind(of: b.exerciseId, in: kind),
                            metrics: StepMetric.metrics(for: b))
         }
+    }
+
+    /// "Hard, effort 7 of 10": the row only has room for the word.
+    var effort: String? {
+        metrics.last { $0.caption.hasPrefix("effort") }.map { "\($0.value), \($0.caption)" }
     }
 
     /// The written dose when the block has no numbers.
@@ -79,6 +103,9 @@ struct DayStep: Identifiable, Equatable {
 struct StepMetric: Equatable {
     var value: String
     var caption: String
+    /// The unit on an exercise row, when a shorter one says the same
+    /// ("40 kg", not "40 kg weight").
+    var unit: String? = nil
 
     static func metrics(for b: PlanBlock) -> [StepMetric] {
         var out: [StepMetric] = []
@@ -88,19 +115,19 @@ struct StepMetric: Equatable {
             out.append(StepMetric(value: "\(reps)", caption: reps == 1 ? "rep" : "reps"))
         }
         if let m = b.distanceM {
-            out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance"))
+            out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance", unit: ""))
         }
         if let s = b.durationS {
             let d = durationParts(s)
-            out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit))
+            out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit, unit: d.unit))
         }
         if let kg = b.loadKg, kg > 0 {
-            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight"))
+            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight", unit: ""))
         }
         if let pace = b.targetPaceSKm {
             out.append(StepMetric(value: Pace.format(pace), caption: "per km"))
         } else if let level = b.targetRpe {
-            out.append(StepMetric(value: Effort.word(level), caption: Effort.short(level)))
+            out.append(StepMetric(value: Effort.word(level), caption: Effort.short(level), unit: ""))
         }
         return out
     }
@@ -120,16 +147,18 @@ struct StepMetric: Equatable {
     }
 }
 
-/// A session's exercises as rows: figure, name, numbers, notes, and a
-/// tap to open how to do it right on the card.
+/// A session's exercises, one compact row each and the same everywhere:
+/// figure, name, its numbers on one line and a note. A tap opens the full
+/// note, the effort and how to do it, right on the card.
 struct SessionSteps: View {
     let steps: [DayStep]
     @State private var openHowTo: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                if i > 0 { Divider().overlay(Palette.separator).padding(.leading, Metrics.iconTile + Metrics.space3) }
                 row(step, number: i + 1)
             }
         }
@@ -137,103 +166,96 @@ struct SessionSteps: View {
 
     private func row(_ step: DayStep, number: Int) -> some View {
         let entry = MoveLibrary.entry(step.exerciseID)
+        let canOpen = entry != nil || step.notes != nil || step.effort != nil
         let isOpen = openHowTo.contains(step.id)
         return VStack(alignment: .leading, spacing: Metrics.space3) {
-            HStack(alignment: .top, spacing: Metrics.space3) {
-                figure(step)
-                    .overlay(alignment: .topLeading) {
-                        Text("\(number)")
-                            .font(Typo.caption).monospacedDigit()
-                            .foregroundStyle(Palette.card)
-                            .frame(width: 22, height: 22)
-                            .background(Palette.textPrimary, in: Circle())
-                            .offset(x: -6, y: -6)
-                            .accessibilityHidden(true)
-                    }
-                VStack(alignment: .leading, spacing: Metrics.space2) {
+            HStack(spacing: Metrics.space3) {
+                figure(step, size: Metrics.iconTile)
+                VStack(alignment: .leading, spacing: 0) {
                     Text(step.name).font(Typo.headline)
                         .fixedSize(horizontal: false, vertical: true)
-                    if step.metrics.isEmpty {
-                        if !step.plainDose.isEmpty {
-                            Text(step.plainDose).font(Typo.subhead)
-                                .foregroundStyle(Palette.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    } else {
+                    if !step.metrics.isEmpty {
                         Self.numbers(step.metrics).font(Typo.subhead).monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if !step.plainDose.isEmpty {
+                        Text(step.plainDose).font(Typo.subhead)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let notes = step.notes, !isOpen {
+                        Text(notes).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                if entry != nil {
+                if canOpen {
                     Image(systemName: "chevron.down")
                         .font(Typo.caption)
                         .foregroundStyle(Palette.textSecondary)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
-                        .frame(width: 24, height: 24)
-                        .accessibilityHidden(true)
                 }
             }
-            if let notes = step.notes {
-                Label(notes, systemImage: "info.circle.fill")
-                    .font(Typo.subhead)
-                    .foregroundStyle(Palette.textPrimary)
-                    .labelStyle(CueLabelStyle(color: Palette.accent))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let entry {
-                if isOpen {
-                    VStack(alignment: .leading, spacing: Metrics.space2) {
-                        Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        ForEach(entry.cues, id: \.self) { cue in
-                            Label(cue, systemImage: "checkmark.circle.fill")
-                                .font(Typo.subhead)
-                                .labelStyle(CueLabelStyle(color: step.kind.color))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+            if isOpen {
+                detail(step, entry: entry)
                     .transition(.opacity.combined(with: .move(edge: .top)))
-                } else {
-                    Text("How to do it")
-                        .font(Typo.caption)
-                        .foregroundStyle(Palette.accentText)
-                }
             }
         }
-        .padding(Metrics.space3)
+        .padding(.vertical, Metrics.space2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tileBackground()
         .contentShape(Rectangle())
         .onTapGesture {
-            guard entry != nil else { return }
+            guard canOpen else { return }
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) {
                 if isOpen { openHowTo.remove(step.id) } else { openHowTo.insert(step.id) }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.spoken(step, number: number))
-        .accessibilityHint(entry == nil ? "" : isOpen ? "Hides how to do it" : "Shows how to do it")
-        .accessibilityAddTraits(entry == nil ? [] : .isButton)
+        .accessibilityHint(!canOpen ? "" : isOpen ? "Hides how to do it" : "Shows how to do it")
+        .accessibilityAddTraits(canOpen ? .isButton : [])
     }
 
-    /// "4 sets · 8 reps · 40 kg weight" on one line that wraps: the numbers in
+    private func detail(_ step: DayStep, entry: MoveLibrary.Entry?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            if let notes = step.notes {
+                cue(notes, symbol: "info.circle.fill", color: Palette.accent)
+            }
+            if let effort = step.effort {
+                cue(effort, symbol: "gauge.medium", color: Palette.accent)
+            }
+            if let entry {
+                Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(entry.cues, id: \.self) { text in
+                    cue(text, symbol: "checkmark.circle.fill", color: step.kind.color)
+                }
+            }
+        }
+        .padding(.leading, Metrics.iconTile + Metrics.space3)
+    }
+
+    private func cue(_ text: String, symbol: String, color: Color) -> some View {
+        Label(text, systemImage: symbol)
+            .font(Typo.subhead)
+            .labelStyle(CueLabelStyle(color: color))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// "4 sets · 8 reps · 40 kg" on one line that wraps: the numbers in
     /// the main text colour, their units quieter.
     static func numbers(_ metrics: [StepMetric]) -> Text {
         metrics.enumerated().reduce(Text("")) { line, item in
-            line + Text(item.offset == 0 ? "" : " · ").foregroundColor(Palette.textSecondary)
+            let unit = item.element.unit ?? item.element.caption
+            return line + Text(item.offset == 0 ? "" : " · ").foregroundColor(Palette.textSecondary)
                 + Text(item.element.value).foregroundColor(Palette.textPrimary)
-                + Text(" \(item.element.caption)").foregroundColor(Palette.textSecondary)
+                + Text(unit.isEmpty ? "" : " \(unit)").foregroundColor(Palette.textSecondary)
         }
     }
 
     @ViewBuilder
-    private func figure(_ step: DayStep) -> some View {
-        let size = Metrics.figureWell
+    private func figure(_ step: DayStep, size: CGFloat) -> some View {
         Group {
             if let move = MoveFigure.Move(exerciseID: step.exerciseID) {
                 MoveFigure(move, size: size)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
             } else {
                 Image(systemName: MoveCard(id: step.id, name: step.name, amount: step.amount,
                                            exerciseID: step.exerciseID, kind: step.kind).symbol)
@@ -313,6 +335,9 @@ struct WeekPlanner: View {
     var onLog: ((String) -> Void)? = nil
     /// Move, Skip or With a Friend for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
+    var onPutBack: ((String) -> Void)? = nil
+    /// Start Workout on the hero scrolled off the top, or came back.
+    var onStartScrolledAway: ((Bool) -> Void)? = nil
     @State private var selection: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -329,7 +354,7 @@ struct WeekPlanner: View {
     }
 
     var body: some View {
-        VStack(spacing: Metrics.cardSpacing) {
+        VStack(spacing: Metrics.space3) {
             strip
             if let day = selected {
                 dayCard(day)
@@ -346,14 +371,10 @@ struct WeekPlanner: View {
 
     private var strip: some View {
         Card(padding: Metrics.space3) {
-            VStack(spacing: Metrics.space3) {
-                HStack(spacing: 0) {
-                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        dayTile(day, index: i)
-                    }
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    dayTile(day, index: i)
                 }
-                let counted = days.flatMap(\.sessions).filter { !($0.status?.hasPrefix("Skipped") ?? false) }
-                WeekProgressBar(done: counted.filter { $0.status != nil }.count, due: counted.count)
             }
         }
     }
@@ -383,7 +404,7 @@ struct WeekPlanner: View {
                         .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
                                 lineWidth: isSelected ? 2.5 : 1.5))
                     .scaleEffect(isSelected ? 1.06 : 1)
-                    .popIn(delay: 0.3 + Double(i) * Motion.stagger)
+                    .popIn(delay: Double(i) * Motion.stagger)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
@@ -404,7 +425,7 @@ struct WeekPlanner: View {
     @ViewBuilder
     private func dayCard(_ day: DayPlan) -> some View {
         if let hero = heroSession(day) {
-            VStack(spacing: Metrics.cardSpacing) {
+            VStack(spacing: Metrics.space3) {
                 heroCard(day, session: hero)
                     .overlay(alignment: .topLeading) { droplet(Palette.hero) }
                 detailsCard(day, hero: hero)
@@ -415,28 +436,31 @@ struct WeekPlanner: View {
         }
     }
 
-    /// The electric blue hero: kind and day, the title, the session length
-    /// rolling in, one line from the coach and Start Workout.
+    /// The electric blue hero: the title and a line from the coach, the
+    /// session length rolling in beside them, and Start Workout.
     private func heroCard(_ day: DayPlan, session: DaySession) -> some View {
-        HeroCard {
+        HeroCard(padding: Metrics.space4) {
             VStack(alignment: .leading, spacing: Metrics.space3) {
-                HStack(spacing: Metrics.space2) {
-                    HeroChip(session.kind.label, symbol: session.kind.symbol)
-                    HeroChip(day.heading)
-                }
-                Text(session.title).font(Typo.title)
-                    .fixedSize(horizontal: false, vertical: true)
-                if session.minutes > 0 {
-                    HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
-                        HeroNumber("\(session.minutes)")
-                        Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.body)
+                HStack(alignment: .center, spacing: Metrics.space3) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.title).font(Typo.title)
+                        Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     }
-                    .accessibilityElement(children: .combine)
-                }
-                Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if session.minutes > 0 {
+                        VStack(spacing: 0) {
+                            HeroNumber("\(session.minutes)")
+                            Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.subhead)
+                                .foregroundStyle(Palette.onHeroSecondary)
+                        }
+                        .fixedSize()
+                        .accessibilityElement(children: .combine)
+                    }
+                }
                 StartWorkoutButton(onHero: true) { onStart(session.id) }
-                    .padding(.top, Metrics.space1)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 60 } action: { onStartScrolledAway?($0) }
+                    .onDisappear { onStartScrolledAway?(false) }
             }
         }
     }
@@ -444,14 +468,17 @@ struct WeekPlanner: View {
     /// Under the hero: every exercise in full, why it's in the plan, log and
     /// Move, Skip, With a Friend.
     private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
-        Card {
+        Card(padding: 0) {
             VStack(alignment: .leading, spacing: Metrics.space3) {
-                details(hero)
+                SessionDetails(session: hero, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
                 ForEach(day.sessions.filter { $0.id != hero.id }) { other in
                     Divider().overlay(Palette.separator)
                     sessionView(other)
                 }
             }
+            .padding(.horizontal, Metrics.space4)
+            .padding(.top, Metrics.space1)
+            .padding(.bottom, Metrics.space3)
         }
     }
 
@@ -518,35 +545,7 @@ struct WeekPlanner: View {
             if session.status == nil && session.canStart {
                 StartWorkoutButton { onStart(session.id) }
             }
-            details(session)
-        }
-    }
-
-    /// Steps, why, log and actions for one session.
-    @ViewBuilder
-    private func details(_ session: DaySession) -> some View {
-        if !session.steps.isEmpty {
-            SessionSteps(steps: session.steps)
-        } else if !session.chips.isEmpty {
-            FlowChips(chips: session.chips.map { PlainWords.clean($0) })
-        }
-        if let why = session.rationale {
-            Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
-                .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if session.status == nil && session.canLog, let onLog {
-            Button { onLog(session.id) } label: {
-                Text(session.canStart ? "Already Done? Log It" : "Did It? Log It")
-                    .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .font(Typo.subheadStrong)
-            .foregroundStyle(Palette.accentText)
-        }
-        if session.canEdit, let onAction {
-            SessionActions(canInvite: session.canInvite) { onAction(session.id, $0) }
+            SessionDetails(session: session, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
         }
     }
 }
@@ -589,52 +588,6 @@ struct SessionHeader: View {
 enum Celebrate {
     /// Finished work is solid green (success), always with a check.
     static let gradient = Palette.success
-}
-
-/// "4 of 5 done this week" as a bar that fills green to teal, with a
-/// trophy when the week is complete.
-struct WeekProgressBar: View {
-    let done: Int
-    let due: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var fraction: CGFloat { due == 0 ? 0 : min(1, CGFloat(done) / CGFloat(due)) }
-
-    var body: some View {
-        if due > 0 {
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                HStack {
-                    HStack(spacing: Metrics.space1) {
-                        RollingNumber("\(done)", font: Typo.headline)
-                            .foregroundStyle(done > 0 ? Palette.successText : Palette.textSecondary)
-                        Text(done >= due ? "of \(due) done. Week complete." : "of \(due) done this week")
-                            .font(Typo.subhead)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
-                    Spacer()
-                    if done >= due {
-                        Image(systemName: "trophy.fill")
-                            .font(Typo.subhead)
-                            .foregroundStyle(Celebrate.gradient)
-                            .symbolEffect(.bounce, value: done)
-                    }
-                }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.fill)
-                        if done > 0 {
-                            Capsule().fill(Celebrate.gradient)
-                                .frame(width: max(12, geo.size.width * fraction))
-                        }
-                    }
-                }
-                .frame(height: 8)
-                .animation(reduceMotion ? Motion.reduced : Motion.draw, value: done)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(done >= due ? "Week complete, \(done) of \(due) sessions done" : "\(done) of \(due) sessions done this week")
-        }
-    }
 }
 
 /// What was logged, right under the session title: "Done · 30 min ·

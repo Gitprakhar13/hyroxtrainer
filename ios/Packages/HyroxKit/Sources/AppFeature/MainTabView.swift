@@ -31,6 +31,8 @@ struct MainTabView: View {
         .tint(Palette.accent)
         // The coach's health data terms, from Today or Profile.
         .sheet(isPresented: Bindable(app.coach).showConsent) { CoachConsentSheet() }
+        // Google's AI: asked once of people who already have a plan.
+        .sheet(isPresented: Bindable(app.ai).showQuestion) { AIConsentSheet() }
         // Fresh plan, today and history on launch and every time the app comes back.
         .task { await refreshAll() }
         .onChange(of: scenePhase) { _, phase in
@@ -55,6 +57,10 @@ struct MainTabView: View {
         }
         await app.health.refresh()
         await app.coach.refresh()
+        await app.ai.refresh()
+        if !app.coach.showConsent, !app.showIntake, app.accountSheet == nil {
+            app.ai.askIfNeeded(hasPlan: app.plans.hasOwnPlan)
+        }
         if case .signedIn = app.auth.state { await app.social.refresh() }
         // A new day since the last open: the next 7 days move on by one.
         await app.reminders.reschedule()

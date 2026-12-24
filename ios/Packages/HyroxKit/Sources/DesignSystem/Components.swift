@@ -308,7 +308,8 @@ public struct ScreenHeader<Trailing: View>: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 if let eyebrow {
-                    Text(eyebrow).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
             }

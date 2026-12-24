@@ -12,7 +12,38 @@ public struct SamplePlan: Sendable {
         public var minutes: Int
         public var why: String
         public var done: Bool
+
+        /// The session's exercises, as a real plan has them.
+        public var blocks: [PlanBlock] { SamplePlan.exercises[id] ?? [] }
     }
+
+    private static let exercises: [String: [PlanBlock]] = {
+        func block(_ position: Int, _ id: String, _ label: String, sets: Int? = nil, reps: Int? = nil, m: Int? = nil,
+                   s: Int? = nil, kg: Double? = nil, pace: Int? = nil, effort: Int? = nil, notes: String? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: position, exerciseId: id, label: label, sets: sets, reps: reps, distanceM: m,
+                      durationS: s, loadKg: kg, targetPaceSKm: pace, targetRpe: effort, notes: notes)
+        }
+        return [
+            "mon": [block(1, "run", "Easy run", m: 8000, effort: 4, notes: "You should be able to talk")],
+            "tue": [block(1, "back_squat", "Back squat", sets: 4, reps: 8, kg: 60),
+                    block(2, "romanian_deadlift", "Romanian deadlift", sets: 3, reps: 10, kg: 50),
+                    block(3, "sled_push", "Sled push", sets: 4, m: 25, effort: 7)],
+            "wed": [block(1, "run", "Warm-up jog", s: 600, effort: 3),
+                    block(2, "run", "Run", sets: 4, m: 1000, pace: 300),
+                    block(3, "wall_balls", "Wall balls", sets: 4, reps: 20, kg: 6, notes: "Straight after each run"),
+                    block(4, "mobility", "Cool-down stretch", s: 300, effort: 2)],
+            "thu": [block(1, "bike", "Easy spin", s: 1800, effort: 3),
+                    block(2, "mobility", "Hips and ankles", s: 600, effort: 2)],
+            "fri": [block(1, "run", "Warm-up jog", s: 600, effort: 3),
+                    block(2, "run", "Intervals", sets: 6, m: 1000, pace: 285, notes: "Walk 90 seconds between"),
+                    block(3, "run", "Cool-down jog", s: 300, effort: 2)],
+            "sat": [block(1, "run", "Run", sets: 4, m: 1000, pace: 295, notes: "One before each station"),
+                    block(2, "skierg", "SkiErg", m: 1000),
+                    block(3, "sled_push", "Sled push", m: 50),
+                    block(4, "sled_pull", "Sled pull", m: 50),
+                    block(5, "burpee_broad_jump", "Burpee broad jumps", m: 80)],
+        ]
+    }()
 
     public struct Phase: Identifiable, Sendable, Hashable {
         public var id: String { name }

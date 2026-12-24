@@ -2,7 +2,7 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Today's coach card: readiness, then the newest suggestion (Accept, or
+/// The coach in full, opened from Today: readiness, then the newest suggestion (Accept, or
 /// swipe right to dismiss), or an offer to share health data with the coach.
 struct CoachCard: View {
     @Environment(AppModel.self) private var app
@@ -54,8 +54,8 @@ struct ReadinessRow: View {
 
     var body: some View {
         HStack(spacing: Metrics.space3) {
-            Circle().fill(color).frame(width: 14, height: 14)
-                .overlay(Circle().stroke(color.opacity(0.3), lineWidth: 6))
+            Circle().fill(readiness.color).frame(width: 14, height: 14)
+                .overlay(Circle().stroke(readiness.color.opacity(0.3), lineWidth: 6))
                 .padding(.horizontal, Metrics.space3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(readiness.line).font(Typo.subheadStrong)
@@ -71,9 +71,11 @@ struct ReadinessRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness \(readiness.status.rawValue). \(readiness.line)")
     }
+}
 
-    private var color: Color {
-        switch readiness.status {
+extension Readiness {
+    var color: Color {
+        switch status {
         case .green: Palette.green
         case .amber: Palette.textSecondary
         case .red: Palette.danger
@@ -251,7 +253,9 @@ struct CoachConsentSheet: View {
                 VStack(alignment: .leading, spacing: Metrics.space4) {
                     IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
                     Text("Share health data with your coach").font(Typo.largeTitle)
-                    Text("Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
+                    Text(app.coach.termsChanged
+                         ? "The terms changed since you agreed, so sharing is paused. Read what's new and choose again."
+                         : "Your coach reads recovery from your Watch and suggests changes to your plan. You decide on every change.")
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     VStack(alignment: .leading, spacing: Metrics.space3) {
                         ForEach(CoachTerms.summary, id: \.self) { line in
@@ -284,8 +288,17 @@ struct CoachConsentSheet: View {
                     }
                     .buttonStyle(.primary)
                     .disabled(!agreed || working)
-                    Button("Not Now") { dismiss() }
+                    if app.coach.termsChanged {
+                        // Their earlier summaries are still on the server.
+                        Button("Stop Sharing and Delete") {
+                            Task { await app.coach.stopSharing() }
+                            dismiss()
+                        }
                         .buttonStyle(.outline)
+                    } else {
+                        Button("Not Now") { dismiss() }
+                            .buttonStyle(.outline)
+                    }
                 }
                 .padding(Metrics.space5)
             }

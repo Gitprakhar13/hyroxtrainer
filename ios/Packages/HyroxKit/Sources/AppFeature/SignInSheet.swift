@@ -19,9 +19,32 @@ public enum AccountSheetMode: String, Identifiable, Sendable {
 struct SignInSheet: View {
     @Environment(AppModel.self) private var app
     @State var mode: AccountSheetMode
+    /// Signed in, and the AI agreement hasn't been answered on any phone.
+    @State private var askAI = false
     var onDone: () -> Void
 
+    init(mode: AccountSheetMode, onDone: @escaping () -> Void) {
+        _mode = State(initialValue: mode)
+        self.onDone = onDone
+    }
+
     var body: some View {
+        if askAI {
+            AIAgreementView(onAnswer: onDone).transition(.opacity)
+        } else {
+            accountForm
+        }
+    }
+
+    /// Someone who already answered goes straight on.
+    private func signedIn() {
+        Task {
+            await app.ai.refresh()
+            if app.ai.isAllowed == nil { withAnimation(Motion.smooth) { askAI = true } } else { onDone() }
+        }
+    }
+
+    private var accountForm: some View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
@@ -48,7 +71,7 @@ struct SignInSheet: View {
                     .riseIn(delay: 0.16)
             }
             Spacer()
-            AccountButtons(intent: mode == .signIn ? .signIn : .signUp, onDone: onDone)
+            AccountButtons(intent: mode == .signIn ? .signIn : .signUp, onDone: signedIn)
                 .id(mode)
                 .riseIn(delay: 0.22)
             Button {

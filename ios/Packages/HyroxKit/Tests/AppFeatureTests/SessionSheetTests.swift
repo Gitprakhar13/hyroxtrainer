@@ -84,14 +84,30 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(DayStep.steps(for: session).first?.target, "5:30 per km")
     }
 
-    func testCountdownRingFillsWithThePlansWeeks() {
-        var week = FakeAPI().draft.weeks[0]
-        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 0)
-        week.number = 13
-        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 4)
-        week.number = 24
-        XCTAssertEqual(LiveTodayView.planProgress(week: week, of: 24).filter { $0 }.count, 7)
-        XCTAssertEqual(LiveTodayView.planProgress(week: nil, of: 24), Array(repeating: false, count: 8))
+    func testExerciseRowsKeepEveryNumberOnOneShortLine() {
+        let squat = PlanBlock(id: UUID(), position: 1, exerciseId: "back_squat", label: "Back squat", sets: 4, reps: 8, distanceM: nil,
+                              durationS: nil, loadKg: 40, targetPaceSKm: nil, targetRpe: nil, notes: nil)
+        XCTAssertEqual(StepMetric.metrics(for: squat).map { "\($0.value) \($0.unit ?? $0.caption)".trimmingCharacters(in: .whitespaces) },
+                       ["4 sets", "8 reps", "40 kg"])
+    }
+
+    func testTodaysHeaderCountsDownInPlainWords() {
+        XCTAssertEqual(TodayHeader.line(weekday: "Thursday", week: 3, of: 12, daysToRace: 87), "Thursday · week 3 of 12 · 87 days to race")
+        XCTAssertEqual(TodayHeader.line(weekday: "Friday", week: 12, of: 12, daysToRace: 1), "Friday · week 12 of 12 · 1 day to race")
+        XCTAssertEqual(TodayHeader.line(weekday: "Saturday", week: nil, of: 12, daysToRace: 0), "Saturday · race day")
+        XCTAssertEqual(TodayHeader.line(weekday: "Monday", week: 1, of: 8, daysToRace: nil), "Monday · week 1 of 8")
+    }
+
+    func testPlanRowsSayWhatMattersInOneLine() {
+        func session(_ status: String?, steps: Int = 0) -> DaySession {
+            let step = DayStep(id: "a", name: "Run", amount: "")
+            return DaySession(id: "s", title: "Easy run", kind: .run, minutes: 30, chips: [], status: status, canStart: false,
+                              canLog: false, steps: Array(repeating: step, count: steps))
+        }
+        XCTAssertEqual(session(nil, steps: 5).summary, "30 minutes · 5 exercises")
+        XCTAssertEqual(session("Done").summary, "30 minutes · done")
+        XCTAssertEqual(session("Done · 28 minutes").summary, "Done · 28 minutes")
+        XCTAssertEqual(session("Skipped").summary, "Skipped")
     }
 
     func testEveryStationHasAFigure() {

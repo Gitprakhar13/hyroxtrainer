@@ -8,11 +8,13 @@ final class UsabilityKPIUITests: XCTestCase {
     private var app: XCUIApplication!
 
     private enum Target {
-        static let exercisesVisibleOnToday = 0
-        static let swipesToLastExercise = 2
-        static let swipesToLastSessionOfTheWeek = 1
+        static let exercisesVisibleOnToday = 5
+        static let swipesToLastExercise = 0
+        static let swipesToLastSessionOfTheWeek = 0
+        static let daysVisibleOnPlan = 7
         static let tapsToStartWorkout = 1
         static let tapsToASessionNextWeek = 3
+        static let tapsToUndoAnEarlyNext = 1
     }
 
     override func setUp() {
@@ -31,6 +33,17 @@ final class UsabilityKPIUITests: XCTestCase {
         report("Swipes to the last exercise on Today", swipes(to: exercises[4]), atMost: Target.swipesToLastExercise)
     }
 
+    func testStartWorkoutIsAlwaysOnScreen() {
+        launch("usabilityInvite")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("invited you").waitForExistence(timeout: 5))
+        settle()
+        report("Start Workout visible when Today opens, with an invite", isFullyVisible(startButton) ? 1 : 0, atLeast: 1)
+        for _ in 0..<3 { app.swipeUp() }
+        settle()
+        report("Start Workout visible at the end of Today", isFullyVisible(startButton) ? 1 : 0, atLeast: 1)
+    }
+
     func testStartingTodaysWorkoutTakesOneTap() {
         launch("usability")
         XCTAssertTrue(startButton.waitForExistence(timeout: 10))
@@ -39,14 +52,43 @@ final class UsabilityKPIUITests: XCTestCase {
         report("Taps to start today's workout", 1, atMost: Target.tapsToStartWorkout)
     }
 
+    func testComingBackShowsTheWorkoutAtOnce() {
+        launch("usability")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.tap()
+        XCTAssertTrue(app.buttons["End workout"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        report("Workout controls usable on returning to the app", app.buttons["End workout"].isHittable ? 1 : 0, atLeast: 1)
+    }
+
+    func testAnEarlyNextTakesOneTapToUndo() {
+        launch("usability")
+        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        startButton.tap()
+        let back = app.buttons["Previous step"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertFalse(back.isEnabled, "nothing before the first step")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next' OR label BEGINSWITH 'Done'")).firstMatch.tap()
+        XCTAssertTrue(back.isEnabled)
+        back.tap()
+        XCTAssertFalse(back.isEnabled, "back on the first step")
+        report("Taps to undo an early Next", 1, atMost: Target.tapsToUndoAnEarlyNext)
+    }
+
     func testPlanShowsTheWeek() {
         launch("usability")
         openPlan()
-        // The demo week always ends with Saturday's session.
-        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sat")).firstMatch
-        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        let days = app.descendants(matching: .any).matching(identifier: "planDay")
+        XCTAssertTrue(days.firstMatch.waitForExistence(timeout: 5))
         settle()
-        report("Swipes to the last session of the week on Plan", swipes(to: last),
+        let rows = days.allElementsBoundByIndex
+        XCTAssertGreaterThanOrEqual(rows.count, 7, "rest days are listed too")
+        report("Days of the week fully visible when Plan opens", rows.filter(isFullyVisible).count,
+               atLeast: Target.daysVisibleOnPlan)
+        report("Swipes to the last session of the week on Plan", swipes(to: rows[rows.count - 1]),
                atMost: Target.swipesToLastSessionOfTheWeek)
     }
 

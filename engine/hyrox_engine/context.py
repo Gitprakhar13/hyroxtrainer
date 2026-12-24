@@ -104,6 +104,14 @@ def build_context(today: date, logs: list[LogRow], health: list[HealthDay],
 
 # --- Database (psycopg cursor) -------------------------------------------------
 
+def ai_allowed(cur, user_id) -> bool:
+    """Whether the athlete agreed to their data going to Google Gemini.
+    Checked before every use: without a yes the rules do the work and
+    nothing is sent (Prakhar 2026-12-24)."""
+    cur.execute("select health.has_consent(%s, 'ai_processing')", (user_id,))
+    return bool(cur.fetchone()[0])
+
+
 def load_context(cur, user_id, today: date) -> dict:
     """Recent training for everyone; health only with the health_sync
     consent (the same consent that lets the phone upload it)."""

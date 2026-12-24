@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - Splash
 
 /// Brand gradient, the logo popping in with its ring drawing segment by
-/// segment, then the wordmark. Shown at launch for about 1.5 s.
+/// segment, then the wordmark. Shown on a cold start for 0.7 seconds.
 struct SplashView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popped = false
@@ -35,7 +35,7 @@ struct SplashView: View {
         .environment(\.colorScheme, .dark)
         .onAppear {
             withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { popped = true }
-            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth.delay(0.8)) { wordmark = true }
+            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth.delay(0.15)) { wordmark = true }
         }
         .accessibilityElement(children: .combine)
     }
@@ -220,7 +220,7 @@ struct WelcomeView: View {
                     .padding(.top, Metrics.space8)
                 VStack(spacing: Metrics.space2) {
                     Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
-                    Text("Build a plan in a minute, or try the full sample plan first.")
+                    Text("Five short steps, then about two minutes to build your plan.")
                         .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .multilineTextAlignment(.center)

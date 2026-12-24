@@ -48,6 +48,11 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
         }
     }
 
+    /// Already said yes to AI, so building a plan goes straight on.
+    public func activeConsents() async throws -> [Consent] {
+        [Consent(scope: AITerms.scope, policyVersion: AITerms.version)]
+    }
+
     public func updateProfile(_ patch: ProfilePatch) async throws -> Me {
         locked {
             if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
