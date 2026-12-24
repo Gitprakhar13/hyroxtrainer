@@ -33,6 +33,7 @@ public extension CoreAPI {
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion { throw CoreAPIError.notConfigured }
     /// A new 5 km time for a plan; the engine recomputes the prediction.
     func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued { throw CoreAPIError.notConfigured }
+    func logs(after cursor: UUID) async throws -> LogPage { LogPage(logs: []) }
     // Coach notifications.
     func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {}
     func unregisterPushToken(_ token: String) async throws {}
@@ -64,7 +65,10 @@ public protocol CoreAPI: Sendable {
     func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession
     func today(_ day: LocalDay) async throws -> Today
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog
+    /// Every log in the range, newest first.
     func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog]
+    /// The logs older than this one, a page at a time.
+    func logs(after cursor: UUID) async throws -> LogPage
     // Account (profile edit, photo, delete).
     func updateProfile(_ patch: ProfilePatch) async throws -> Me
     /// The account photo, or nil when there is none.
@@ -247,10 +251,19 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
     }
 
     public func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog] {
-        struct List: Decodable { var logs: [WorkoutLog] }
-        let list: List = try await send("GET", "/v1/logs", query: [URLQueryItem(name: "from", value: from.iso),
-                                                                  URLQueryItem(name: "to", value: to.iso)])
-        return list.logs
+        let range = [URLQueryItem(name: "from", value: from.iso), URLQueryItem(name: "to", value: to.iso)]
+        var page: LogPage = try await send("GET", "/v1/logs", query: range)
+        var all = page.logs
+        // The server answers 200 at a time.
+        while let cursor = page.nextCursor {
+            page = try await send("GET", "/v1/logs", query: range + [URLQueryItem(name: "cursor", value: cursor.apiString)])
+            all += page.logs
+        }
+        return all
+    }
+
+    public func logs(after cursor: UUID) async throws -> LogPage {
+        try await send("GET", "/v1/logs", query: [URLQueryItem(name: "cursor", value: cursor.apiString)])
     }
 
     public func updateProfile(_ patch: ProfilePatch) async throws -> Me {

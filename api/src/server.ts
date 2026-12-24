@@ -13,7 +13,11 @@ const app = createApp({
     supabaseUrl: process.env.SUPABASE_URL,
     jwtSecret: process.env.SUPABASE_JWT_SECRET,
   }),
-  wakeWorker: workerWaker({ url: process.env.WORKER_URL, token: process.env.WORKER_TOKEN }),
+  wakeWorker: workerWaker({
+    url: process.env.WORKER_URL,
+    token: process.env.WORKER_TOKEN,
+    queue: process.env.WORKER_QUEUE,
+  }),
 });
 
 const port = Number(process.env.PORT ?? 8080);

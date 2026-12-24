@@ -10,6 +10,11 @@ import { notifyFollowersOfWorkout } from "./social.js";
 const BlockResult = z.object({
   block_id: z.uuid().optional(),
   exercise_id: z.string().regex(/^[a-z0-9_]+$/).optional(),
+  // Splits from the workout timer: a step, or the changeover (roxzone)
+  // between a run and a station.
+  kind: z.enum(["work", "changeover"]).default("work"),
+  position: z.number().int().min(0).max(999).optional(),
+  round: z.number().int().min(1).max(999).optional(),
   reps: z.number().int().nonnegative().optional(),
   distance_m: z.number().int().nonnegative().optional(),
   duration_s: z.number().int().nonnegative().optional(),
@@ -65,16 +70,19 @@ const LOG_COLUMNS = `l.id, l.plan_id, l.session_id, l.completed_at, l.status, l.
   l.rpe, l.avg_hr, l.distance_m, l.pain_flag, l.notes, l.source, l.created_at, l.updated_at,
   training.session_load(l.duration_minutes, l.rpe) as load`;
 
+/** Most logs one GET /logs answer holds; next_cursor continues from there. */
+const LOGS_PAGE = 200;
+
 export async function loadLogs(q: Db | Tx, userId: string, where: string, params: unknown[]) {
   const { rows } = await q.query(
     `select ${LOG_COLUMNS} from training.workout_logs l where l.user_id = $1 and ${where}
-      order by l.completed_at desc limit 200`,
+      order by l.completed_at desc, l.id desc limit ${LOGS_PAGE}`,
     [userId, ...params],
   );
   if (!rows.length) return rows;
   const { rows: results } = await q.query(
-    `select id, log_id, block_id, exercise_id, reps, distance_m, duration_s, load_kg, pace_s_km
-       from training.block_results where log_id = any($1) order by id`,
+    `select id, log_id, block_id, exercise_id, kind, position, round, reps, distance_m, duration_s, load_kg, pace_s_km
+       from training.block_results where log_id = any($1) order by position nulls last, id`,
     [rows.map((r) => r.id)],
   );
   return rows.map((r) => ({
@@ -123,11 +131,6 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
         const { rows } = await q.query("select active_plan_id from profile.profiles where user_id = $1", [userId]);
         planId = rows[0]?.active_plan_id ?? null;
       }
-      for (const r of body.block_results) {
-        if (r.block_id && !blockIds.has(r.block_id)) {
-          throw new ApiError(422, "invalid_request", "block_id is not part of this session");
-        }
-      }
 
       const { rows } = await q.query(
         `insert into training.workout_logs (user_id, plan_id, session_id, completed_at, status, kind,
@@ -150,11 +153,14 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
       const logId = rows[0].id as string;
       for (const r of body.block_results) {
         await q.query(
-          `insert into training.block_results (log_id, block_id, exercise_id, reps, distance_m, duration_s,
-              load_kg, pace_s_km)
-           values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [logId, r.block_id ?? null, r.exercise_id ?? null, r.reps ?? null, r.distance_m ?? null,
-           r.duration_s ?? null, r.load_kg ?? null, r.pace_s_km ?? null],
+          `insert into training.block_results (log_id, block_id, exercise_id, kind, position, round, reps,
+              distance_m, duration_s, load_kg, pace_s_km)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          // The coach may have rewritten the session while it was being done:
+          // the split is kept, without the link to a block that's gone.
+          [logId, r.block_id && blockIds.has(r.block_id) ? r.block_id : null, r.exercise_id ?? null, r.kind,
+           r.position ?? null, r.round ?? null, r.reps ?? null, r.distance_m ?? null, r.duration_s ?? null,
+           r.load_kg ?? null, r.pace_s_km ?? null],
         );
       }
       // New evidence for the adjustment rules (pain flags, skipped sessions).
@@ -169,17 +175,27 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
     return c.json(log, created ? 201 : 200);
   });
 
+  // Newest first, LOGS_PAGE at a time. ?cursor=<next_cursor> continues
+  // after that log, so the whole history can be read.
   app.get("/logs", async (c) => {
     const { userId } = c.get("caller");
     const from = z.iso.date().optional().parse(c.req.query("from"));
     const to = z.iso.date().optional().parse(c.req.query("to"));
+    const raw = c.req.query("cursor");
+    const cursor = raw === undefined ? null : uuidParam(raw);
+    if (cursor) {
+      const { rows } = await db.query("select 1 from training.workout_logs where id = $1 and user_id = $2", [cursor, userId]);
+      if (!rows[0]) throw notFound("Cursor");
+    }
     const logs = await loadLogs(
       db,
       userId,
-      "($2::date is null or l.completed_at >= $2::date) and ($3::date is null or l.completed_at < $3::date + 1)",
-      [from ?? null, to ?? null],
+      `($2::date is null or l.completed_at >= $2::date) and ($3::date is null or l.completed_at < $3::date + 1)
+       and ($4::uuid is null or (l.completed_at, l.id) <
+            (select a.completed_at, a.id from training.workout_logs a where a.id = $4 and a.user_id = $1))`,
+      [from ?? null, to ?? null, cursor],
     );
-    return c.json({ logs });
+    return c.json({ logs, next_cursor: logs.length === LOGS_PAGE ? logs.at(-1)!.id : null });
   });
 
   app.patch("/logs/:id", async (c) => {

@@ -1,6 +1,6 @@
 import XCTest
-@testable import AppFeature
 @testable import HyroxCore
+@testable import WorkoutCore
 
 final class WorkoutPlanTests: XCTestCase {
     typealias Part = WorkoutPlan.Part
@@ -86,5 +86,56 @@ final class WorkoutPlanTests: XCTestCase {
     func testCrunchesAreNotARun() {
         XCTAssertFalse(WorkoutPlan.isCardio(Part(label: "Crunches", sets: 3, reps: 15)))
         XCTAssertTrue(WorkoutPlan.isCardio(Part(label: "Easy jog", sets: 4, durationS: 120)))
+    }
+
+    // MARK: Race-like sessions
+
+    private let sim = [
+        Part(label: "Easy warm-up jog", exerciseId: "run", durationS: 600),
+        Part(label: "Run 1", exerciseId: "run", distanceM: 1000),
+        Part(label: "SkiErg", exerciseId: "skierg", distanceM: 1000),
+        Part(label: "Run 2", exerciseId: "run", distanceM: 1000),
+        Part(label: "Sled push", exerciseId: "sled_push", distanceM: 50, loadKg: 152),
+        Part(label: "Easy cool-down jog", exerciseId: "run", durationS: 300),
+    ]
+
+    func testSimulationHasOpenChangeoversInsteadOfRests() {
+        let steps = WorkoutPlan.steps(for: sim, raceLike: true)
+        XCTAssertEqual(steps.map(\.title), ["Easy warm-up jog", "Breathe", "Run 1", "Changeover", "SkiErg", "Changeover",
+                                            "Run 2", "Changeover", "Sled push", "Breathe", "Easy cool-down jog"])
+        let changeovers = steps.filter { $0.kind == .changeover }
+        XCTAssertTrue(changeovers.allSatisfy { $0.seconds == nil && $0.isBreak && !$0.isPartOfExercise })
+        XCTAssertEqual(changeovers.map(\.detail), ["Go straight to SkiErg.", "Go straight to run 2.", "Go straight to sled push."])
+        // The same blocks in an ordinary session keep their rests.
+        XCTAssertFalse(WorkoutPlan.steps(for: sim).contains { $0.kind == .changeover })
+    }
+
+    private func afterEachStation(rounds: Int, stationSets: Int? = nil) -> [Part] {
+        [Part(label: "Warm-up", exerciseId: "run", distanceM: 1500),
+         Part(label: "Sled push", exerciseId: "sled_push", sets: stationSets, distanceM: 25),
+         Part(label: "Rowing", exerciseId: "row", distanceM: 500),
+         Part(label: "1 km at race pace after each station", exerciseId: "run", sets: rounds, distanceM: 1000,
+              notes: "\(rounds) rounds, alternating the stations above")]
+    }
+
+    func testRunsAfterEachStationAlternateWithTheStations() {
+        let steps = WorkoutPlan.steps(for: afterEachStation(rounds: 3), raceLike: true)
+        let work = steps.filter { $0.kind == .work }
+        let run = "1 km at race pace after each station"
+        XCTAssertEqual(work.map(\.title), ["Warm-up", "Sled push", run, "Rowing", run, "Sled push", run])
+        XCTAssertEqual(work.map(\.round), [nil, 1, 1, 2, 2, 3, 3])
+        XCTAssertEqual(work.dropFirst().map(\.tag).last, "Round 3 of 3")
+        XCTAssertEqual(steps.filter { $0.kind == .changeover }.count, 5)
+        XCTAssertEqual(steps[1].kind, .rest, "a breather after the warm-up")
+        XCTAssertEqual(steps.map(\.id), Array(steps.indices))
+    }
+
+    func testBlocksThatDoNotPairUpStayInTheOrderWritten() {
+        let few = WorkoutPlan.steps(for: Array(afterEachStation(rounds: 2)[0...1]) + [
+            Part(label: "SkiErg", exerciseId: "skierg", distanceM: 500)] + Array(afterEachStation(rounds: 2)[2...3]))
+        XCTAssertEqual(few.filter { $0.kind == .work }.map(\.part), [0, 1, 2, 3, 4, 4])
+        // Stations with their own sets aren't split up; only plain ones pair.
+        let sets = WorkoutPlan.steps(for: afterEachStation(rounds: 2, stationSets: 3))
+        XCTAssertEqual(sets.filter { $0.kind == .work }.map(\.part), [0, 1, 1, 1, 2, 3, 2, 3])
     }
 }
