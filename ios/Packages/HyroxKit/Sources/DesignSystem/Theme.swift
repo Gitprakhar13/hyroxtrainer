@@ -1,5 +1,5 @@
 import SwiftUI
-#if canImport(UIKit)
+#if canImport(UIKit) && !os(watchOS)
 import UIKit
 #elseif canImport(AppKit)
 import AppKit
@@ -126,7 +126,10 @@ public extension Color {
 
     /// A color that follows light and dark mode.
     init(light: UInt32, dark: UInt32) {
-        #if canImport(UIKit)
+        #if os(watchOS)
+        // The Watch is always dark.
+        self.init(hex: dark)
+        #elseif canImport(UIKit)
         self.init(uiColor: UIColor { traits in
             UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
         })
@@ -141,7 +144,7 @@ public extension Color {
     }
 }
 
-#if canImport(UIKit)
+#if canImport(UIKit) && !os(watchOS)
 private extension UIColor {
     convenience init(rgb: UInt32) {
         self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,

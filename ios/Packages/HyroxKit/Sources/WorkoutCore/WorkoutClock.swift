@@ -4,10 +4,11 @@ import HyroxCore
 /// The clock of a live workout: which step is on, when it started, pauses,
 /// moving on, and the time each finished step took. Plain dates and no
 /// timers, so it stays right while the app sleeps. The iPhone's WorkoutRun
-/// and the Watch app both run on it.
-public struct WorkoutClock: Sendable {
+/// and the Watch app both run on it. Codable, so a workout survives the app
+/// being closed.
+public struct WorkoutClock: Codable, Sendable {
     /// The time one step took, without pauses.
-    public struct Split: Equatable, Sendable {
+    public struct Split: Equatable, Codable, Sendable {
         /// Index into the plan's steps.
         public var step: Int
         public var seconds: TimeInterval
@@ -99,6 +100,58 @@ public struct WorkoutClock: Sendable {
 
     public func spent(at date: Date) -> TimeInterval {
         max(0, (pausedAt ?? date).timeIntervalSince(stepStartedAt))
+    }
+
+    /// When the step on now runs out by itself. Nil while paused, on a step
+    /// without a clock and on the last step.
+    public var stepEndsAt: Date? {
+        guard !isPaused, !isFinished, !isLast, let seconds = step.seconds else { return nil }
+        return stepStartedAt.addingTimeInterval(TimeInterval(seconds))
+    }
+
+    /// Finished time by what it was spent on, for the summary.
+    public struct Totals: Equatable, Sendable {
+        public var runs: TimeInterval = 0
+        /// Stations and strength work.
+        public var exercises: TimeInterval = 0
+        public var changeovers: TimeInterval = 0
+        /// Rests and written recoveries.
+        public var rests: TimeInterval = 0
+    }
+
+    public var totals: Totals {
+        var t = Totals()
+        for split in splits {
+            let step = plan.steps[split.step]
+            switch step.kind {
+            case .work where step.dose.exerciseId == "run": t.runs += split.seconds
+            case .work: t.exercises += split.seconds
+            case .changeover: t.changeovers += split.seconds
+            case .rest, .recovery: t.rests += split.seconds
+            }
+        }
+        return t
+    }
+
+    /// Nobody left a workout running this long on one step: the Watch ran out
+    /// of battery, or it was forgotten.
+    static let abandonedAfter: TimeInterval = 3 * 3600
+
+    /// Called when a saved workout is opened again. One that was left behind
+    /// ends at the last thing the person did, so the hours since don't count.
+    public mutating func closeIfAbandoned(now: Date) {
+        guard !isFinished else { return }
+        let last = pausedAt ?? stepStartedAt
+        guard now.timeIntervalSince(last) > Self.abandonedAfter else { return }
+        finish(now: last, completed: false)
+    }
+
+    /// "4:05", or "1:02:09" from an hour. Rounded, because screens redraw a
+    /// hair before or after the full second.
+    public static func text(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds.rounded()))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+                         : String(format: "%d:%02d", s / 60, s % 60)
     }
 
     // MARK: Saving

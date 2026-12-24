@@ -56,6 +56,10 @@ public struct HealthWorkout: Equatable, Sendable, Codable {
     /// Apple's effort score, 1 to 10 (the athlete's rating on the Watch, or
     /// Apple's estimate), used as the log's RPE.
     public var effort: Int?
+    /// Recorded by our own Watch app, which logs it with its splits, so the
+    /// Health import leaves it alone. Nil in snapshots saved before the
+    /// Watch app.
+    public var isFromWatchApp: Bool?
 
     public init(start: Date, end: Date, kind: Kind, distanceMeters: Double? = nil, averageHeartRate: Double? = nil,
                 id: String? = nil, effort: Int? = nil) {

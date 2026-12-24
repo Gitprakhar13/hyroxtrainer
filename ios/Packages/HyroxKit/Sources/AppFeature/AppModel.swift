@@ -3,6 +3,7 @@ import Foundation
 import HyroxCore
 import Observation
 import WorkoutActivity
+import WorkoutCore
 
 /// Top-level app state: config, local store, auth and app-wide sheets.
 @MainActor
@@ -20,6 +21,8 @@ public final class AppModel {
     public let profile: ProfileModel
     public let social: SocialModel
     public let reminders: ReminderModel
+    /// The Watch app: today's plan out, finished workouts in.
+    public let watch: WatchBridge
     public var tab: AppTab = .today
     /// Sign Up or Sign In, when showing.
     public var accountSheet: AccountSheetMode?
@@ -33,7 +36,8 @@ public final class AppModel {
     public init(config: AppConfig?, configProblem: String?, store: LocalStore, backend: any AuthBackend,
                 api: (any CoreAPI)? = nil, planCache: PlanCache = PlanCache(), sample: SamplePlan = .racer(),
                 health: HealthModel? = nil, notifications: NotificationModel? = nil,
-                reminderScheduler: (any ReminderScheduler)? = nil, reminderDefaults: UserDefaults = .standard) {
+                reminderScheduler: (any ReminderScheduler)? = nil, reminderDefaults: UserDefaults = .standard,
+                watchTransport: (any WatchTransport)? = nil) {
         self.config = config
         self.configProblem = configProblem
         self.store = store
@@ -52,12 +56,16 @@ public final class AppModel {
         self.social = social
         let reminders = ReminderModel(plans: plans, scheduler: reminderScheduler, defaults: reminderDefaults)
         self.reminders = reminders
+        let watch = WatchBridge(plans: plans, transport: watchTransport, defaults: reminderDefaults)
+        self.watch = watch
         self.auth = AuthModel(backend: backend, onChange: { user in
             coach.accountChanged(to: user?.id)
+            watch.accountChanged(to: user?.id)
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
                 Task {
                     await plans.refresh()
+                    await watch.logReceived()
                     await profile.load()
                     await notificationModel.refresh()
                 }
@@ -113,6 +121,7 @@ public final class AppModel {
     @discardableResult
     public func signOut(discardingUnsent: Bool = false) async -> Bool {
         if !discardingUnsent {
+            await watch.logReceived()
             await plans.flushPendingLogs()
             guard plans.pendingLogs.isEmpty else { return false }
         }
@@ -130,6 +139,7 @@ public final class AppModel {
     /// in with Apple connection.
     public func deleteAccount(appleCode: String? = nil) async -> Bool {
         guard await profile.deleteAccount(appleCode: appleCode) else { return false }
+        watch.forgetReceived()
         await auth.accountDeleted()
         return true
     }
@@ -147,7 +157,8 @@ public final class AppModel {
             LiveWorkoutActivity.endAll()
             #endif
             return AppModel(config: config, configProblem: nil, store: store, backend: backend, api: api, health: .live(),
-                            notifications: .live(api: api), reminderScheduler: ReminderModel.liveScheduler)
+                            notifications: .live(api: api), reminderScheduler: ReminderModel.liveScheduler,
+                            watchTransport: WatchBridge.liveTransport)
         } catch {
             let problem = String(describing: error)
             return AppModel(config: nil, configProblem: problem, store: store, backend: UnconfiguredBackend(reason: problem))

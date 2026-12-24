@@ -6,6 +6,7 @@ options:
   bundleIdPrefix: com.hyroxtrainer
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "11.0"
   createIntermediateGroups: true
   developmentLanguage: en
 # One version and build number for the app and its widget extension, which
@@ -34,6 +35,7 @@ targets:
       - package: HyroxKit
         product: WorkoutActivity
       - target: WorkoutWidget
+      - target: WatchApp
     entitlements:
       path: HyroxTrainer/HyroxTrainer.entitlements
       properties:
@@ -58,7 +60,7 @@ targets:
         # The live workout on the lock screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV, VO2 max, sleep and active energy to show your fitness trends, count Watch workouts toward your plan and, if you agree, let your coach adapt your training."
-        NSHealthUpdateUsageDescription: "HyroxTrainer does not write to Apple Health. It only reads your workouts and heart data to track your training."
+        NSHealthUpdateUsageDescription: "HyroxTrainer on Apple Watch saves the workouts you do with it to Apple Health. The iPhone app only reads."
         # Read by HyroxCore.AppConfig.
         SupabaseURL: "$(SUPABASE_URL)"
         SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
@@ -117,6 +119,52 @@ targets:
         SWIFT_VERSION: "5.0"
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
+  # The Watch app: runs today's session from the wrist, with or without the
+  # iPhone nearby. Embedded in the iPhone app, so they ship as one build.
+  WatchApp:
+    type: application
+    platform: watchOS
+    sources:
+      - path: WatchApp
+    dependencies:
+      - package: HyroxKit
+        product: WorkoutCore
+      - package: HyroxKit
+        product: HyroxCore
+      - package: HyroxKit
+        product: DesignSystem
+    entitlements:
+      path: WatchApp/WatchApp.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        CFBundleDisplayName: HyroxTrainer
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: "$(APP_BUNDLE_ID)"
+        # Keeps the workout going with the wrist down. Apple asks for audio
+        # too when an app taps the wrist during a workout.
+        WKBackgroundModes:
+          - workout-processing
+        UIBackgroundModes:
+          - audio
+        NSHealthShareUsageDescription: "HyroxTrainer reads your heart rate, distance and energy during a workout to show how hard you're working and save it with your training. Your date of birth sets your effort levels."
+        NSHealthUpdateUsageDescription: "HyroxTrainer saves the workouts you do on your Watch to Apple Health, so they count toward your Activity rings."
+    settings:
+      base:
+        # A Watch app's id has to start with the iPhone app's. HealthModel
+        # knows our own workouts by it.
+        PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).watchkitapp"
+        DEVELOPMENT_TEAM: "$(APPLE_TEAM_ID)"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: YES
   # UI tests drive the app in the simulator with -uiTest launch hooks
   # (AppFeature/UITestSupport.swift): in memory, no network, no sign-in.
   HyroxTrainerUITests:

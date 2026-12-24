@@ -39,12 +39,16 @@ struct MainTabView: View {
         // Workout reminders follow the plan: rescheduled whenever a session
         // is logged, moved or skipped, the plan changes, or settings change.
         .task(id: app.reminders.signature) { await app.reminders.reschedule() }
+        // The Watch follows the plan too.
+        .onChange(of: app.watch.schedule, initial: true) { app.watch.sendSchedule() }
     }
 
     private func refreshAll() async {
         if let lastRefresh, Date.now.timeIntervalSince(lastRefresh) < 60 { return }
         lastRefresh = .now
         await app.plans.refresh()
+        await app.watch.logReceived()
+        app.watch.sendSchedule()
         if app.plans.hasOwnPlan {
             await app.health.logMatchedWorkouts(app.plans)
             await app.plans.refreshHistory()

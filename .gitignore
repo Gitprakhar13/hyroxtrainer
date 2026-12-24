@@ -5,6 +5,8 @@ ios/*.xcworkspace/
 ios/HyroxTrainer/Info.plist
 ios/WorkoutWidget/Info.plist
 ios/HyroxTrainer/HyroxTrainer.entitlements
+ios/WatchApp/Info.plist
+ios/WatchApp/WatchApp.entitlements
 # Local simulator screenshots
 docs/screenshots/
 xcuserdata/

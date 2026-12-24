@@ -15,9 +15,9 @@ import HyroxCore
 /// - "1 km after each station" runs alternate with the stations above them.
 ///
 /// Shared by the iPhone and the Watch app, so it only needs HyroxCore.
-public struct WorkoutPlan: Identifiable, Sendable {
-    public struct Step: Identifiable, Hashable, Sendable {
-        public enum Kind: Hashable, Sendable {
+public struct WorkoutPlan: Identifiable, Codable, Sendable {
+    public struct Step: Identifiable, Hashable, Codable, Sendable {
+        public enum Kind: String, Hashable, Codable, Sendable {
             /// The exercise itself.
             case work
             /// Recovery between reps of one exercise, as the plan wrote it.
@@ -56,7 +56,7 @@ public struct WorkoutPlan: Identifiable, Sendable {
     }
 
     /// The planned work of one step, as the server stores it.
-    struct Dose: Hashable, Sendable {
+    struct Dose: Hashable, Codable, Sendable {
         var blockId: UUID?
         var exerciseId: String?
         var reps: Int?

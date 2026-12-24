@@ -5,7 +5,7 @@
 # artwork with a "fixed art" comment on the same line.
 set -euo pipefail
 cd "$(dirname "$0")/../ios"
-files=(Packages/HyroxKit/Sources/AppFeature/*.swift WorkoutWidget/*.swift)
+files=(Packages/HyroxKit/Sources/AppFeature/*.swift WorkoutWidget/*.swift WatchApp/*.swift)
 fail=0
 check() {
   local label=$1 pattern=$2
