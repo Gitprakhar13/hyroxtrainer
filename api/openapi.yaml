@@ -56,6 +56,31 @@ paths:
         "204": { description: Deleted. The access token stops working. }
         "401": { $ref: "#/components/responses/Error" }
 
+  /v1/me/revoke-apple:
+    post:
+      summary: Before deleting the account, end its Sign in with Apple connection
+      description: >
+        Only when /v1/me says apple_revocation. `revoked` is false when Apple could not be reached or the code is
+        for another Apple Account; the account can still be deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [authorization_code]
+              properties:
+                authorization_code: { type: string, description: A fresh code from Sign in with Apple }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { revoked: { type: boolean } } } } } }
+
+  /v1/me/leave-guest:
+    post:
+      summary: This guest is switching to an existing account; delete it in 30 days unless used again
+      responses:
+        "204": { description: Marked (nothing happens for an account that is not a guest) }
+
   /v1/me/photo:
     get:
       summary: The account photo
@@ -816,6 +841,7 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
+        apple_revocation: { type: boolean, description: Delete Account can end the Sign in with Apple connection }
         is_guest: { type: boolean }
         email: { type: [string, "null"] }
         username: { type: [string, "null"] }

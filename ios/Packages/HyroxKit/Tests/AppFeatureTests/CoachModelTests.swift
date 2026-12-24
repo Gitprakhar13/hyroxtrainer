@@ -67,6 +67,67 @@ final class CoachModelTests: XCTestCase {
         XCTAssertEqual(api.consents.last, "revoke:health_sync")
     }
 
+    func testStoppingOfflineIsRetriedUntilTheServerConfirms() async {
+        let api = FakeAPI()
+        let health = FakeHealth()
+        health.dailyToReturn = days(3, until: .today)
+        let (coach, _) = await setUp(api, health: health)
+        await coach.agree()
+        let uploads = api.uploads.count
+        api.offline = true
+        await coach.stopSharing()
+        XCTAssertFalse(coach.isSharing)
+        XCTAssertTrue(coach.isStopping, "the server still has the uploads")
+        XCTAssertFalse(coach.canOffer)
+
+        api.offline = false
+        await coach.refresh()
+        XCTAssertFalse(coach.isStopping)
+        XCTAssertFalse(coach.isSharing)
+        XCTAssertEqual(api.consents.last, "revoke:health_sync")
+        XCTAssertEqual(api.uploads.count, uploads, "nothing is sent after stopping")
+    }
+
+    func testSharingFollowsTheAccountOnTheServer() async {
+        let api = FakeAPI()
+        let (coach, _) = await setUp(api)
+        let me = UUID()
+        coach.accountChanged(to: me)
+        api.serverConsents = [Consent(scope: CoachTerms.scope, policyVersion: CoachTerms.version)]
+        await coach.refresh()
+        XCTAssertTrue(coach.isSharing, "agreed on another phone")
+
+        coach.accountChanged(to: nil)
+        XCTAssertFalse(coach.isSharing, "signed out")
+        api.serverConsents = []
+        coach.accountChanged(to: UUID())
+        await coach.refresh()
+        XCTAssertFalse(coach.isSharing, "the next account hasn't agreed")
+    }
+
+    func testAStopWaitsForItsOwnAccount() async {
+        let api = FakeAPI()
+        let (coach, _) = await setUp(api)
+        let me = UUID()
+        coach.accountChanged(to: me)
+        await coach.agree()
+        api.offline = true
+        await coach.stopSharing()
+        coach.accountChanged(to: nil)
+        api.offline = false
+        coach.accountChanged(to: UUID())
+        await coach.refresh()
+        XCTAssertFalse(coach.isStopping)
+        XCTAssertFalse(api.consents.contains("revoke:health_sync"), "someone else's sharing is not touched")
+
+        coach.accountChanged(to: me)
+        XCTAssertTrue(coach.isStopping)
+        await coach.refresh()
+        XCTAssertFalse(coach.isStopping)
+        XCTAssertFalse(coach.isSharing)
+        XCTAssertEqual(api.consents.last, "revoke:health_sync")
+    }
+
     func testAcceptWaitsForTheJobThenReloads() async {
         let api = FakeAPI()
         let s = Suggestion(ruleId: "S1", group: .safety, scope: .today, title: "Swap today's run for an easy spin",

@@ -94,6 +94,21 @@ else
   echo "Push notifications off: run scripts/setup-apns.sh with your AuthKey_<id>.p8 to turn them on"
 fi
 
+# Delete Account disconnects Sign in with Apple once
+# scripts/setup-apple-signin.sh has stored that key.
+API_SECRETS="DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest"
+API_APPLE_ENV=""
+if secret_exists hyrox-apple-signin-key; then
+  gcloud secrets add-iam-policy-binding hyrox-apple-signin-key --member="serviceAccount:$RUNTIME_SA" \
+    --role=roles/secretmanager.secretAccessor --quiet >/dev/null
+  APPLE_KEY_ID="$(gcloud secrets describe hyrox-apple-signin-key --format='value(labels.key-id)' | tr 'a-z' 'A-Z')"
+  API_SECRETS="$API_SECRETS,APPLE_SIGNIN_KEY=hyrox-apple-signin-key:latest"
+  API_APPLE_ENV=",APPLE_SIGNIN_KEY_ID=$APPLE_KEY_ID,APPLE_TEAM_ID=$APNS_TEAM_ID,APPLE_CLIENT_ID=$APNS_TOPIC"
+  echo "Sign in with Apple is disconnected on Delete Account (key $APPLE_KEY_ID)"
+else
+  echo "Delete Account won't disconnect Sign in with Apple yet: see scripts/setup-apple-signin.sh"
+fi
+
 echo "==> Setting up the wake queue"
 # The scheduler sweep is the safety net, so a wake is only tried a few times.
 QUEUE_FLAGS=(--location "$TASKS_REGION" --max-attempts 3 --min-backoff 10s --quiet)
@@ -118,8 +133,8 @@ WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --for
 echo "==> Deploying the Core API"
 gcloud run deploy hyrox-api --source api --region "$REGION" --quiet \
   --allow-unauthenticated \
-  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL,WORKER_QUEUE=projects/$PROJECT/locations/$TASKS_REGION/queues/$QUEUE" \
-  --set-secrets DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest \
+  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL,WORKER_QUEUE=projects/$PROJECT/locations/$TASKS_REGION/queues/$QUEUE$API_APPLE_ENV" \
+  --set-secrets "$API_SECRETS" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 5 --timeout 60
 API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='value(status.url)')"
 

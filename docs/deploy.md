@@ -74,6 +74,18 @@ token key. Until the key is stored, notifications are simply off.
 The key covers both the sandbox (Xcode debug builds) and production
 (TestFlight and the App Store).
 
+## Disconnecting Sign in with Apple on Delete Account (one time)
+
+Apple asks apps to end the Sign in with Apple connection when an account is
+deleted. Until this key is stored, accounts are still fully deleted, but the
+app stays listed under the person's Apple Account.
+
+1. developer.apple.com > Account > Certificates, Identifiers & Profiles > Keys > the + button.
+2. Name it "HyroxTrainer sign in", tick **Sign in with Apple**, click **Configure**, choose the app's bundle id, then Save, Continue and Register.
+3. Download the key (`AuthKey_<KEY ID>.p8`; Apple lets you download it only once).
+4. On the Mac, from the repo root: `scripts/setup-apple-signin.sh ~/Downloads/AuthKey_<KEY ID>.p8`
+5. Redeploy with `scripts/deploy-cloudrun.sh`.
+
 ## Notes
 
 - Tokens: the API checks Supabase access tokens against the project's

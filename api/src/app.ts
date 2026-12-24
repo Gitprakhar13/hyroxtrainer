@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import type { RevokeApple } from "./apple.js";
 import { requireUser, type Verifier } from "./auth.js";
 import type { Db } from "./db.js";
 import { ApiError, toResponse } from "./errors.js";
@@ -12,7 +13,7 @@ import { socialRoutes } from "./routes/social.js";
 import { todayRoutes } from "./routes/today.js";
 import type { WakeWorker } from "./worker.js";
 
-export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWorker }) {
+export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWorker; revokeApple?: RevokeApple }) {
   const app = new Hono();
   app.onError((err, c) => toResponse(err, c));
   app.notFound((c) => c.json({ error: { code: "not_found", message: "No such endpoint" } }, 404));
@@ -38,7 +39,7 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
     }
     await next();
   });
-  v1.route("/", meRoutes(deps.db));
+  v1.route("/", meRoutes(deps.db, deps.revokeApple));
   const wake = deps.wakeWorker ?? (async () => {});
   v1.route("/", plansRoutes(deps.db, wake));
   v1.route("/", logsRoutes(deps.db, wake));
