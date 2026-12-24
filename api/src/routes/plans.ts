@@ -71,6 +71,8 @@ export const CreatePlan = z
 
 export type CreatePlanBody = z.infer<typeof CreatePlan>;
 
+export const MAX_PLAN_BUILDS_PER_DAY = 10;
+
 /** POST /v1/plans/:id/benchmarks body: a 5 km time, 10 to 120 minutes. */
 export const SetBenchmarks = z.object({ five_km_s: z.number().int().min(600).max(7200) });
 
@@ -107,6 +109,16 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
           [jobKey],
         );
         if (rows[0]) return { job_id: rows[0].id, goal_id: rows[0].goal_id };
+      }
+      // Each build is a paid AI call, so an athlete gets a fair number a day.
+      const { rows: recent } = await q.query(
+        `select count(*)::int as n from ops.jobs
+          where user_id = $1 and kind = 'plan.generate' and created_at > now() - interval '24 hours'`,
+        [userId],
+      );
+      if (recent[0].n >= MAX_PLAN_BUILDS_PER_DAY) {
+        throw new ApiError(429, "too_many_plans",
+          `You've built ${MAX_PLAN_BUILDS_PER_DAY} plans in the last day. Try again tomorrow.`);
       }
       if ((body.constraints || body.athlete) && !(await hasConsent(q, userId, "health_data"))) {
         throw new ApiError(403, "consent_required", "Injuries, limits and body details need the health data consent");
