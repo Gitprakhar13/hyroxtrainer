@@ -25,6 +25,11 @@ export DATABASE_URL
 
 run() { psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
 
+# Supabase tells migrations apart by the number alone, so two files sharing
+# one would stop `supabase db push`.
+dupes="$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)"
+if [[ -n "$dupes" ]]; then echo "two migrations share a number: $dupes" >&2; exit 1; fi
+
 run -c 'create extension if not exists pgcrypto;' -f supabase/tests/auth_stub.sql
 for f in supabase/migrations/*.sql; do
   echo "migrate  $(basename "$f")"
