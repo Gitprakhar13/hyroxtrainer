@@ -59,7 +59,7 @@ Light and dark values for every token are in Colors. Roles:
 - **Ground:** `bg` under everything, `surface` for cards, `surface-2` for tiles inside cards, `fill` for tracks.
 - **Ink:** `ink` for text and neutral numbers, `ink-2` for units and details. `ink-3` is for placeholders only.
 - **Action:** `accent` fills one primary button per screen; `accent-tint` fills secondary buttons; `accent-text` for links.
-- **Kind of work (metric colours):** `run` blue, `strength` teal, `stations` indigo-blue, `recovery` sky. A number's colour tells you what kind of work it is, like Apple Fitness rings. Each has a tint for tiles and a `-text` variant where small text needs more contrast.
+- **Kind of work (metric colours):** `run` blue, `strength` teal, `stations` indigo-blue, `recovery` sky. Colour marks the kind of work on icons, figures, charts and tile numbers; the numbers in an exercise row stay `ink`. Each has a tint for tiles and a `-text` variant where small text needs more contrast.
 - **State:** `success` (done, on pace, always with a check), `danger` (behind, errors, always with an icon). The amber "caution" state is retired: "worth watching" uses neutral `ink-2` with an eye icon, so green and red keep their weight.
 - **Stations:** the eight-step ramp `station-1` … `station-8` in race order, for the logo, the station ring and station charts only.
 - **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white and `on-hero-2` for details; `hero-deep` for pressed and chart tracks. Identical in light and dark, so it is the one constant in the app.
@@ -147,7 +147,7 @@ What the code on main (19aaf62) does today against this system, and how the fixe
 
 ## How it shipped
 
-1. **Tokens PR.** Rewrite `Theme.swift`: colour roles, type tokens (with expanded numbers), spacing, radii, shadows, springs. Old names stay as aliases, so nothing looks different yet. Small and safe.
+1. **Tokens PR.** Rewrite `Theme.swift`: colour roles, type tokens, spacing, radii, shadows, springs. Old names stay as aliases, so nothing looks different yet. Small and safe.
 2. **Components PR.** Rebuild `Components.swift` on the tokens: Button styles, Metric, Card, ListRow, ExerciseRow, Chip, ProgressBar, CoachNote. Add a component gallery preview for quick review in Xcode.
 3. **Hero card and rolling numbers PR.** The new `HeroCard`, the rolling number view and the finish and milestone share cards.
 4. **Today and Plan PR.** Move both screens to the components; the mockups in Screens are the target.
