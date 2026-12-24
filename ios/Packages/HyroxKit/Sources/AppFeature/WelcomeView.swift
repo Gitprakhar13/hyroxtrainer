@@ -220,7 +220,7 @@ struct WelcomeView: View {
                     .padding(.top, Metrics.space8)
                 VStack(spacing: Metrics.space2) {
                     Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
-                    Text("Build a plan in a minute, or try the full sample plan first.")
+                    Text("Five short steps, then about two minutes to build your plan.")
                         .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .multilineTextAlignment(.center)

@@ -107,6 +107,24 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Make It Mine"].exists)
     }
 
+    func testClosingTheQuestionsKeepsTheAnswers() {
+        launch("signedIn")
+        tab("Plan")
+        button("Make It Mine", timeout: 8).tap()
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 2 of 5").waitForExistence(timeout: 3))
+        button("Continue").tap()
+        XCTAssertTrue(text("Step 3 of 5").waitForExistence(timeout: 3))
+        button("5 days").tap()
+        button("Close").tap()
+        button("Make It Mine").tap()
+        XCTAssertTrue(text("Step 3 of 5").waitForExistence(timeout: 5), "opens where it was left")
+        XCTAssertTrue(button("5 days").isSelected)
+        button("Start Over").tap()
+        XCTAssertTrue(text("Step 1 of 5").waitForExistence(timeout: 3))
+        button("Close").tap()
+    }
+
     func testRaceDateTooSoonIsBlocked() {
         launch("signedIn")
         tab("Plan")
