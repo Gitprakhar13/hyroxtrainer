@@ -118,6 +118,27 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(backend.calls.suffix(2), ["link:apple", "signIn:apple"])
     }
 
+    /// The server is told about the guest while it is still signed in, and
+    /// only when it is really left behind.
+    func testSwitchingAccountsLeavesTheGuestFirst() async {
+        for hasWork in [true, false] {
+            let backend = FakeBackend()
+            backend.stored = AuthUser(id: UUID(), isGuest: true)
+            backend.linkResult = .failure(.identityAlreadyLinked)
+            backend.signInResult = .success(AuthUser(id: UUID(), isGuest: false, providers: [.apple]))
+            var callsWhenLeft: [[String]] = []
+            let model = AuthModel(backend: backend, leaveGuest: { callsWhenLeft.append(backend.calls) })
+            await model.start()
+            await model.complete(with: apple, guestHasWork: hasWork)
+            if hasWork {
+                XCTAssertTrue(callsWhenLeft.isEmpty, "not decided yet")
+                await model.confirmSwitch()
+            }
+            XCTAssertEqual(callsWhenLeft, [["restore", "link:apple"]])
+            XCTAssertEqual(backend.calls.last, "signIn:apple")
+        }
+    }
+
     func testNoAccountSignsInDirectly() async {
         let backend = FakeBackend()
         backend.anonymousResult = .failure(.offline)

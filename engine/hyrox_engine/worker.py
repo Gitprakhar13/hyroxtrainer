@@ -342,11 +342,25 @@ def drain(url: str, worker_id: str, budget_seconds: float = 150.0) -> int:
     with _connect(url) as conn:
         conn.autocommit = True
         requeue_stale(conn)
+        _purge(conn)
         feedback_db.schedule_weekly(conn)
         while time.monotonic() < deadline and run_once(conn, worker_id):
             done += 1
         _send_notifications(conn)
     return done
+
+
+def _purge(conn) -> None:
+    """Guests left behind 30 days ago and events older than 90 days. Never
+    fails the drain."""
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("select ops.purge_expired()")
+            n = cur.fetchone()[0]
+        if n:
+            log("INFO", "Deleted guests that were left behind", count=n)
+    except Exception as exc:
+        log("ERROR", f"Purging old data failed: {type(exc).__name__}: {exc}"[:300])
 
 
 def _send_notifications(conn) -> None:

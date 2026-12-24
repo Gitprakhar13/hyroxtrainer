@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
+import { appleRevoker } from "./apple.js";
 import { supabaseVerifier } from "./auth.js";
 import { createPool } from "./db.js";
 import { workerWaker } from "./worker.js";
@@ -17,6 +18,12 @@ const app = createApp({
     url: process.env.WORKER_URL,
     token: process.env.WORKER_TOKEN,
     queue: process.env.WORKER_QUEUE,
+  }),
+  revokeApple: appleRevoker({
+    key: process.env.APPLE_SIGNIN_KEY,
+    keyId: process.env.APPLE_SIGNIN_KEY_ID,
+    teamId: process.env.APPLE_TEAM_ID,
+    clientId: process.env.APPLE_CLIENT_ID,
   }),
 });
 
