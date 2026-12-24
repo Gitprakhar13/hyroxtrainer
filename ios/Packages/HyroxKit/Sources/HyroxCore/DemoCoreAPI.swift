@@ -18,13 +18,18 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     /// Sample people, made on first use (see the Social extension).
     private var social: DemoSocial?
     private let today: LocalDay
+    private let hasInvites: Bool
 
     /// `plans`: how many plans the person already has (the first is active).
-    public init(plans: Int = 0, today: LocalDay = .today) {
+    /// `fullWorkout`: today is a five-exercise workout, as the usability KPIs
+    /// measure. `invites`: a friend's invite is waiting.
+    public init(plans: Int = 0, today: LocalDay = .today, fullWorkout: Bool = false, invites: Bool = true) {
         self.today = today
+        hasInvites = invites
         for i in 0..<plans {
-            let tree = Self.makePlan(name: i == 0 ? "Race plan" : "Training block", status: i == 0 ? .active : .paused,
+            var tree = Self.makePlan(name: i == 0 ? "Race plan" : "Training block", status: i == 0 ? .active : .paused,
                                      raceInWeeks: i == 0 ? 8 : nil, today: today)
+            if fullWorkout { Self.fillWorkout(in: &tree, on: today) }
             trees[tree.id] = tree
             if i == 0 { activeID = tree.id }
         }
@@ -237,6 +242,30 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
 
     // MARK: - Building a plan
 
+    /// Gives `day` a typical workout: a warm-up, three moves and a cool-down.
+    private static func fillWorkout(in tree: inout PlanTree, on day: LocalDay) {
+        func block(_ position: Int, _ id: String, _ label: String, sets: Int? = nil, reps: Int? = nil, m: Int? = nil,
+                   s: Int? = nil, kg: Double? = nil, effort: Int? = nil, notes: String? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: position, exerciseId: id, label: label, sets: sets, reps: reps, distanceM: m,
+                      durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: effort, notes: notes)
+        }
+        for p in tree.phases.indices {
+            for w in tree.phases[p].weeks.indices {
+                guard let i = tree.phases[p].weeks[w].sessions.firstIndex(where: { $0.scheduledOn == day }) else { continue }
+                tree.phases[p].weeks[w].sessions[i].title = "Strength and stations"
+                tree.phases[p].weeks[w].sessions[i].kind = .strength
+                tree.phases[p].weeks[w].sessions[i].blocks = [
+                    block(1, "run", "Warm-up jog", s: 600, effort: 3),
+                    block(2, "back_squat", "Back squat", sets: 4, reps: 8, kg: 40, notes: "Rest 90 s between sets"),
+                    block(3, "sled_push", "Sled push", sets: 4, m: 25, effort: 7, notes: "Walk back after each round"),
+                    block(4, "wall_balls", "Wall balls", sets: 3, reps: 15, kg: 6),
+                    block(5, "mobility", "Cool-down stretch", s: 300, effort: 2),
+                ]
+                return
+            }
+        }
+    }
+
     /// Weeks from this week's Monday, sessions on Mon, Wed, Fri and Sat
     /// plus today, so Today always has a session to start.
     static func makePlan(name: String, status: PlanStatus, raceInWeeks: Int?, today: LocalDay,
@@ -324,7 +353,10 @@ extension DemoCoreAPI {
 
     private func socialState<T>(_ body: (inout DemoSocial) throws -> T) rethrows -> T {
         try locked {
-            if social == nil { social = Self.sampleSocial(today: today) }
+            if social == nil {
+                social = Self.sampleSocial(today: today)
+                if !hasInvites { social?.invites = [] }
+            }
             return try body(&social!)
         }
     }

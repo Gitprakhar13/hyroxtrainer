@@ -8,6 +8,8 @@ import HyroxCore
 ///     -uiTest firstLaunch        guest, nothing seen yet: Splash, Intro, Welcome
 ///     -uiTest signedIn           signed in with Google, no plan yet
 ///     -uiTest signedInWithPlan   signed in, an active plan and a paused one
+///     -uiTest usability          the same with a five-exercise workout today
+///     -uiTest usabilityInvite    usability plus a friend's invite to answer
 ///
 /// Everything is in memory: no network, no Keychain, nothing saved.
 public extension AppModel {
@@ -22,7 +24,7 @@ public extension AppModel {
         let plans: Int
         switch scenario {
         case "signedIn": user = person; plans = 0
-        case "signedInWithPlan": user = person; plans = 2
+        case "signedInWithPlan", "usability", "usabilityInvite": user = person; plans = 2
         default: user = nil; plans = 0
         }
         // Signed in through Welcome sets both (RootView), so mirror that.
@@ -32,7 +34,7 @@ public extension AppModel {
             configProblem: nil,
             store: LocalStore(inMemory: true),
             backend: PreviewBackend(user: user),
-            api: DemoCoreAPI(plans: plans),
+            api: DemoCoreAPI(plans: plans, fullWorkout: scenario.hasPrefix("usability"), invites: scenario != "usability"),
             planCache: .none
         )
     }
