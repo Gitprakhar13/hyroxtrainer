@@ -58,7 +58,7 @@ struct AIAgreementView: View {
                 }
                 .navigationTitle("AI Terms")
                 .navigationBarTitleDisplayModeInlineIfAvailable()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showTerms = false } } }
+                .closeButton { showTerms = false }
             }
         }
     }
