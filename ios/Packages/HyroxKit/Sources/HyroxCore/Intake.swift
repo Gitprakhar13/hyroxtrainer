@@ -3,12 +3,12 @@ import Foundation
 /// The steps that build a plan: race, goal, running, then about you
 /// (experience, body, injuries) and your last Hyrox (optional). Injuries
 /// and limits are health data and are sent only with consent.
-public struct IntakeAnswers: Equatable, Sendable {
-    public enum Format: String, CaseIterable, Sendable { case singles, doubles, relay }
-    public enum Division: String, CaseIterable, Sendable { case open, pro }
-    public enum Category: String, CaseIterable, Sendable { case women, men }
+public struct IntakeAnswers: Codable, Equatable, Sendable {
+    public enum Format: String, CaseIterable, Sendable, Codable { case singles, doubles, relay }
+    public enum Division: String, CaseIterable, Sendable, Codable { case open, pro }
+    public enum Category: String, CaseIterable, Sendable, Codable { case women, men }
 
-    public enum GoalChoice: Equatable, Sendable {
+    public enum GoalChoice: Equatable, Sendable, Codable {
         /// First race, get to the finish line: Finisher tier.
         case finish
         /// A time to beat: Racer tier.
@@ -16,7 +16,7 @@ public struct IntakeAnswers: Equatable, Sendable {
     }
 
     /// Five km time bands, shown as tiles. nil = "Not sure".
-    public enum FiveKBand: Int, CaseIterable, Sendable, Identifiable {
+    public enum FiveKBand: Int, CaseIterable, Sendable, Identifiable, Codable {
         case under20, from20to25, from25to30, from30to35, over35
 
         public var id: Int { rawValue }
@@ -53,7 +53,7 @@ public struct IntakeAnswers: Equatable, Sendable {
     public var maxSessionMinutes: Int = 75
 
     // About you
-    public enum Experience: String, CaseIterable, Sendable { case firstRace, someRaces, manyRaces
+    public enum Experience: String, CaseIterable, Sendable, Codable { case firstRace, someRaces, manyRaces
         public var label: String {
             switch self {
             case .firstRace: "First Hyrox"
@@ -63,7 +63,7 @@ public struct IntakeAnswers: Equatable, Sendable {
         }
     }
     /// Body areas the plan keeps load off. Names match the exercise catalog.
-    public enum BodyArea: String, CaseIterable, Sendable, Identifiable { case knees, back, shoulders, hips, ankles, wrists
+    public enum BodyArea: String, CaseIterable, Sendable, Identifiable, Codable { case knees, back, shoulders, hips, ankles, wrists
         public var id: String { rawValue }
         public var label: String { rawValue.capitalized }
     }

@@ -274,6 +274,28 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(api.archived, [api.draft.id])
     }
 
+    func testAnswersAreKeptUntilThePlanStarts() async throws {
+        let api = FakeAPI()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = PlanStore(api: api, cache: PlanCache(directory: dir))
+        XCTAssertNil(store.intakeDraft)
+        var draft = IntakeDraft(units: .us)
+        draft.step = 2
+        draft.answers.daysPerWeek = 5
+        store.keepIntake(draft)
+        store.discardDraft() // the person taps Close
+
+        let reopened = PlanStore(api: api, cache: PlanCache(directory: dir))
+        XCTAssertEqual(reopened.intakeDraft?.step, 2)
+        XCTAssertEqual(reopened.intakeDraft?.answers.daysPerWeek, 5)
+        await reopened.build(draft.toSend, pollEvery: .milliseconds(1))
+        let accepted = await reopened.acceptDraft()
+        XCTAssertTrue(accepted)
+        XCTAssertNil(reopened.intakeDraft)
+        XCTAssertNil(PlanStore(api: api, cache: PlanCache(directory: dir)).intakeDraft)
+    }
+
     func testFiveKTimeWaitsForTheJobThenReloadsThePlan() async {
         let api = FakeAPI()
         api.activePlanId = api.draft.id

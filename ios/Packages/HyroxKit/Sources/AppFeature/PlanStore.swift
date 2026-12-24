@@ -34,6 +34,8 @@ public final class PlanStore {
     public var errorMessage: String?
 
     private let api: (any CoreAPI)?
+    /// The plan questions the person closed partway, to carry on with.
+    public private(set) var intakeDraft: IntakeDraft?
     private let cache: PlanCache
     /// Idempotency keys for logs not yet confirmed, by session, so a retry
     /// after a dropped connection never logs twice.
@@ -57,6 +59,7 @@ public final class PlanStore {
         weekLogs = cache.load([WorkoutLog].self, "week-logs") ?? []
         pendingLogs = cache.load([PendingLog].self, "pending-logs") ?? []
         skipReasons = cache.load([UUID: String].self, "skip-reasons") ?? [:]
+        intakeDraft = cache.load(IntakeDraft.self, "intake-draft")
     }
 
     /// A workout log saved on the phone until the server confirms it. The
@@ -337,6 +340,8 @@ public final class PlanStore {
         do {
             setActive(try await api.accept(plan: draft.id))
             generation = .idle
+            intakeDraft = nil
+            cache.remove("intake-draft")
             await refresh()
             return true
         } catch {
@@ -346,8 +351,8 @@ public final class PlanStore {
     }
 
     /// Close the questions or go back from the preview: stop any build in
-    /// progress and archive its draft on the server, so the next time the
-    /// questions open they start fresh.
+    /// progress and archive its draft on the server. The answers stay
+    /// (`intakeDraft`), so the questions open where they were left.
     public func discardDraft() {
         currentBuild = nil
         // While building, the polling loop archives the draft itself; after a
@@ -359,6 +364,12 @@ public final class PlanStore {
             Task { _ = try? await api.archive(plan: draft.id) }
         }
         generation = .idle
+    }
+
+    /// Remembers the answers so far, on this phone only.
+    public func keepIntake(_ draft: IntakeDraft) {
+        intakeDraft = draft
+        cache.save(draft, "intake-draft")
     }
 
     // MARK: - Plans
@@ -506,6 +517,7 @@ public final class PlanStore {
         lastAnswers = nil
         pendingLogKeys = [:]
         skipReasons = [:]
+        intakeDraft = nil
         lastPlanFetch = nil
         cache.clear()
     }

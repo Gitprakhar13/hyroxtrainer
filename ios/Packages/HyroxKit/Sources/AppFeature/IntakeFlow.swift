@@ -11,18 +11,16 @@ struct IntakeFlow: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var answers = IntakeAnswers()
-    @State private var step = 0
+    /// Saved on every change, so closing the questions keeps the answers.
+    @State private var draft = IntakeDraft()
+    /// Opened with answers from an earlier visit.
+    @State private var resumed = false
     @State private var forward = true
-    @State private var hasRace = true
-    @State private var raceDate = Calendar.current.date(byAdding: .weekOfYear, value: 14, to: .now) ?? .now
-    @State private var targetMinutes = 90
     @State private var askToSave = false
     @State private var askAI = false
     @State private var checkingAI = false
 
-    @State private var finishText = ""
-    @State private var stationText = Array(repeating: "", count: 8)
+    private var step: Int { draft.step }
 
     private let titles = ["What are you training for?", "What's your goal?", "How often can you train?",
                           "About you", "Your last Hyrox"]
@@ -72,6 +70,12 @@ struct IntakeFlow: View {
             .navigationBarTitleDisplayModeInlineIfAvailable()
         }
         .tint(Palette.accent)
+        .onAppear {
+            guard let saved = app.plans.intakeDraft else { return }
+            draft = saved
+            resumed = true
+        }
+        .onChange(of: draft) { _, new in app.plans.keepIntake(new) }
         // Normally agreed to at sign-up. Without an answer, ask before the
         // training answers are sent: they may go to Google's AI.
         .sheet(isPresented: $askAI) { AIConsentSheet { build() } }
@@ -103,6 +107,13 @@ struct IntakeFlow: View {
                     VStack(alignment: .leading, spacing: Metrics.space1) {
                         if step == 0, let first = app.auth.state.user?.firstName {
                             Text("Hi, \(first)").font(Typo.subhead).foregroundStyle(Palette.accentText)
+                        }
+                        if resumed {
+                            HStack(spacing: Metrics.space2) {
+                                Text("Your answers were saved.").foregroundStyle(Palette.textSecondary)
+                                Button("Start Over", action: startOver).foregroundStyle(Palette.accentText)
+                            }
+                            .font(Typo.subhead)
                         }
                         Text(titles[step]).font(Typo.largeTitle)
                         Text(subtitles[step]).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -144,7 +155,7 @@ struct IntakeFlow: View {
                         .frame(width: 72)
                         .accessibilityLabel("Back")
                 }
-                if step == lastStep && finishText.isEmpty && stationText.allSatisfy(\.isEmpty) {
+                if step == lastStep && draft.finishText.isEmpty && draft.stationText.allSatisfy(\.isEmpty) {
                     Button("Skip and Build") { next() }
                         .buttonStyle(.primary)
                 } else {
@@ -160,28 +171,26 @@ struct IntakeFlow: View {
 
     private var currentProblem: String? {
         switch step {
-        case 0: return syncedAnswers.raceDateProblem()
+        case 0: return draft.toSend.raceDateProblem()
         case 4:
-            if !finishText.isEmpty && RaceTime.parse(finishText) == nil { return "Enter the finish time like 1:32:10." }
-            if stationText.contains(where: { !$0.isEmpty && RaceTime.parse($0) == nil }) { return "Enter station times like 4:35." }
+            if !draft.finishText.isEmpty && RaceTime.parse(draft.finishText) == nil { return "Enter the finish time like 1:32:10." }
+            if draft.stationText.contains(where: { !$0.isEmpty && RaceTime.parse($0) == nil }) { return "Enter station times like 4:35." }
             return nil
         default: return nil
         }
     }
 
-    /// Answers with the date and goal pickers folded in.
-    private var syncedAnswers: IntakeAnswers {
-        var a = answers
-        a.raceDate = hasRace ? raceDate : nil
-        if case .target = a.goal { a.goal = .target(seconds: targetMinutes * 60) }
-        a.lastFinishSeconds = RaceTime.parse(finishText)
-        a.lastStationSeconds = stationText.map { RaceTime.parse($0) }
-        return a
+    private func startOver() {
+        forward = false
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) {
+            draft = IntakeDraft()
+            resumed = false
+        }
     }
 
     private func go(_ delta: Int) {
         forward = delta > 0
-        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { step += delta }
+        withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { draft.step += delta }
     }
 
     private func next() {
@@ -200,8 +209,8 @@ struct IntakeFlow: View {
     }
 
     private func build() {
-        let final = syncedAnswers
-        Task { await app.plans.build(final) }
+        let answers = draft.toSend
+        Task { await app.plans.build(answers) }
     }
 
     private func accept() {
@@ -221,22 +230,22 @@ struct IntakeFlow: View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", symbol: "flag.checkered",
-                          color: Palette.accent, tint: Palette.blueTint, isOn: hasRace) { hasRace = true }
+                          color: Palette.accent, tint: Palette.blueTint, isOn: draft.hasRace) { draft.hasRace = true }
                 ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", symbol: "calendar",
-                          color: Palette.teal, tint: Palette.tealTint, isOn: !hasRace) { hasRace = false }
+                          color: Palette.teal, tint: Palette.tealTint, isOn: !draft.hasRace) { draft.hasRace = false }
             }
-            if hasRace {
+            if draft.hasRace {
                 Card {
-                    DatePicker("Race day", selection: $raceDate, in: Date.now..., displayedComponents: .date)
+                    DatePicker("Race day", selection: $draft.raceDate, in: Date.now..., displayedComponents: .date)
                         .font(Typo.headline)
                 }
                 .transition(.opacity)
             }
-            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.format)
-            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.division)
-            Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $answers.category)
+            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.format)
+            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.division)
+            Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.category)
         }
-        .animation(Motion.smooth, value: hasRace)
+        .animation(Motion.smooth, value: draft.hasRace)
     }
 
     // MARK: Step 2: goal
@@ -245,46 +254,46 @@ struct IntakeFlow: View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "Finish strong", subtitle: "First race, or just want to get round well",
-                          symbol: "flag.checkered", color: Palette.strength, tint: Palette.strengthTint, isOn: answers.goal == .finish) {
-                    answers.goal = .finish
+                          symbol: "flag.checkered", color: Palette.strength, tint: Palette.strengthTint, isOn: draft.answers.goal == .finish) {
+                    draft.answers.goal = .finish
                 }
                 ChoiceRow(title: "Hit a time", subtitle: "I have a finish time in mind",
-                          symbol: "stopwatch.fill", color: Palette.accent, tint: Palette.blueTint, isOn: answers.goal != .finish) {
-                    answers.goal = .target(seconds: targetMinutes * 60)
+                          symbol: "stopwatch.fill", color: Palette.accent, tint: Palette.blueTint, isOn: draft.answers.goal != .finish) {
+                    draft.answers.goal = .target(seconds: draft.targetMinutes * 60)
                 }
             }
-            if answers.goal != .finish {
+            if draft.answers.goal != .finish {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: Metrics.space1) {
                             Text("Goal time").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                            Text(RaceTime.format(targetMinutes * 60))
+                            Text(RaceTime.format(draft.targetMinutes * 60))
                                 .font(Typo.numberLarge).monospacedDigit()
                                 .contentTransition(.numericText())
-                                .animation(Motion.snappy, value: targetMinutes)
+                                .animation(Motion.snappy, value: draft.targetMinutes)
                         }
                         Spacer()
-                        Stepper("Goal time", value: $targetMinutes, in: 50...200, step: 5).labelsHidden()
+                        Stepper("Goal time", value: $draft.targetMinutes, in: 50...200, step: 5).labelsHidden()
                     }
                 }
                 .transition(.opacity)
             }
         }
-        .animation(Motion.smooth, value: answers.goal == .finish)
+        .animation(Motion.smooth, value: draft.answers.goal == .finish)
     }
 
     // MARK: Step 3: running and time
 
     private var runningStep: some View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
-            Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $answers.daysPerWeek)
-            Segmented(title: "Longest session", options: [("45 minutes", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $answers.maxSessionMinutes)
+            Segmented(title: "Training days a week", options: (3...6).map { ("\($0) days", $0) }, selection: $draft.answers.daysPerWeek)
+            Segmented(title: "Longest session", options: [("45 minutes", 45), ("60", 60), ("75", 75), ("90", 90)], selection: $draft.answers.maxSessionMinutes)
             Text("Your 5 km time right now").font(Typo.headline).padding(.top, Metrics.space1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {
                 ForEach(IntakeAnswers.FiveKBand.allCases) { band in
-                    Tile(title: band.label, isOn: answers.fiveK == band) { answers.fiveK = band }
+                    Tile(title: band.label, isOn: draft.answers.fiveK == band) { draft.answers.fiveK = band }
                 }
-                Tile(title: "Not sure", isOn: answers.fiveK == nil) { answers.fiveK = nil }
+                Tile(title: "Not sure", isOn: draft.answers.fiveK == nil) { draft.answers.fiveK = nil }
             }
         }
     }
@@ -294,31 +303,40 @@ struct IntakeFlow: View {
     private var aboutStep: some View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             Segmented(title: "Hyrox experience", options: IntakeAnswers.Experience.allCases.map { ($0.label, $0) },
-                      selection: $answers.experience)
+                      selection: $draft.answers.experience)
+            Segmented(title: "Units", options: [("Feet and pounds", .us), ("Metric", .metric)],
+                      selection: Binding(get: { draft.body.units }, set: { draft.body.use($0) }))
             Card {
                 VStack(spacing: Metrics.space3) {
-                    NumberRow(title: "Age", unit: "years", value: $answers.age, range: 14...90)
+                    NumberRow(title: "Age", fields: [.init("years", $draft.answers.age, 14...90)])
                     Divider()
-                    NumberRow(title: "Height", unit: "cm", value: $answers.heightCm, range: 120...230)
-                    Divider()
-                    NumberRow(title: "Weight", unit: "kg", value: $answers.weightKg, range: 35...200)
+                    if draft.body.units == .us {
+                        NumberRow(title: "Height", fields: [.init("feet", $draft.body.feet, 4...7),
+                                                            .init("inches", $draft.body.inches, 0...11)])
+                        Divider()
+                        NumberRow(title: "Weight", fields: [.init("pounds", $draft.body.pounds, 77...440)])
+                    } else {
+                        NumberRow(title: "Height", fields: [.init("cm", $draft.body.centimetres, 120...230)])
+                        Divider()
+                        NumberRow(title: "Weight", fields: [.init("kg", $draft.body.kilograms, 35...200)])
+                    }
                 }
             }
             Text("Anything to go easy on?").font(Typo.headline).padding(.top, Metrics.space1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {
                 ForEach(IntakeAnswers.BodyArea.allCases) { area in
-                    Tile(title: area.label, isOn: answers.injuries.contains(area)) {
-                        if answers.injuries.contains(area) { answers.injuries.remove(area) } else { answers.injuries.insert(area) }
+                    Tile(title: area.label, isOn: draft.answers.injuries.contains(area)) {
+                        if draft.answers.injuries.contains(area) { draft.answers.injuries.remove(area) } else { draft.answers.injuries.insert(area) }
                     }
                 }
             }
-            Toggle("A doctor asked me to keep my effort moderate", isOn: $answers.keepEffortModerate)
+            Toggle("A doctor asked me to keep my effort moderate", isOn: $draft.answers.keepEffortModerate)
                 .font(Typo.subhead)
                 .tint(Palette.accent)
-            if !answers.injuries.isEmpty || answers.keepEffortModerate {
+            if !draft.answers.injuries.isEmpty || draft.answers.keepEffortModerate {
                 Card(background: Palette.blueTint) {
                     VStack(alignment: .leading, spacing: Metrics.space2) {
-                        Toggle("Use this to shape my plan", isOn: $answers.useHealthInfo)
+                        Toggle("Use this to shape my plan", isOn: $draft.answers.useHealthInfo)
                             .font(Typo.subhead).tint(Palette.accent)
                         Text("This is health data, used only to build and adjust your plan. Turn it off and the plan won't know about it.")
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -327,7 +345,7 @@ struct IntakeFlow: View {
                 .transition(.opacity)
             }
         }
-        .animation(Motion.smooth, value: answers.injuries.isEmpty && !answers.keepEffortModerate)
+        .animation(Motion.smooth, value: draft.answers.injuries.isEmpty && !draft.answers.keepEffortModerate)
     }
 
     // MARK: Step 5: last race
@@ -335,13 +353,13 @@ struct IntakeFlow: View {
     private var lastRaceStep: some View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             Card {
-                TimeRow(title: "Finish time", placeholder: "1:32:10", text: $finishText)
+                TimeRow(title: "Finish time", placeholder: "1:32:10", text: $draft.finishText)
             }
             Text("Station times").font(Typo.headline).padding(.top, Metrics.space1)
             Card {
                 VStack(spacing: Metrics.space3) {
                     ForEach(0..<8, id: \.self) { i in
-                        TimeRow(title: Stations.names[i], placeholder: "m:ss", text: $stationText[i])
+                        TimeRow(title: Stations.names[i], placeholder: "m:ss", text: $draft.stationText[i])
                         if i < 7 { Divider() }
                     }
                 }
@@ -352,26 +370,69 @@ struct IntakeFlow: View {
     }
 }
 
-/// "Age  [ 34 ] years": a number you can type or leave blank.
+/// "Height  [ 5 ] feet [ 11 ] inches": numbers you can type or leave blank.
 private struct NumberRow: View {
+    struct Field: Identifiable {
+        let unit: String
+        let value: Binding<Int?>
+        let range: ClosedRange<Int>
+        var id: String { unit }
+
+        init(_ unit: String, _ value: Binding<Int?>, _ range: ClosedRange<Int>) {
+            self.unit = unit
+            self.value = value
+            self.range = range
+        }
+    }
+
     let title: String
-    let unit: String
-    @Binding var value: Int?
-    let range: ClosedRange<Int>
+    let fields: [Field]
 
     var body: some View {
-        HStack {
+        HStack(spacing: Metrics.space2) {
             Text(title).font(Typo.subhead)
             Spacer()
-            TextField("Optional", value: Binding(get: { value }, set: { v in value = v.map { min(max($0, range.lowerBound), range.upperBound) } }),
-                      format: .number)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 90)
-                .numberPadKeyboard()
-            Text(unit).font(Typo.caption).foregroundStyle(Palette.textSecondary).frame(width: 40, alignment: .leading)
+            ForEach(fields) { field in
+                NumberField(title: "\(title) in \(field.unit)", placeholder: fields.count == 1 ? "Optional" : "0", value: field.value, range: field.range)
+                    .frame(width: fields.count == 1 ? 80 : 32)
+                Text(field.unit).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
         }
         .frame(minHeight: 36)
     }
+}
+
+/// Keeps the number as it is typed, so nothing is lost by moving on with the
+/// keyboard still open. Out of range settles on the nearest allowed number.
+private struct NumberField: View {
+    let title: String
+    let placeholder: String
+    @Binding var value: Int?
+    let range: ClosedRange<Int>
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .numberPadKeyboard()
+            .focused($focused)
+            .accessibilityLabel(title)
+            .onAppear { show(value) }
+            .onChange(of: text) { _, typed in
+                guard focused else { return }
+                value = Int(typed).map { min(max($0, range.lowerBound), range.upperBound) }
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { show(value) }
+            }
+            .onChange(of: value) { _, new in
+                if !focused { show(new) }
+            }
+    }
+
+    private func show(_ number: Int?) { text = number.map(String.init) ?? "" }
 }
 
 /// A station or finish time typed as m:ss or h:mm:ss.
@@ -430,10 +491,10 @@ private struct BuildingView: View {
             Text("Building your plan").font(Typo.largeTitle)
             TimelineView(.periodic(from: started, by: 5)) { context in
                 Text(context.date.timeIntervalSince(started) > 25
-                     ? "Your coach is still writing every session. This can take up to two minutes."
-                     : "Setting your segment targets, phases and every session.")
+                     ? "Your coach is still writing every session. Thanks for waiting."
+                     : "Setting your targets, phases and every session. This takes about two minutes.")
                     .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
-                    .animation(.easeInOut, value: context.date.timeIntervalSince(started) > 25)
+                    .animation(Motion.smooth, value: context.date.timeIntervalSince(started) > 25)
             }
             Spacer()
         }
