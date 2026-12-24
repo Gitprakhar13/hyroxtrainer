@@ -15,6 +15,9 @@ public final class CoachModel {
     /// Sharing was turned off here but the server hasn't confirmed yet, so
     /// it still has the uploads. Nothing new is sent; each refresh retries.
     public private(set) var isStopping: Bool
+    /// Shared under older terms: paused here until the person agrees to the
+    /// new ones or stops, which also deletes what the server has.
+    public private(set) var termsChanged = false
     /// The suggestion being accepted or declined.
     public private(set) var working: UUID?
     public var errorMessage: String?
@@ -61,6 +64,7 @@ public final class CoachModel {
     func accountChanged(to id: UUID?) {
         if id == nil || (account != nil && account != id) {
             setSharing(false)
+            termsChanged = false
             suggestions = []
             localReadiness = nil
             gone = []
@@ -116,6 +120,7 @@ public final class CoachModel {
         do {
             try await api.grantConsent(CoachTerms.scope, policyVersion: CoachTerms.version)
             clearStopping()
+            termsChanged = false
             setSharing(true)
             showConsent = false
             await health.requestCoachAccess()
@@ -132,6 +137,7 @@ public final class CoachModel {
     /// has. If it can't be reached, that is retried until it confirms.
     public func stopSharing() async {
         setSharing(false)
+        termsChanged = false
         isStopping = true
         defaults.set(accountKey, forKey: Self.stoppingKey)
         await finishStopping()
@@ -154,7 +160,9 @@ public final class CoachModel {
         guard let api, !isStopping else { return }
         let change = sharingChanges
         guard let consents = try? await api.activeConsents(), change == sharingChanges else { return }
-        let agreed = consents.contains { $0.scope == CoachTerms.scope && $0.policyVersion == CoachTerms.version }
+        let version = consents.first { $0.scope == CoachTerms.scope }?.policyVersion
+        let agreed = version == CoachTerms.version
+        termsChanged = version != nil && !agreed
         if agreed != isSharing { setSharing(agreed) }
     }
 

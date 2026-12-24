@@ -35,6 +35,11 @@ def make_user_and_goal(conn):
     return uid, gid
 
 
+def allow_ai(conn, uid):
+    with conn.cursor() as cur:
+        cur.execute("insert into health.consents (user_id, scope, policy_version) values (%s, 'ai_processing', 'v1')", (uid,))
+
+
 def enqueue(conn, uid, payload):
     with conn.cursor() as cur:
         cur.execute("""insert into ops.jobs (kind, user_id, payload)
@@ -167,6 +172,7 @@ def test_gemini_plan_gets_training_and_health_context(conn):
     from hyrox_engine.requests import parse_request
 
     uid, gid = make_user_and_goal(conn)
+    allow_ai(conn, uid)
     request = {**REQUEST, "tier": "finisher", "goal_type": "finish", "goal_seconds": None, "benchmarks": {},
                "athlete": {"experience": "first_race", "age": 36, "weight_kg": 86, "sex": "men"}}
     today = date.today()
@@ -241,6 +247,7 @@ def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind)
     from hyrox_engine.requests import parse_request
 
     uid, gid = make_user_and_goal(conn)
+    allow_ai(conn, uid)
     request = {**REQUEST, "start_date": (date.today() - timedelta(days=date.today().weekday())).isoformat(),
                "race_date": (date.today() + timedelta(days=120)).isoformat()}
     jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
@@ -284,6 +291,62 @@ def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind)
         # Only the weeks ahead are asked for: this week already happened.
         assert '"week": 2,' in outline and "Write weeks 2 to" in outline
         assert not any("weeks 1 to" in p for p in fake.prompts[fake.prompts.index(outline) + 1:])
+
+
+def test_without_the_ai_consent_nothing_goes_to_gemini(conn, monkeypatch):
+    """No answer or a taken-back one: the rules write the plan, review the
+    week and rebuild, and Gemini is never called."""
+    from datetime import date, timedelta
+    from hyrox_engine import worker
+    from hyrox_engine.ai_planner import GeminiPlanner
+
+    sent = []
+
+    class Recorder:
+        model = "fake-flash"
+
+        def generate_json(self, system, prompt, schema, **kw):
+            sent.append(prompt)
+            raise RuntimeError("not expected")
+
+    monkeypatch.setattr(worker, "_planner", GeminiPlanner(Recorder()))
+    never_asked, took_it_back = make_user_and_goal(conn), make_user_and_goal(conn)
+    allow_ai(conn, took_it_back[0])
+    with conn.cursor() as cur:
+        cur.execute("update health.consents set revoked_at = now() where user_id = %s", (took_it_back[0],))
+    monday = date.today() - timedelta(days=date.today().weekday())
+    request = {**REQUEST, "start_date": monday.isoformat(), "race_date": (date.today() + timedelta(days=120)).isoformat()}
+    for uid, gid in (never_asked, took_it_back):
+        jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
+        assert run_once(conn, "test")
+        status, result, err, _ = job(conn, jid)
+        assert status == "succeeded", err
+        assert result["generator"] == "template"
+        assert result["ai"] == {"used": False, "reason": "the athlete hasn't agreed to AI"}
+        pid = result["plan_id"]
+        with conn.cursor() as cur:
+            cur.execute("select plans.activate_plan(%s)", (pid,))
+            cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('feedback.evaluate', %s, %s::jsonb)
+                           returning id""", (uid, json.dumps({"trigger": "weekly", "day": date.today().isoformat()})))
+            review = cur.fetchone()[0]
+        assert run_once(conn, "test")
+        assert job(conn, review)[0] == "succeeded" and job(conn, review)[1]["source"] == "rules"
+        change = {"op": "regenerate", "from_date": (monday + timedelta(days=7)).isoformat(), "volume_factor": 0.9}
+        with conn.cursor() as cur:
+            cur.execute("""insert into engine.suggestions (user_id, plan_id, rule_id, rule_group, scope, trigger, title,
+                             reason, evidence, change, affects_from, affects_to, rules_version, plan_version, expires_at, status)
+                           values (%s, %s, 'P2', 'progress', 'program', 'weekly', 't', 'r', '{}', %s::jsonb,
+                                   current_date, current_date, 'v', 1,
+                                   now() + interval '7 days', 'applying') returning id""", (uid, pid, json.dumps(change)))
+            sid = cur.fetchone()[0]
+            cur.execute("""insert into ops.jobs (kind, user_id, payload) values ('suggestion.apply', %s, %s::jsonb)
+                           returning id""", (uid, json.dumps({"suggestion_id": str(sid)})))
+            rebuild = cur.fetchone()[0]
+        assert run_once(conn, "test")
+        status, result, err, _ = job(conn, rebuild)
+        assert status == "succeeded", err
+        assert result["sessions_changed"] > 0
+    assert sent == []
 
 
 class FakeAPNs:

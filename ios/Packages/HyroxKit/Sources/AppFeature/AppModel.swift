@@ -16,6 +16,8 @@ public final class AppModel {
     public let plans: PlanStore
     public let health: HealthModel
     public let coach: CoachModel
+    /// Whether Google's AI may write and review the plan.
+    public let ai: AIConsentModel
     public let notifications: NotificationModel
     public let profile: ProfileModel
     public let social: SocialModel
@@ -46,6 +48,8 @@ public final class AppModel {
         self.notifications = notificationModel
         let coach = CoachModel(api: api, health: healthModel, plans: plans, notifications: notificationModel)
         self.coach = coach
+        let ai = AIConsentModel(api: api)
+        self.ai = ai
         let profile = ProfileModel(api: api)
         self.profile = profile
         let social = SocialModel(api: api)
@@ -54,6 +58,7 @@ public final class AppModel {
         self.reminders = reminders
         self.auth = AuthModel(backend: backend, onChange: { user in
             coach.accountChanged(to: user?.id)
+            ai.accountChanged(to: user?.id)
             if let user {
                 store.saveAccount(userID: user.id, isGuest: user.isGuest, email: user.email)
                 Task {
@@ -116,8 +121,9 @@ public final class AppModel {
             await plans.flushPendingLogs()
             guard plans.pendingLogs.isEmpty else { return false }
         }
-        // Turned coach sharing off while offline: tell the server now.
+        // Turned coach sharing or AI off while offline: tell the server now.
         await coach.finishStopping()
+        await ai.finishTurningOff()
         await notifications.signOut()
         await auth.signOut()
         return true

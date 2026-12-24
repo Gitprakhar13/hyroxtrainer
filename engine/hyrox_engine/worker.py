@@ -228,6 +228,12 @@ def generate(conn, job: dict, personalizer=None) -> str:
     payload = job["payload"]
     req = parse_request(payload["request"])
     personalizer = personalizer if personalizer is not None else default_planner()
+    off = "Gemini is off"
+    if personalizer is not None:
+        from .context import ai_allowed
+        with conn.transaction(), conn.cursor() as cur:
+            if not ai_allowed(cur, job["user_id"]):
+                personalizer, off = None, "the athlete hasn't agreed to AI"
     if personalizer is not None and hasattr(personalizer, "with_context"):
         from .context import load_context
         with conn.transaction(), conn.cursor() as cur:
@@ -239,12 +245,12 @@ def generate(conn, job: dict, personalizer=None) -> str:
     if usage is not None:
         after = usage.to_dict()
         plan.attempts.append({"usage": {k: after[k] - before[k] for k in after}})
-    ai = ai_outcome(plan, personalizer is not None)
+    ai = ai_outcome(plan, None if personalizer is not None else off)
     if personalizer is not None and plan.generator == "template":
         log("ERROR", f"AI plan fell back to the rule plan: {ai['reason']}", job_id=str(job["id"]),
             attempts=[a for a in plan.attempts if "attempt" in a])
     elif personalizer is None:
-        log("WARNING", "Plan built by the rule builder: Gemini is off", job_id=str(job["id"]))
+        log("WARNING" if off == "Gemini is off" else "INFO", f"Plan built by the rule builder: {off}", job_id=str(job["id"]))
     else:
         log("INFO", "AI plan stored", job_id=str(job["id"]), generator=plan.generator,
             attempts=len([a for a in plan.attempts if "attempt" in a]))
@@ -262,12 +268,13 @@ def generate(conn, job: dict, personalizer=None) -> str:
     return plan_id
 
 
-def ai_outcome(plan: GeneratedPlan, ai_on: bool) -> dict:
-    """Whether the AI wrote the plan and, if not, why, for the job result."""
+def ai_outcome(plan: GeneratedPlan, off: str | None) -> dict:
+    """Whether the AI wrote the plan and, if not, why, for the job result.
+    `off`: why the AI wasn't asked, or None when it was."""
     if plan.generator.startswith("ai:"):
         return {"used": True}
-    if not ai_on:
-        return {"used": False, "reason": "Gemini is off"}
+    if off:
+        return {"used": False, "reason": off}
     tries = [a for a in plan.attempts if "attempt" in a]
     if not tries:
         return {"used": False, "reason": "no AI attempt was made"}

@@ -105,6 +105,21 @@ final class CoachModelTests: XCTestCase {
         XCTAssertFalse(coach.isSharing, "the next account hasn't agreed")
     }
 
+    func testNewTermsPauseSharingUntilAnswered() async {
+        let api = FakeAPI()
+        let health = FakeHealth()
+        health.dailyToReturn = days(3, until: .today)
+        let (coach, _) = await setUp(api, health: health)
+        api.serverConsents = [Consent(scope: CoachTerms.scope, policyVersion: "hs-old")]
+        await coach.refresh()
+        XCTAssertTrue(coach.termsChanged)
+        XCTAssertFalse(coach.isSharing)
+        XCTAssertTrue(api.uploads.isEmpty, "nothing is sent under the old terms")
+        await coach.stopSharing()
+        XCTAssertFalse(coach.termsChanged)
+        XCTAssertEqual(api.consents.last, "revoke:health_sync", "stopping deletes what was sent before")
+    }
+
     func testAStopWaitsForItsOwnAccount() async {
         let api = FakeAPI()
         let (coach, _) = await setUp(api)
