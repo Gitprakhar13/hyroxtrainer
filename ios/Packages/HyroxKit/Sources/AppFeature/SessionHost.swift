@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// A session's sheet, opened straight to Move, Skip or the invite.
 struct OpenSession: Identifiable {
