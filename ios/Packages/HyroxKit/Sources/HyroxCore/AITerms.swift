@@ -6,13 +6,8 @@ public enum AITerms {
     public static let scope = "ai_processing"
     public static let version = "ai-2026-12-24"
 
-    public static let summary: [String] = [
-        "Google Gemini, an AI service, writes your plan and reviews it every week.",
-        "It gets your goal, schedule, age, height, weight, sex, race and running times, any injuries or limits, and your recent workouts with effort and pain.",
-        "If you share Apple Health data with your coach, it also gets averages of your sleep, resting heart rate, heart rate variability, fitness level and active energy.",
-        "It never gets your name, email, photo or friends. Google doesn't use what we send to train its AI.",
-        "Say no and you still get a full plan, built by our own training rules. You can change this any time in Profile.",
-    ]
+    /// The one line people agree to, with the full terms a tap away.
+    public static let line = "Google Gemini, an AI service, writes and reviews your plan. It gets your training answers, body details, any injuries, your workouts and averages of health data you share, never your name or email."
 
     public static let full = """
     AI Terms (version \(version))

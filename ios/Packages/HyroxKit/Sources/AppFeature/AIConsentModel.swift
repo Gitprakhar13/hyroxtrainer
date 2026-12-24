@@ -15,8 +15,8 @@ public final class AIConsentModel {
     public private(set) var isTurningOff = false
     public private(set) var isWorking = false
     public var errorMessage: String?
-    /// The question, asked once of people who already have a plan, and when
-    /// turning AI on in Profile.
+    /// The agreement as a sheet: once for people who already have a plan,
+    /// and when turning AI on in Profile. New people see it at sign-up.
     public var showQuestion = false
 
     private let api: (any CoreAPI)?

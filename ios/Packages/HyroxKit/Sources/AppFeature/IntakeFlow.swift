@@ -72,7 +72,8 @@ struct IntakeFlow: View {
             .navigationBarTitleDisplayModeInlineIfAvailable()
         }
         .tint(Palette.accent)
-        // Asked before the answers are sent: they may go to Google's AI.
+        // Normally agreed to at sign-up. Without an answer, ask before the
+        // training answers are sent: they may go to Google's AI.
         .sheet(isPresented: $askAI) { AIConsentSheet { build() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { app.plans.checkStalledBuild() }
