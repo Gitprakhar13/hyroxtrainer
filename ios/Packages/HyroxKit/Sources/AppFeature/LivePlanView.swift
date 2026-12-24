@@ -2,6 +2,7 @@ import Combine
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// The person's own plan: the journey, any week's sessions, and moving or
 /// skipping a session. Other plans are one tap away (switch any time, PLN-3).

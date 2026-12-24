@@ -2,6 +2,7 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 import WorkoutActivity
+import WorkoutCore
 
 /// The live workout (V4): one step at a time on a gradient (each rep, each
 /// recovery and the rests between exercises), a ring that fills over the
@@ -30,7 +31,7 @@ struct WorkoutView: View {
     var body: some View {
         ZStack {
             if let minutes = finishedMinutes {
-                WorkoutSummary(plan: plan, minutes: minutes, onClose: onClose)
+                WorkoutSummary(plan: plan, minutes: minutes, results: run.clock.results, onClose: onClose)
                     .transition(.opacity)
             } else {
                 live.transition(.opacity)
@@ -81,7 +82,8 @@ struct WorkoutView: View {
 
                 Spacer(minLength: 12)
                 BlockFace(step: step, progress: progress(of: step, at: context.date),
-                          remaining: remaining(of: step, at: context.date))
+                          remaining: remaining(of: step, at: context.date),
+                          spent: run.spent(at: context.date))
                     .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
                         new > 0
                     }
@@ -132,7 +134,7 @@ struct WorkoutView: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: current)
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("Finish and Log It") { finish() }
+            Button("Finish and Log It") { finish(completed: run.isLast) }
             Button("Discard Workout", role: .destructive) { onClose() }
             Button("Keep Going", role: .cancel) {}
         }
@@ -144,12 +146,14 @@ struct WorkoutView: View {
 
     private func nextLabel(_ step: WorkoutPlan.Step) -> String {
         if isLast { return "Finish" }
+        if step.kind == .changeover { return "Go" }
         if step.isBreak { return "Skip rest" }
         return step.seconds == nil ? "Done" : "Next"
     }
 
     /// "Walk · 1:30", "Goblet squat · 10 reps", "Breathe · 0:30".
     static func upNext(_ step: WorkoutPlan.Step) -> String {
+        if step.kind == .changeover { return step.title }
         let how = step.seconds.map { clock(TimeInterval($0)) }
             ?? step.amount.map { a in step.amountCaption.map { "\(a) \($0)" } ?? a }
         return [step.title, how].compactMap { $0 }.joined(separator: " · ")
@@ -168,11 +172,11 @@ struct WorkoutView: View {
 
     /// How far through an exercise's own steps the workout is (0 to 1).
     private func fill(ofPart part: Int, at date: Date) -> Double {
-        let mine = plan.steps.filter { $0.part == part && $0.kind != .rest }
+        let mine = plan.steps.filter { $0.part == part && $0.isPartOfExercise }
         guard !mine.isEmpty else { return 0 }
         var done = Double(mine.filter { $0.id < current }.count)
         let step = plan.steps[current]
-        if step.part == part, step.kind != .rest { done += progress(of: step, at: date) }
+        if step.part == part, step.isPartOfExercise { done += progress(of: step, at: date) }
         return min(1, done / Double(mine.count))
     }
 
@@ -186,9 +190,9 @@ struct WorkoutView: View {
         run.togglePause()
     }
 
-    private func finish() {
+    private func finish(completed: Bool = true) {
         guard finishedMinutes == nil else { return }
-        run.finish()
+        run.finish(completed: completed)
         finishedMinutes = max(1, Int((run.elapsed(at: .now) / 60).rounded()))
     }
 
@@ -231,6 +235,10 @@ private struct BlockFace: View {
     let step: WorkoutPlan.Step
     let progress: Double
     let remaining: TimeInterval?
+    let spent: TimeInterval
+
+    /// A changeover counts up; other steps count down or show their amount.
+    private var isChangeover: Bool { step.kind == .changeover }
 
     var body: some View {
         VStack(spacing: Metrics.space5) {
@@ -246,8 +254,8 @@ private struct BlockFace: View {
                     .rotationEffect(.degrees(-90))
                     .animation(Motion.tick, value: progress)
                 VStack(spacing: 2) {
-                    HeroNumber(remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
-                    Text(remaining != nil ? "left" : step.amountCaption ?? "at your pace")
+                    HeroNumber(isChangeover ? WorkoutView.clock(spent) : remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
+                    Text(isChangeover ? "so far" : remaining != nil ? "left" : step.amountCaption ?? "at your pace")
                         .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                 }
                 .padding(.horizontal, Metrics.space6)
@@ -270,6 +278,7 @@ private struct BlockFace: View {
 private struct WorkoutSummary: View {
     let plan: WorkoutPlan
     let minutes: Int
+    let results: [BlockResult]
     var onClose: () -> Void
 
     @Environment(AppModel.self) private var app
@@ -402,7 +411,7 @@ private struct WorkoutSummary: View {
         guard let session = plan.session else { onClose(); return }
         saving = true
         let request = CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: minutes,
-                                       rpe: feels[feel].1, painFlag: pain, notes: "")
+                                       rpe: feels[feel].1, painFlag: pain, notes: "", blockResults: results)
         Task {
             let ok = await app.plans.log(request)
             saving = false

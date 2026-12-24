@@ -10,37 +10,63 @@ import HyroxCore
 /// - Strength sets with no written rest get `setRestSeconds` between sets.
 ///   Running reps never get rest the plan didn't write.
 /// - A `changeRestSeconds` rest sits between two different exercises.
-struct WorkoutPlan: Identifiable {
-    struct Step: Identifiable, Hashable {
-        enum Kind: Hashable {
+/// - Simulations and run-and-station sessions have no such rest: the time
+///   between a run and a station is an open changeover, as in a race.
+/// - "1 km after each station" runs alternate with the stations above them.
+///
+/// Shared by the iPhone and the Watch app, so it only needs HyroxCore.
+public struct WorkoutPlan: Identifiable, Sendable {
+    public struct Step: Identifiable, Hashable, Sendable {
+        public enum Kind: Hashable, Sendable {
             /// The exercise itself.
             case work
             /// Recovery between reps of one exercise, as the plan wrote it.
             case recovery
             /// The breather between two exercises, or between strength sets.
             case rest
+            /// Getting from a run to a station or back (the roxzone): timed
+            /// upwards, until the person starts the next exercise.
+            case changeover
         }
 
-        var id: Int
-        var kind: Kind
+        public var id: Int
+        public var kind: Kind
         /// The exercise this step belongs to (0-based): one progress segment each.
-        var part: Int
+        public var part: Int
         /// Small tag above the ring ("Round 3 of 8", "Set 2 of 3", "Rest").
-        var tag: String
-        var title: String
-        var detail: String
+        public var tag: String
+        public var title: String
+        public var detail: String
         /// Planned length. Fills the ring, and the step moves on by itself at 0.
-        var seconds: Int?
+        public var seconds: Int?
         /// What to do when there's no clock: "10" over "reps", "1 km" over "distance".
-        var amount: String?
-        var amountCaption: String?
-        var isEasy: Bool
+        public var amount: String?
+        public var amountCaption: String?
+        public var isEasy: Bool
 
-        var isBreak: Bool { kind != .work }
+        /// The rep, set or round this is, from 1. Nil when there's only one.
+        public var round: Int?
+        /// What the plan asked for, saved with the step's time.
+        var dose = Dose()
+
+        public var isBreak: Bool { kind != .work }
+        /// Whether the step counts as doing its exercise (work, or the
+        /// recovery written into it).
+        public var isPartOfExercise: Bool { kind == .work || kind == .recovery }
+    }
+
+    /// The planned work of one step, as the server stores it.
+    struct Dose: Hashable, Sendable {
+        var blockId: UUID?
+        var exerciseId: String?
+        var reps: Int?
+        var distanceM: Int?
+        var loadKg: Double?
     }
 
     /// One exercise of the session, before it's split into reps.
     struct Part: Equatable {
+        var blockId: UUID?
         var label: String
         var exerciseId: String?
         var sets: Int?
@@ -54,7 +80,8 @@ struct WorkoutPlan: Identifiable {
 
         init(label: String, exerciseId: String? = nil, sets: Int? = nil, reps: Int? = nil, distanceM: Int? = nil,
              durationS: Int? = nil, loadKg: Double? = nil, targetPaceSKm: Int? = nil, targetRpe: Int? = nil,
-             notes: String? = nil) {
+             notes: String? = nil, blockId: UUID? = nil) {
+            self.blockId = blockId
             self.label = label
             self.exerciseId = exerciseId
             self.sets = sets
@@ -70,7 +97,7 @@ struct WorkoutPlan: Identifiable {
         init(_ b: PlanBlock) {
             self.init(label: b.label, exerciseId: b.exerciseId, sets: b.sets, reps: b.reps, distanceM: b.distanceM,
                       durationS: b.durationS, loadKg: b.loadKg, targetPaceSKm: b.targetPaceSKm,
-                      targetRpe: b.targetRpe, notes: b.notes)
+                      targetRpe: b.targetRpe, notes: b.notes, blockId: b.id)
         }
     }
 
@@ -81,21 +108,21 @@ struct WorkoutPlan: Identifiable {
     }
 
     /// The breather whenever the exercise changes.
-    static let changeRestSeconds = 30
+    public static let changeRestSeconds = 30
     /// Rest between strength sets when the plan doesn't say.
-    static let setRestSeconds = 60
+    public static let setRestSeconds = 60
 
-    var id: String
-    var title: String
-    var kind: TrainingKind
-    var targetMinutes: Int
+    public var id: String
+    public var title: String
+    public var kind: TrainingKind
+    public var targetMinutes: Int
     /// Exercise names, one per progress segment.
-    var parts: [String]
-    var steps: [Step]
+    public var parts: [String]
+    public var steps: [Step]
     /// The planned session the workout is logged against. Nil for the sample plan.
-    var session: PlannedSession?
+    public var session: PlannedSession?
 
-    init(session: PlannedSession) {
+    public init(session: PlannedSession) {
         id = session.id.uuidString
         title = session.title
         kind = session.kind
@@ -106,10 +133,10 @@ struct WorkoutPlan: Identifiable {
             parts = [Part(label: session.title, durationS: session.targetMinutes > 0 ? session.targetMinutes * 60 : nil)]
         }
         self.parts = parts.map(\.label)
-        steps = Self.steps(for: parts)
+        steps = Self.steps(for: parts, raceLike: Self.raceLikeTypes.contains(session.type))
     }
 
-    init(sample: SamplePlan.Session) {
+    public init(sample: SamplePlan.Session) {
         id = "sample-\(sample.id)"
         title = sample.title
         kind = sample.kind
@@ -126,45 +153,123 @@ struct WorkoutPlan: Identifiable {
 
     // MARK: Building the steps
 
-    static func steps(for parts: [Part]) -> [Step] {
+    /// Session types that flow like a race: no rest between exercises.
+    static let raceLikeTypes: Set<String> = ["hyrox_sim", "compromised_run"]
+
+    static func steps(for parts: [Part], raceLike: Bool = false) -> [Step] {
         var steps: [Step] = []
-        func add(_ kind: Step.Kind, _ part: Int, tag: String, title: String, detail: String, seconds: Int?,
-                 amount: String? = nil, caption: String? = nil, easy: Bool) {
-            steps.append(Step(id: steps.count, kind: kind, part: part, tag: tag, title: title, detail: detail,
-                              seconds: seconds, amount: amount, amountCaption: caption, isEasy: easy))
+        /// The gap before an exercise: a changeover inside race-like work, else a rest.
+        func gap(before i: Int, changeover: Bool) {
+            let p = parts[i]
+            if changeover {
+                steps.append(Step(id: steps.count, kind: .changeover, part: i, tag: "Changeover", title: "Changeover",
+                                  detail: "Go straight to \(p.label.lowercasedFirst).", seconds: nil,
+                                  amount: "Go", amountCaption: "when you're there", isEasy: true,
+                                  dose: Dose(blockId: p.blockId)))
+            } else {
+                steps.append(Step(id: steps.count, kind: .rest, part: i, tag: "Rest", title: "Breathe",
+                                  detail: "Shake it out and get ready for \(p.label.lowercased()).",
+                                  seconds: changeRestSeconds, isEasy: true))
+            }
+        }
+        func work(_ i: Int, round: Int, of rounds: Int, detail: String) {
+            let p = parts[i]
+            let (amount, caption) = Self.amount(p)
+            let tag = rounds > 1 ? "\(isCardio(p) || p.sets == nil ? "Round" : "Set") \(round) of \(rounds)"
+                                 : "Part \(i + 1) of \(parts.count)"
+            steps.append(Step(id: steps.count, kind: .work, part: i, tag: tag, title: p.label, detail: detail,
+                              seconds: p.durationS, amount: p.durationS == nil ? amount : nil,
+                              amountCaption: p.durationS == nil ? caption : nil, isEasy: isEasy(p.label),
+                              round: rounds > 1 ? round : nil,
+                              dose: Dose(blockId: p.blockId, exerciseId: p.exerciseId, reps: p.reps,
+                                         distanceM: p.distanceM, loadKg: p.loadKg)))
+        }
+        func detail(_ p: Part, _ notes: String) -> String {
+            [repDetail(p), PlainWords.clean(notes)].filter { !$0.isEmpty }.joined(separator: ". ")
         }
 
-        for (i, p) in parts.enumerated() {
-            if i > 0 {
-                add(.rest, i, tag: "Rest", title: "Breathe",
-                    detail: "Shake it out and get ready for \(p.label.lowercased()).",
-                    seconds: changeRestSeconds, easy: true)
+        var last: Int?
+        for unit in units(of: parts) {
+            let first = unit.stations.first ?? unit.main
+            if let last {
+                gap(before: first, changeover: raceLike && !isEasy(parts[last].label) && !isEasy(parts[first].label))
             }
+            last = unit.main
+            let p = parts[unit.main]
             let sets = max(1, p.sets ?? 1)
-            let easy = isEasy(p.label)
+
+            // Stations and runs in turn: station, run, next station, run.
+            if !unit.stations.isEmpty {
+                for k in 1...sets {
+                    if k > 1 { gap(before: unit.stations[(k - 1) % unit.stations.count], changeover: true) }
+                    let station = unit.stations[(k - 1) % unit.stations.count]
+                    work(station, round: k, of: sets, detail: detail(parts[station], parts[station].notes ?? ""))
+                    gap(before: unit.main, changeover: true)
+                    work(unit.main, round: k, of: sets, detail: repDetail(p))
+                }
+                continue
+            }
+
             let cardio = isCardio(p)
             let (recovery, notes) = splitRecovery(p.notes)
             let between: Recovery? = sets > 1
                 ? recovery ?? (cardio ? nil : Recovery(title: "Rest", seconds: setRestSeconds))
                 : nil
-            let (amount, caption) = Self.amount(p)
-            let detail = [repDetail(p), PlainWords.clean(notes)].filter { !$0.isEmpty }.joined(separator: ". ")
-
             for k in 1...sets {
-                let tag = sets > 1 ? "\(cardio ? "Round" : "Set") \(k) of \(sets)" : "Part \(i + 1) of \(parts.count)"
-                add(.work, i, tag: tag, title: p.label, detail: detail, seconds: p.durationS,
-                    amount: p.durationS == nil ? amount : nil, caption: p.durationS == nil ? caption : nil, easy: easy)
+                work(unit.main, round: k, of: sets, detail: detail(p, notes))
                 if k < sets, let between {
-                    let what = cardio ? "round" : "set"
-                    add(between.title == "Rest" ? .rest : .recovery, i,
-                        tag: "\(between.title == "Rest" ? "Rest" : "Recovery") \(k) of \(sets - 1)",
-                        title: between.title,
-                        detail: "Then \(what) \(k + 1) of \(sets).",
-                        seconds: between.seconds, easy: true)
+                    let isRest = between.title == "Rest"
+                    steps.append(Step(id: steps.count, kind: isRest ? .rest : .recovery, part: unit.main,
+                                      tag: "\(isRest ? "Rest" : "Recovery") \(k) of \(sets - 1)", title: between.title,
+                                      detail: "Then \(cardio ? "round" : "set") \(k + 1) of \(sets).",
+                                      seconds: between.seconds, isEasy: true))
                 }
             }
         }
         return steps
+    }
+
+    /// One exercise done on its own, or a run done after each of the
+    /// `stations` listed before it.
+    struct Unit: Equatable {
+        var stations: [Int] = []
+        var main: Int
+    }
+
+    /// Pairs "1 km after each station" with the stations above it. A block
+    /// list that doesn't fit (sets on the stations, or fewer runs than
+    /// stations) stays in the order written, so nothing is ever dropped.
+    static func units(of parts: [Part]) -> [Unit] {
+        var units: [Unit] = []
+        for (i, p) in parts.enumerated() {
+            var stations: [Int] = []
+            if followsStations(p) {
+                for j in stride(from: i - 1, through: 0, by: -1) {
+                    guard !isEasy(parts[j].label), !isRun(parts[j]), (parts[j].sets ?? 1) == 1,
+                          units.last?.main == j, units.last?.stations.isEmpty == true else { break }
+                    stations.insert(j, at: 0)
+                    units.removeLast()
+                }
+                if stations.count > (p.sets ?? 1) {
+                    units += stations.map { Unit(main: $0) }
+                    stations = []
+                }
+            }
+            units.append(Unit(stations: stations, main: i))
+        }
+        return units
+    }
+
+    static func followsStations(_ p: Part) -> Bool {
+        let text = "\(p.label) \(p.notes ?? "")".lowercased()
+        return isRun(p) && (p.sets ?? 1) > 1
+            && (text.contains("after each station") || text.contains("alternating the stations above"))
+    }
+
+    static func isRun(_ p: Part) -> Bool {
+        if let id = p.exerciseId?.lowercased() { return id == "run" || id.hasPrefix("run_") }
+        let words = p.label.lowercased().split { !$0.isLetter }
+        return isCardio(p) && words.contains { ["run", "runs", "running", "jog", "jogging", "km"].contains($0) }
     }
 
     /// One rep's dose, without the clock or count (those sit in the ring):
@@ -186,7 +291,7 @@ struct WorkoutPlan: Identifiable {
         return (nil, nil)
     }
 
-    static func distance(_ m: Int) -> String {
+    public static func distance(_ m: Int) -> String {
         m >= 1000 && m % 100 == 0 ? String(format: "%g km", Double(m) / 1000) : "\(m) m"
     }
 
@@ -264,5 +369,13 @@ struct WorkoutPlan: Identifiable {
         let l = text.lowercased()
         if l.contains("a minute") || l.contains("one minute") { return 60 }
         return nil
+    }
+}
+
+private extension String {
+    /// "Sled push" as "sled push", but "SkiErg" stays as it is.
+    var lowercasedFirst: String {
+        let word = prefix { $0 != " " }
+        return word.dropFirst().contains(where: \.isUppercase) ? self : prefix(1).lowercased() + dropFirst()
     }
 }

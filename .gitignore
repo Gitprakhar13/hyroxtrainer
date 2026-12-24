@@ -10,6 +10,7 @@ docs/screenshots/
 xcuserdata/
 DerivedData/
 .build/
+.build-watch/
 .swiftpm/
 *.xcuserstate
 ios/Config/Secrets.xcconfig

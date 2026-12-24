@@ -6,12 +6,14 @@ import PackageDescription
 
 let package = Package(
     name: "HyroxKit",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v17), .macOS(.v14), .watchOS(.v11)],
     products: [
         .library(name: "AppFeature", targets: ["AppFeature"]),
         .library(name: "AuthKit", targets: ["AuthKit"]),
         .library(name: "HyroxCore", targets: ["HyroxCore"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
+        // The workout's steps, clock and splits, shared with the Watch app.
+        .library(name: "WorkoutCore", targets: ["WorkoutCore"]),
         // Shared with the widget extension: the Live Activity's data and commands.
         .library(name: "WorkoutActivity", targets: ["WorkoutActivity"]),
     ],
@@ -34,13 +36,17 @@ let package = Package(
             ]
         ),
         // App shell: welcome, sample plan tabs, sign-in sheet.
-        .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem", "WorkoutActivity"]),
+        .target(name: "AppFeature", dependencies: ["AuthKit", "HyroxCore", "DesignSystem", "WorkoutActivity", "WorkoutCore"]),
+        // Turning a session into steps, the clock and the splits. Only needs
+        // HyroxCore, so the Watch app can use it without the sign-in SDKs.
+        .target(name: "WorkoutCore", dependencies: ["HyroxCore"]),
         // The lock screen workout (Live Activity): no other dependencies, so
         // the widget extension stays small.
         .target(name: "WorkoutActivity"),
         // Fixtures are real Core API responses (api/test/dump-fixtures.ts).
         .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "AuthKitTests", dependencies: ["AuthKit"]),
+        .testTarget(name: "WorkoutCoreTests", dependencies: ["WorkoutCore", "HyroxCore"]),
         .testTarget(name: "AppFeatureTests", dependencies: ["AppFeature", "HyroxCore"]),
     ],
     swiftLanguageModes: [.v5]
