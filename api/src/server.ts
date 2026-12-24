@@ -8,8 +8,13 @@ import { workerWaker } from "./worker.js";
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 
+const db = createPool(url);
+// A certificate that doesn't fit must stop this version from starting, so
+// Cloud Run keeps the running one.
+if (process.env.DATABASE_CA_CERT) await db.query("select 1");
+
 const app = createApp({
-  db: createPool(url),
+  db,
   verify: supabaseVerifier({
     supabaseUrl: process.env.SUPABASE_URL,
     jwtSecret: process.env.SUPABASE_JWT_SECRET,

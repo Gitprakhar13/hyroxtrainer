@@ -16,6 +16,7 @@ import { createApp } from "../src/app.js";
 import { appleRevoker } from "../src/apple.js";
 import { supabaseVerifier } from "../src/auth.js";
 import { createPool, type Db } from "../src/db.js";
+import { openRequest } from "../src/healthBox.js";
 
 const SECRET = "test-secret-at-least-32-characters-long";
 const engineDir = fileURLToPath(new URL("../../engine", import.meta.url));
@@ -762,6 +763,66 @@ describe("account", () => {
     );
     expect(events.rows).toEqual([]);
     expect((await call(bystander, "GET", "/v1/me")).body.display_name).toBe("Still here");
+  });
+});
+
+describe("health answers and the export", () => {
+  const KEY = "ab".repeat(32);
+  const answers = { constraints: { avoid_body_areas: ["knee"], intensity_cap: 7 }, athlete: { age: 34, weight_kg: 71 } };
+
+  it("encrypts health answers, reads them in both languages and drops the job's copy", async () => {
+    process.env.HEALTH_DATA_KEY = KEY;
+    try {
+      const u = await newUser();
+      await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
+      const created = await call(u, "POST", "/v1/plans", planBody(answers));
+      const queued = (await db.query("select payload::text as p from ops.jobs where id = $1", [created.body.job_id])).rows[0].p;
+      expect(queued).toContain("health_enc");
+      expect(queued).not.toMatch(/knee|athlete/);
+      runWorker();
+      const { rows } = await db.query("select id, request from plans.plans where user_id = $1", [u.id]);
+      expect(rows).toHaveLength(1);
+      expect(Object.keys(rows[0].request)).toEqual(expect.not.arrayContaining(["athlete", "constraints"]));
+      expect(openRequest(rows[0].request, u.id)).toMatchObject(answers);
+      // Another person's id doesn't open it.
+      expect(() => openRequest(rows[0].request, randomUUID())).toThrow();
+      await db.query("select ops.purge_expired()");
+      const job = (await db.query("select payload from ops.jobs where id = $1", [created.body.job_id])).rows[0].payload;
+      expect(Object.keys(job).sort()).toEqual(["goal_id", "name"]);
+
+      // What the person downloads is readable, and only theirs.
+      await call(u, "POST", "/v1/logs", { completed_at: new Date().toISOString(), status: "completed", kind: "run",
+        duration_minutes: 30, notes: "mine", block_results: [{ distance_m: 1000, duration_s: 300 }] }, { "idempotency-key": "k1" });
+      const mine = await call(u, "GET", "/v1/me/export");
+      expect(mine.status).toBe(200);
+      expect(mine.body.plans[0].answers).toMatchObject(answers);
+      expect(mine.body.plans[0].phases.length).toBeGreaterThan(0);
+      expect(mine.body.workouts).toEqual([expect.objectContaining({ notes: "mine", block_results: [expect.objectContaining({ distance_m: 1000 })] })]);
+      expect(mine.body.consents).toEqual([expect.objectContaining({ scope: "health_data" })]);
+      const other = await newUser();
+      const theirs = (await call(other, "GET", "/v1/me/export")).body;
+      expect([theirs.plans, theirs.workouts, theirs.consents]).toEqual([[], [], []]);
+      expect(theirs.account.id).toBe(other.id);
+    } finally {
+      delete process.env.HEALTH_DATA_KEY;
+    }
+  });
+
+  it("serves the policies without signing in", async () => {
+    const page = await createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }) }).request("/privacy");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('href="/health-privacy"');
+    expect((await app.request("/health-privacy")).headers.get("content-type")).toContain("text/html");
+    // The contact address is a setting of the server.
+    process.env.CONTACT_EMAIL = "privacy@example.com";
+    try {
+      const own = createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }) });
+      for (const path of ["/privacy", "/health-privacy"]) {
+        expect(await (await own.request(path)).text()).toContain('href="mailto:privacy@example.com"');
+      }
+    } finally {
+      delete process.env.CONTACT_EMAIL;
+    }
   });
 });
 

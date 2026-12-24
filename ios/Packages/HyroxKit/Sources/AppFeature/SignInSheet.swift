@@ -85,6 +85,7 @@ struct SignInSheet: View {
             .foregroundStyle(Palette.accentText)
             .frame(minHeight: 44)
             .padding(.top, Metrics.space2)
+            PolicyLinks()
         }
         .padding(Metrics.space5)
         .foregroundStyle(Palette.textPrimary)

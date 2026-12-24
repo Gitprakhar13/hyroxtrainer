@@ -229,6 +229,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         }
         serverLogs.removeAll { $0.id == id }
     }
+    func exportData() async throws -> Data { try check(); return Data("{}".utf8) }
     func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog {
         try check()
         let i = serverLogs.firstIndex { $0.id == id }!
@@ -510,6 +511,29 @@ final class PlanStoreTests: XCTestCase {
         let gone = await store.deleteLog(second)
         XCTAssertTrue(gone)
         XCTAssertTrue(store.history.isEmpty)
+    }
+
+    func testOnlyUnsentWorkoutsAreBackedUp() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cache = PlanCache(directory: dir)
+        for name in ["fitness", "pending-logs"] {
+            cache.save(["x"], name)
+            cache.save(["y"], name)
+        }
+        func excluded(_ name: String) throws -> Bool? {
+            try dir.appendingPathComponent("\(name).json").resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        }
+        XCTAssertEqual(try excluded("fitness"), true)
+        XCTAssertEqual(try excluded("pending-logs"), false)
+    }
+
+    func testDownloadingMyData() async throws {
+        let api = FakeAPI()
+        let profile = ProfileModel(api: api)
+        let file = try await profile.exportData()
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(try Data(contentsOf: file), Data("{}".utf8))
     }
 
     func testHidingAWorkoutFromFollowers() async {

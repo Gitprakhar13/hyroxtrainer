@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { tx, type Db, type Tx } from "../db.js";
 import { ApiError, notFound } from "../errors.js";
+import { sealRequest } from "../healthBox.js";
 import { loadPlanTree, ownPlan, PLAN_COLUMNS } from "../planTree.js";
 
 const isoDate = z.iso.date();
@@ -171,7 +172,7 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
       const { rows: job } = await q.query(
         `insert into ops.jobs (kind, user_id, payload, idempotency_key)
          values ('plan.generate', $1, $2, $3) returning id`,
-        [userId, { goal_id: goalId, name, request }, jobKey],
+        [userId, { goal_id: goalId, name, request: sealRequest(request, userId) }, jobKey],
       );
       return { job_id: job[0].id as string, goal_id: goalId };
     });

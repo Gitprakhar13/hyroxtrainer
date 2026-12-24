@@ -169,6 +169,20 @@ public final class ProfileModel {
         return ok
     }
 
+    /// "Download My Data": everything the server has, in a file to save or
+    /// share. The caller removes the file afterwards.
+    public func exportData() async throws -> URL {
+        guard let api else { throw CoreAPIError.notConfigured }
+        let data = try await api.exportData()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("HyroxTrainer data.json")
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+        return url
+    }
+
     public func reset() {
         me = nil
         photo = nil

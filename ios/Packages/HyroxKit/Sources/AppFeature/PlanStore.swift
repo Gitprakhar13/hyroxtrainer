@@ -608,6 +608,15 @@ public struct PlanCache: Sendable {
         #else
         try? data.write(to: url, options: .atomic)
         #endif
+        // Copies of what the server has (health numbers too) stay out of
+        // iCloud backups. Workouts it doesn't have yet are the only copy, so
+        // those are backed up. Set after each write: writing replaces the file.
+        if name != "pending-logs" {
+            var file = url
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? file.setResourceValues(values)
+        }
     }
 
     public func remove(_ name: String) {
