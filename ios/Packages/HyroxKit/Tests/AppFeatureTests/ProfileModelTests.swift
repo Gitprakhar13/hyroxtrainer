@@ -96,6 +96,28 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertNil(app.plans.activePlan)
     }
 
+    func testDeleteDisconnectsAppleFirstAndGoesOnIfThatFails() async {
+        for fails in [false, true] {
+            let api = FakeAPI()
+            api.appleFails = fails
+            let app = AppModel.preview(user: AuthUser(id: UUID(), isGuest: false, providers: [.apple]), api: api)
+            await app.start()
+            let deleted = await app.deleteAccount(appleCode: "code-1")
+            XCTAssertTrue(deleted)
+            XCTAssertEqual(api.calls.filter { $0 == "revokeApple:code-1" || $0 == "deleteAccount" }, ["revokeApple:code-1", "deleteAccount"])
+        }
+    }
+
+    func testAGuestCanDeleteTheirData() async {
+        let api = FakeAPI()
+        let app = AppModel.preview(user: AuthUser(id: UUID(), isGuest: true), api: api)
+        await app.start()
+        let deleted = await app.deleteAccount()
+        XCTAssertTrue(deleted)
+        XCTAssertTrue(api.deleted)
+        XCTAssertEqual(app.auth.state, .noAccount)
+    }
+
     func testAFailedDeleteKeepsThePersonSignedIn() async {
         let api = FakeAPI()
         let user = AuthUser(id: UUID(), isGuest: false, providers: [.google])

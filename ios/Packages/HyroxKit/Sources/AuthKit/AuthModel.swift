@@ -36,9 +36,14 @@ public final class AuthModel {
 
     private let backend: any AuthBackend
     private let onChange: @MainActor (AuthUser?) -> Void
+    private let leaveGuest: @MainActor () async -> Void
 
-    public init(backend: any AuthBackend, onChange: @escaping @MainActor (AuthUser?) -> Void = { _ in }) {
+    /// `leaveGuest` tells the server that the current guest is being left
+    /// behind. It runs while the guest is still signed in.
+    public init(backend: any AuthBackend, onChange: @escaping @MainActor (AuthUser?) -> Void = { _ in },
+                leaveGuest: @escaping @MainActor () async -> Void = {}) {
         self.backend = backend
+        self.leaveGuest = leaveGuest
         self.onChange = onChange
     }
 
@@ -79,6 +84,7 @@ public final class AuthModel {
                     if guestHasWork {
                         self.pendingSwitch = credential
                     } else {
+                        await self.leaveGuest()
                         self.apply(try await self.backend.signIn(credential))
                     }
                 }
@@ -89,13 +95,16 @@ public final class AuthModel {
     }
 
     /// The person chose to sign in to their existing account instead of
-    /// keeping the guest. The server keeps the guest's data for 30 days.
+    /// keeping the guest. The server deletes the guest after 30 days.
     /// The sheet passes the credential it showed, because closing the alert
     /// can clear `pendingSwitch` before this runs.
     public func confirmSwitch(_ credential: IDTokenCredential? = nil) async {
         guard let credential = credential ?? pendingSwitch else { return }
         pendingSwitch = nil
-        await perform { self.apply(try await self.backend.signIn(credential)) }
+        await perform {
+            if self.state.user?.isGuest == true { await self.leaveGuest() }
+            self.apply(try await self.backend.signIn(credential))
+        }
     }
 
     public func cancelSwitch() {
