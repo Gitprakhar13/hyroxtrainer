@@ -104,6 +104,17 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 16' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
+      # The first launch on a cold simulator can take over a minute, which the
+      # tests report as "does not have a process ID". Do it before they start.
+      - name: Warm up the simulator
+        working-directory: ios
+        run: |
+          xcrun simctl boot 'iPhone 16' || true
+          xcrun simctl bootstatus 'iPhone 16' -b
+          xcrun simctl install 'iPhone 16' build/Build/Products/Debug-iphonesimulator/HyroxTrainer.app
+          xcrun simctl launch 'iPhone 16' com.hyroxtrainer.app
+          sleep 20
+          xcrun simctl terminate 'iPhone 16' com.hyroxtrainer.app || true
       # Fails when a screen needs more taps or swipes than its target.
       - name: Usability KPIs
         working-directory: ios
