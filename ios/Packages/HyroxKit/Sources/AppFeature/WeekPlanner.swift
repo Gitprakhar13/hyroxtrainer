@@ -1,6 +1,7 @@
 import DesignSystem
 import HyroxCore
 import SwiftUI
+import WorkoutCore
 
 /// One day in the week strip and its card.
 struct DayPlan: Identifiable, Equatable {
