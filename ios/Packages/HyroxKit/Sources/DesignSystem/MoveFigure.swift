@@ -6,7 +6,7 @@ import SwiftUI
 /// near side brand blue. Stops on the first pose with Reduce Motion.
 public struct MoveFigure: View {
     public enum Move: String, CaseIterable, Sendable {
-        case run, skierg, sledPush, row, wallBall, lunge, burpee, carry
+        case run, skierg, sledPush, row, wallBall, squat, goblet, press, lunge, burpee, carry
 
         /// The figure for an exercise in the catalog, if there is a close one.
         public init?(exerciseID: String?) {
@@ -15,7 +15,10 @@ public struct MoveFigure: View {
             case "skierg", "lat_pulldown": self = .skierg
             case "sled_push", "sled_pull", "leg_press": self = .sledPush
             case "row", "cable_row", "bent_over_row": self = .row
-            case "wall_balls", "goblet_squat", "back_squat", "db_thruster", "wall_sit", "push_press": self = .wallBall
+            case "wall_balls": self = .wallBall
+            case "back_squat": self = .squat
+            case "goblet_squat": self = .goblet
+            case "db_thruster", "push_press", "db_press": self = .press
             case "sandbag_lunges", "walking_lunge", "split_squat", "bulgarian_split_squat", "step_up": self = .lunge
             case "burpee_broad_jump", "burpee", "box_jump": self = .burpee
             case "farmers_carry", "farmer_hold", "suitcase_hold", "plate_pinch": self = .carry
@@ -30,6 +33,9 @@ public struct MoveFigure: View {
             case .sledPush: "Sled push: lean in, drive with the legs"
             case .row: "Rowing: legs, then lean back, then arms"
             case .wallBall: "Wall balls: squat, then drive the ball up"
+            case .squat: "Back squat: bar on your back, sit down, stand up"
+            case .goblet: "Goblet squat: weight at your chest, sit down, stand up"
+            case .press: "Press: bend your legs, then drive the weight overhead"
             case .lunge: "Lunges: step and lower the back knee"
             case .burpee: "Burpee broad jumps: drop, then jump forward"
             case .carry: "Farmers carry: tall chest, quick steps"
@@ -115,7 +121,15 @@ public struct MoveFigure: View {
             let c = Pose(bx: 4, by: 18, t: -25, ua1: -80, ua2: -80, th1: -125, sh1: 115, th2: -125, sh2: 115)
             let f = Pose(bx: -10, by: 18, t: 25, ua1: 25, fa1: -120, ua2: 25, fa2: -120, th1: -92, sh1: 4, th2: -92, sh2: 4)
             return Spec(duration: 1.6, frames: [(0, c), (40, f), (55, f), (100, c)])
-        case .wallBall:
+        case .squat:
+            let down = Pose(by: 13, t: -24, ua1: 25, fa1: -160, ua2: 25, fa2: -160, th1: -60, sh1: 120, th2: -60, sh2: 120)
+            let up = Pose(ua1: 25, fa1: -160, ua2: 25, fa2: -160)
+            return Spec(duration: 2.0, frames: [(0, up), (40, down), (55, down), (90, up), (100, up)])
+        case .goblet:
+            let down = Pose(by: 13, t: -12, ua1: -20, fa1: -115, ua2: -20, fa2: -115, th1: -60, sh1: 120, th2: -60, sh2: 120)
+            let up = Pose(ua1: -20, fa1: -115, ua2: -20, fa2: -115)
+            return Spec(duration: 2.0, frames: [(0, up), (40, down), (55, down), (90, up), (100, up)])
+        case .wallBall, .press:
             let sq = Pose(by: 13, t: -20, ua1: -35, fa1: -110, ua2: -35, fa2: -110, th1: -60, sh1: 120, th2: -60, sh2: 120)
             let st = Pose(ua1: -170, fa1: -5, ua2: -170, fa2: -5)
             return Spec(duration: 1.4, frames: [(0, sq), (40, st), (55, st), (100, sq)])
@@ -193,11 +207,17 @@ public struct MoveFigure: View {
         body.translateBy(x: pose.bx, y: pose.by)
         leg(body, pose.th1, pose.sh1, far)
         let torso = rotated(body, pose.t, about: 50, 60)
-        arm(torso, pose.ua1, pose.fa1, far, weight: move == .carry)
+        let holdsWeights = move == .carry || move == .goblet || move == .press
+        arm(torso, pose.ua1, pose.fa1, far, weight: holdsWeights)
         line(torso, 50, 60, 50, 36, near, 8)
         torso.fill(Path(ellipseIn: CGRect(x: 43, y: 19, width: 14, height: 14)), with: .color(near))
         if move == .lunge { rect(torso, 38, 31, 24, 9, r: 4, teal) }
-        arm(torso, pose.ua2, pose.fa2, near, weight: move == .carry)
+        arm(torso, pose.ua2, pose.fa2, near, weight: holdsWeights)
+        if move == .squat {
+            // The bar from its end: a plate behind the shoulders.
+            torso.fill(Path(ellipseIn: CGRect(x: 34, y: 25, width: 20, height: 20)), with: .color(teal))
+            torso.fill(Path(ellipseIn: CGRect(x: 42, y: 33, width: 4, height: 4)), with: .color(prop))
+        }
         leg(body, pose.th2, pose.sh2, near)
         if move == .wallBall {
             // The ball rides up with the throw (CSS wb-ball keyframes).

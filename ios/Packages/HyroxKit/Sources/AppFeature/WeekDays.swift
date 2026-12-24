@@ -45,7 +45,7 @@ enum WeekDays {
     /// What was logged, waiting to sync, done or skipped; nil while still to do.
     static func status(of session: PlannedSession, app: AppModel) -> String? {
         if let log = app.plans.today?.log(for: session) {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) minutes" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
+            return "\(log.status.label)\(log.durationMinutes.map { " · \(counted($0, "minute"))" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
         if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) { return "Done · syncs when you're online" }
         if app.plans.isLogged(session.id) { return "Done" }

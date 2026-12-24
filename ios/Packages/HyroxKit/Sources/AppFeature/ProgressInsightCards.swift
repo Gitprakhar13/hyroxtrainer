@@ -327,7 +327,7 @@ struct StationsInsightCard: View {
                 Text(insights.practiceCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
                 PracticeRadar(practice: insights.practice).frame(maxWidth: .infinity)
                 if !summary.hasStationData {
-                    Text("Add a 5 km time below and this card can also show estimated time per station against your goal.")
+                    Text("Add your 5 km time at the top of this page and this card can also show estimated time per station against your goal.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

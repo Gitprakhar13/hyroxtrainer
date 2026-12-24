@@ -79,8 +79,8 @@ struct ProfileView: View {
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: Metrics.space2) {
-                    stat(weeksIn, "weeks in", delay: 0.2)
-                    stat("\(done)", "sessions", delay: 0.26)
+                    stat(weeksIn, weeksIn == "1" ? "week in" : "weeks in", delay: 0.2)
+                    stat("\(done)", done == 1 ? "session" : "sessions", delay: 0.26)
                     stat(predicted, "predicted", delay: 0.32)
                 }
             }

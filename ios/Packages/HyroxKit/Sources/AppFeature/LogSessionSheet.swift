@@ -42,7 +42,7 @@ struct LogSessionSheet: View {
                     .pickerStyle(.segmented)
                 }
                 if status != .skipped {
-                    Section { Stepper("\(minutes) minutes", value: $minutes, in: 1...300, step: 5) }
+                    Section { Stepper(counted(minutes, "minute"), value: $minutes, in: 1...300, step: 5) }
                     Section("How did it feel?") {
                         FeelPicker(feel: $feel)
                             .listRowInsets(EdgeInsets())

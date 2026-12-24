@@ -278,7 +278,7 @@ public extension ProgressSummary {
                            phaseDone: Bool, allStations: Bool) -> [Badge] {
         [
             Badge(id: "first", title: "First workout", symbol: "figure.run", earned: anyWorkout),
-            Badge(id: "stations", title: "First station day", symbol: "flag.checkered", earned: anyStations),
+            Badge(id: "stations", title: "Station day", symbol: "flag.checkered", earned: anyStations),
             Badge(id: "streak", title: "4-week streak", symbol: "calendar", earned: streak >= 4),
             Badge(id: "phase", title: "\(phaseName) complete", symbol: "star.fill", earned: phaseDone),
             Badge(id: "allStations", title: "All 8 on pace", symbol: "trophy.fill", earned: allStations),

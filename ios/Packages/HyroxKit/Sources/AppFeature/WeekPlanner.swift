@@ -46,7 +46,7 @@ struct DaySession: Identifiable, Equatable {
     /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
     var summary: String {
         if isSkipped { return "Skipped" }
-        var parts = minutes > 0 ? ["\(minutes) minutes"] : []
+        var parts = minutes > 0 ? [counted(minutes, "minute")] : []
         if let status {
             // What was logged already has its own minutes.
             guard status == "Done" else { return status }
@@ -274,7 +274,7 @@ struct SessionSteps: View {
     }
 }
 
-/// Move, Skip and With a Friend under a session: small secondary capsules.
+/// Move, Skip and Invite under a session: small secondary capsules.
 struct SessionActions: View {
     var canInvite = false
     var onAction: (SessionSheet.Mode) -> Void
@@ -284,7 +284,8 @@ struct SessionActions: View {
             Button { onAction(.move) } label: { Label("Move", systemImage: "calendar") }
             Button { onAction(.skip) } label: { Label("Skip", systemImage: "forward.fill") }
             if canInvite {
-                Button { onAction(.invite) } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
+                Button { onAction(.invite) } label: { Label("Invite", systemImage: "figure.2.arms.open") }
+                    .accessibilityLabel("Invite a friend")
                     .accessibilityHint("Invite a training partner to this session")
             }
         }
@@ -333,7 +334,7 @@ struct WeekPlanner: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
     var onLog: ((String) -> Void)? = nil
-    /// Move, Skip or With a Friend for a session.
+    /// Move, Skip or Invite for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
     /// Start Workout on the hero scrolled off the top, or came back.
@@ -466,7 +467,7 @@ struct WeekPlanner: View {
     }
 
     /// Under the hero: every exercise in full, why it's in the plan, log and
-    /// Move, Skip, With a Friend.
+    /// Move, Skip, Invite.
     private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
         Card(padding: 0) {
             VStack(alignment: .leading, spacing: Metrics.space3) {
@@ -577,7 +578,7 @@ struct SessionHeader: View {
 
     private var meta: String {
         var parts = [kind.label]
-        if minutes > 0 { parts.append("\(minutes) minutes") }
+        if minutes > 0 { parts.append(counted(minutes, "minute")) }
         if exercises > 1 { parts.append("\(exercises) exercises") }
         return parts.joined(separator: " · ")
     }

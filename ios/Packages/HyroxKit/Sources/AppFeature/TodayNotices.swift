@@ -44,7 +44,7 @@ struct TodayNotices: View {
                     }
                     ForEach(Array(invites.enumerated()), id: \.element.id) { i, invite in
                         if i > 0 || coach.readiness != nil || suggestion != nil || coach.canOffer { divider }
-                        row("\(invite.headline): \(invite.title)", symbol: "person.2.fill", color: Palette.tealText) {
+                        row(invite.headline, symbol: "person.2.fill", color: Palette.tealText) {
                             opened = .invite(invite.id)
                         }
                     }

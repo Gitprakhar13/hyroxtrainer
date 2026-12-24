@@ -130,6 +130,9 @@ struct StationRadar: View {
     private static let low = 0.5, high = 1.15
     static var goalLevel: Double { (1 - low) / (high - low) }
 
+    /// The labels beside the chart are wide, so they sit further out.
+    private static func labelGap(_ i: Int) -> CGFloat { i == 2 || i == 6 ? 40 : i % 2 == 0 ? 20 : 30 }
+
     static func level(_ score: Double?) -> Double {
         guard let score else { return 0.04 }
         return min(1, max(0.04, (score - low) / (high - low)))
@@ -170,7 +173,7 @@ struct StationRadar: View {
                     .opacity(shown ? 1 : 0)
                     .accessibilityHidden(true)
 
-                let l = RadarPolygon.point(s.index, count: 8, radius: radius + (s.index % 2 == 0 ? 20 : 30), center: center)
+                let l = RadarPolygon.point(s.index, count: 8, radius: radius + Self.labelGap(s.index), center: center)
                 Button { onSelect(s.index) } label: {
                     Text(Self.short[safe: s.index] ?? s.name)
                         .font(Typo.caption)
@@ -409,7 +412,7 @@ struct HistoryCard: View {
 
     var body: some View {
         SectionCard(title: "History",
-                    detail: logs.isEmpty ? nil : "\(logs.filter { $0.status != .skipped }.count) workouts") {
+                    detail: logs.isEmpty ? nil : counted(logs.filter { $0.status != .skipped }.count, "workout")) {
             if waiting > 0 {
                 Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
@@ -499,7 +502,7 @@ struct HistoryCard: View {
         VStack(alignment: .leading, spacing: Metrics.space2) {
             fact("Finished", log.completedAt.formatted(date: .complete, time: .shortened))
             if let minutes = log.durationMinutes {
-                fact("Time", session.map { "\(minutes) minutes, \($0.targetMinutes) planned" } ?? "\(minutes) minutes")
+                fact("Time", session.map { "\(counted(minutes, "minute")), \($0.targetMinutes) planned" } ?? counted(minutes, "minute"))
             }
             if let level = log.rpe { fact("Effort", "\(Effort.word(level)), \(level) of 10") }
             if log.painFlag { fact("Pain", "You noted pain or an injury") }
@@ -526,7 +529,7 @@ struct HistoryCard: View {
     private func subtitle(_ log: WorkoutLog) -> String {
         var parts = [log.completedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())]
         if log.status != .completed { parts.append(log.status.label) }
-        if let m = log.durationMinutes { parts.append("\(m) minutes") }
+        if let m = log.durationMinutes { parts.append(counted(m, "minute")) }
         return parts.joined(separator: " · ")
     }
 }

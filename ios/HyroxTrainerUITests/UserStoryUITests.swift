@@ -183,7 +183,7 @@ final class UserStoryUITests: XCTestCase {
         row.tap()
         button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
-        XCTAssertFalse(buttonContaining("next week").waitForExistence(timeout: 2), "never offers a next-week day")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "next week")).firstMatch.waitForExistence(timeout: 2), "never offers a next-week day")
     }
 
     // MARK: TODAY: the week strip and its drop card
@@ -218,7 +218,7 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 8))
         line.tap()
         button("I'm In").tap()
-        XCTAssertTrue(button("I'm In").waitForNonExistence(timeout: 5), "answering closes the sheet")
+        XCTAssertTrue(app.buttons["I'm In"].waitForNonExistence(timeout: 5), "answering closes the sheet")
     }
 
     func testStartAndFinishAWorkoutLogsIt() {
@@ -227,9 +227,9 @@ final class UserStoryUITests: XCTestCase {
         buttonContaining("Start Workout").tap()
         button("End workout").tap()
         button("Finish and Log It").tap()
-        XCTAssertTrue(text("Workout done!").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("PART DONE").waitForExistence(timeout: 5), "ended on the first exercise, so it says so")
         button("Save Workout").tap()
-        XCTAssertTrue(text("Done").waitForExistence(timeout: 8), "today's session shows as done")
+        XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8), "today's session shows what was logged")
         XCTAssertFalse(buttonContaining("Start Workout").exists, "a done session can't be started again")
     }
 
