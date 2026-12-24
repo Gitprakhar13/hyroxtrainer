@@ -73,7 +73,7 @@ struct RemindersSheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .closeButton { dismiss() }
         }
         .presentationDetents([.large])
         .task { await reminders.reschedule(force: true) }

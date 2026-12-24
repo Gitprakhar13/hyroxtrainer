@@ -300,7 +300,7 @@ struct CoachConsentSheet: View {
                     }
                     .navigationTitle("Health Data Terms")
                     .navigationBarTitleDisplayModeInlineIfAvailable()
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFull = false } } }
+                    .closeButton { showFull = false }
                 }
             }
         }

@@ -47,10 +47,7 @@ struct FriendsPreview: View {
     var body: some View {
         Screen(title: "Friends") {
             Button { invite() } label: {
-                Image(systemName: "plus").font(Typo.headline)
-                    .frame(width: 36, height: 36)
-                    .foregroundStyle(Palette.onAccent)
-                    .background(Palette.accent, in: Circle())
+                HeaderIcon("plus")
             }
             .accessibilityLabel("Invite a friend")
         } content: {

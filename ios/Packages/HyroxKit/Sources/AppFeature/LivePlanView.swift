@@ -25,11 +25,7 @@ struct LivePlanView: View {
         let week = plan.weeks.first { $0.number == number }
         Screen(title: "Plan", eyebrow: [plan.name, app.plans.today?.plan?.daysToRace.map(TodayHeader.countdown)].compactMap { $0 }.joined(separator: " · ")) {
             Button { showPlans = true } label: {
-                Image(systemName: "rectangle.stack.fill")
-                    .font(Typo.subheadStrong)
-                    .frame(width: 36, height: 36)
-                    .foregroundStyle(Palette.accentText)
-                    .background(Palette.blueTint, in: Circle())
+                HeaderIcon("rectangle.stack.fill")
             }
             .accessibilityLabel("My plans")
         } content: {
@@ -145,7 +141,7 @@ struct PlansListSheet: View {
             .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("My Plans")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .closeButton { dismiss() }
             .confirmationDialog(
                 pendingDelete.map { "Delete \($0.name)?" } ?? "Delete plan?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -183,8 +179,8 @@ struct PlansListSheet: View {
                 Pill.onTrack("Active")
             } else {
                 Button(plan.status == .draft ? "Start" : "Switch") { switchTo(plan) }
-                    .buttonStyle(.bordered)
-                    .tint(Palette.accent)
+                    .buttonStyle(.secondarySmall)
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)

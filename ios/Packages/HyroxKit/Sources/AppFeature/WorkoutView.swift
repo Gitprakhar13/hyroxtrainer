@@ -296,13 +296,11 @@ private struct WorkoutSummary: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var feel = 1
+    @State private var feel = Feel.justRight
     @State private var pain = false
     @State private var saving = false
     @State private var shown = false
     @State private var saved = 0
-
-    private let feels = [("Easy", 4), ("Just right", 6), ("Hard", 8)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -328,17 +326,7 @@ private struct WorkoutSummary: View {
             Card {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
                     Text("How did it feel?").font(Typo.headline)
-                    HStack(spacing: Metrics.space2) {
-                        ForEach(feels.indices, id: \.self) { i in
-                            Button(feels[i].0) { withAnimation(Motion.snappy) { feel = i } }
-                                .font(Typo.subheadStrong)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(feel == i ? Palette.accentText : Palette.textPrimary)
-                                .background(feel == i ? Palette.blueTint : Palette.card, in: Capsule())
-                                .overlay(Capsule().stroke(feel == i ? Palette.accent : Palette.fill, lineWidth: 2))
-                                .accessibilityAddTraits(feel == i ? .isSelected : [])
-                        }
-                    }
+                    FeelPicker(feel: $feel)
                     Button(pain ? "Pain noted. Your check-in will suggest easing off." : "Something hurt? Tell us") {
                         pain.toggle()
                     }
@@ -424,7 +412,7 @@ private struct WorkoutSummary: View {
         guard let session = plan.session else { onClose(); return }
         saving = true
         let request = CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: minutes,
-                                       rpe: feels[feel].1, painFlag: pain, notes: "", blockResults: results)
+                                       rpe: feel.effort, painFlag: pain, notes: "", blockResults: results)
         Task {
             let ok = await app.plans.log(request)
             saving = false

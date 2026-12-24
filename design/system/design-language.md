@@ -84,6 +84,9 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
 - **List row:** a small card (`radius-row`) with a 40 pt icon well, title, detail and a trailing value or chevron.
+- **Header button:** one 36 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
+- **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
+- **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
 - **Exercise row:** one design everywhere (Today, Plan, session sheet): 40 pt figure, name, its numbers on one 15 point line ("4 sets · 8 reps · 40 kg"), a one-line note. A tap opens the full note, the effort and how-to.
 - **Chip:** 32 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.

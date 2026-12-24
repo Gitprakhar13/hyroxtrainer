@@ -3,8 +3,8 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Profile (V4): who you are and your training so far on a gradient card,
-/// ways to sharpen the plan, and account rows.
+/// Profile (V4): who you are and your training so far on the hero card, then
+/// one list of settings, with Delete Account by itself at the very end.
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
     /// Off sends RootView back to Welcome (for guests and after Sign Out).
@@ -12,6 +12,7 @@ struct ProfileView: View {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @State private var editing = false
     @State private var confirmDelete = false
+    @State private var confirmSignOut = false
     @State private var confirmUnsent = false
     @State private var privacy = false
     @State private var remindersOpen = false
@@ -22,9 +23,7 @@ struct ProfileView: View {
             EmptyView()
         } content: {
             hero.riseIn()
-            sharpen.riseIn(delay: 0.16)
-            appearanceRow
-            account
+            account.riseIn(delay: 0.16)
             if let problem = app.configProblem {
                 Card(background: Palette.dangerTint) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
@@ -34,6 +33,7 @@ struct ProfileView: View {
             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity)
+            deleteAccount
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
@@ -68,7 +68,7 @@ struct ProfileView: View {
                 }
                 HStack(spacing: Metrics.space2) {
                     stat(weeksIn, "weeks in", delay: 0.2)
-                    stat("\(done)", "sessions done", delay: 0.26)
+                    stat("\(done)", "sessions", delay: 0.26)
                     stat(predicted, "predicted", delay: 0.32)
                 }
             }
@@ -78,7 +78,7 @@ struct ProfileView: View {
     private func stat(_ value: String, _ label: String, delay: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(Typo.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+            Text(label).font(Typo.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Palette.onHeroSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.space3)
@@ -86,55 +86,18 @@ struct ProfileView: View {
         .popIn(delay: delay)
     }
 
-    // MARK: Sharpen your plan
+    // MARK: 5 km time
 
-    private func sharpenRow(_ item: (String, String, String, Color, Color), pill: Pill) -> some View {
-        HStack(spacing: Metrics.space3) {
-            IconTile(item.2, color: item.3, tint: item.4, size: 34)
-            Text(item.0).font(Typo.subheadStrong).lineLimit(1).minimumScaleFactor(0.8)
-            Spacer()
-            pill
-        }
-        .padding(.horizontal, Metrics.space3)
-        .frame(minHeight: 44)
-        .tileBackground()
-        .contentShape(Rectangle())
-    }
-
-    private var sharpen: some View {
-        let items: [(String, String, String, Color, Color)] = [
-            ("Add past race splits", "Biggest boost", "chart.line.uptrend.xyaxis", Palette.accentText, Palette.blueTint),
-            ("Recent 5K time", "Run paces", "stopwatch", Palette.tealText, Palette.tealTint),
-            ("Pick your home gym", "Find friends", "mappin.and.ellipse", Palette.stationsKind, Palette.stationsTint),
-        ]
-        return Card {
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                HStack(spacing: Metrics.space3) {
-                    ZStack {
-                        Circle().stroke(Palette.fill, lineWidth: 7)
-                        DrawnArc(fraction: app.plans.hasOwnPlan ? 0.34 : 0.1, color: Palette.accent, lineWidth: 7, delay: 0.26)
-                    }
-                    .frame(width: 50, height: 50)
-                    .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sharpen your plan").font(Typo.headline)
-                        Text(app.plans.activePlan == nil ? "Each one makes your paces more exact. Coming soon." : "Each one makes your paces more exact. Splits and gym are coming soon.").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                ForEach(items, id: \.0) { item in
-                    if item.0 == "Recent 5K time", app.plans.activePlan != nil {
-                        let fiveK = app.plans.activePlan?.benchmarks?.fiveKmS
-                        Button { fiveKOpen = true } label: {
-                            sharpenRow(item, pill: Pill(fiveK.map { Pace.format($0) } ?? "Add", symbol: fiveK == nil ? "plus" : "pencil",
-                                                        foreground: item.3, background: item.4))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Sets the 5 km time your race prediction uses")
-                    } else {
-                        sharpenRow(item, pill: Pill(item.1, foreground: item.3, background: item.4))
-                    }
-                }
+    /// Sets the paces and the race prediction, so only with a plan.
+    @ViewBuilder
+    private var fiveKRow: some View {
+        if let plan = app.plans.activePlan {
+            Button { fiveKOpen = true } label: {
+                row("Recent 5 km time", value: plan.benchmarks?.fiveKmS.map { Pace.format($0) } ?? "Add",
+                    symbol: "stopwatch", color: Palette.teal, chevron: true)
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("Sets the 5 km time your race prediction uses")
         }
     }
 
@@ -211,7 +174,8 @@ struct ProfileView: View {
             Picker("Appearance", selection: $appearance) {
                 ForEach(Appearance.allCases) { Text($0.label).tag($0) }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
+            .labelsHidden()
             .fixedSize()
         }
         .padding(.horizontal, Metrics.space3)
@@ -224,9 +188,11 @@ struct ProfileView: View {
     @ViewBuilder
     private var account: some View {
         VStack(spacing: Metrics.rowSpacing) {
+            fiveKRow
             healthRow
             coachRow
             remindersRow
+            appearanceRow
             switch app.auth.state {
             case .starting:
                 row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
@@ -259,26 +225,20 @@ struct ProfileView: View {
                     row("Email", value: email, symbol: "lock.fill", color: Palette.rest)
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
-                Button(role: .destructive) {
-                    Task {
-                        if await app.signOut() { hasSeenWelcome = false } else { confirmUnsent = true }
-                    }
-                } label: {
-                    Text("Sign Out").font(Typo.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
-                }
-                if app.profile.isAvailable {
-                    Button(role: .destructive) { confirmDelete = true } label: {
-                        Label("Delete Account", systemImage: "trash").font(Typo.subheadStrong).foregroundStyle(Palette.danger)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .disabled(app.profile.isWorking)
-                    .overlay { if app.profile.isWorking && !editing { ProgressView() } }
-                    if let message = app.profile.errorMessage, !editing {
-                        Label(message, systemImage: "exclamationmark.circle.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.danger)
-                    }
+                Button("Sign Out") { confirmSignOut = true }
+                    .buttonStyle(.outline)
+                    .padding(.top, Metrics.space2)
+            }
+        }
+        .confirmationDialog("Sign out of HyroxTrainer?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign Out") {
+                Task {
+                    if await app.signOut() { hasSeenWelcome = false } else { confirmUnsent = true }
                 }
             }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your plans and workouts stay in your account for when you sign in again.")
         }
         .confirmationDialog(unsentTitle, isPresented: $confirmUnsent, titleVisibility: .visible) {
             Button("Sign Out and Lose Them", role: .destructive) {
@@ -291,15 +251,35 @@ struct ProfileView: View {
         } message: {
             Text("They're saved only on this phone. Connect to the internet and try again to keep them.")
         }
-        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Account", role: .destructive) {
-                Task {
-                    if await app.deleteAccount() { hasSeenWelcome = false }
+    }
+
+    /// Away from Sign Out, so one is never tapped for the other.
+    @ViewBuilder
+    private var deleteAccount: some View {
+        if case .signedIn = app.auth.state, app.profile.isAvailable {
+            VStack(spacing: Metrics.space1) {
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    Label("Delete Account", systemImage: "trash").font(Typo.subhead).foregroundStyle(Palette.danger)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
+                }
+                .disabled(app.profile.isWorking)
+                .overlay { if app.profile.isWorking && !editing { ProgressView() } }
+                if let message = app.profile.errorMessage, !editing {
+                    Label(message, systemImage: "exclamationmark.circle.fill")
+                        .font(Typo.caption).foregroundStyle(Palette.danger)
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
+            .padding(.top, Metrics.space8)
+            .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Account", role: .destructive) {
+                    Task {
+                        if await app.deleteAccount() { hasSeenWelcome = false }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
+            }
         }
     }
 

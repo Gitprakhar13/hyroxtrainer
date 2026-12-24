@@ -124,6 +124,19 @@ private struct TodayNoticeSheet: View {
     }
 }
 
+extension View {
+    /// The X on a sheet with a title bar whose changes save as you make
+    /// them, or that you only read. Sheets with a Save have Cancel instead.
+    func closeButton(_ action: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: action) { Image(systemName: "xmark") }
+                    .accessibilityLabel("Close")
+            }
+        }
+    }
+}
+
 /// The X on sheets you only read.
 struct SheetCloseButton: View {
     let action: () -> Void

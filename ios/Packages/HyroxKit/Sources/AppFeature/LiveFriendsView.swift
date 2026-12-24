@@ -198,7 +198,7 @@ struct LiveFriendsView: View {
     private var shareButton: some View {
         if let tag = app.profile.me?.username {
             ShareLink(item: "Train with me on HyroxTrainer. Search for @\(tag) in the Friends tab.") {
-                headerIcon("square.and.arrow.up")
+                HeaderIcon("square.and.arrow.up")
             }
             .accessibilityLabel("Share my profile")
         }
@@ -220,7 +220,7 @@ struct LiveFriendsView: View {
             Divider()
             Button { openList = .blocked } label: { Label("Blocked", systemImage: "hand.raised.fill") }
         } label: {
-            headerIcon("ellipsis")
+            HeaderIcon("ellipsis")
                 .overlay(alignment: .topTrailing) {
                     if social.requests.count > 0 {
                         Circle().fill(Palette.accent).frame(width: 10, height: 10).offset(x: -4, y: 4)
@@ -228,14 +228,6 @@ struct LiveFriendsView: View {
                 }
         }
         .accessibilityLabel("Following, followers and blocked")
-    }
-
-    private func headerIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(Typo.headline)
-            .frame(width: 36, height: 36)
-            .foregroundStyle(Palette.onAccent)
-            .background(Palette.accent, in: Circle())
-            .frame(minWidth: 44, minHeight: 44)
     }
 
     /// Shown when the feed didn't load, in place of an endless spinner.
@@ -248,10 +240,10 @@ struct LiveFriendsView: View {
             Button {
                 Task { await social.refresh() }
             } label: {
-                if social.isLoading { ProgressView() } else { Text("Try Again").font(Typo.subheadStrong) }
+                if social.isLoading { ProgressView() } else { Text("Try Again") }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.accent)
+            .buttonStyle(.secondarySmall)
+            .fixedSize()
             .disabled(social.isLoading)
         }
         .frame(maxWidth: .infinity)

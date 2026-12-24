@@ -101,9 +101,30 @@ struct Screen<Content: View, Trailing: View>: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.bottom, Metrics.space8)
         }
+        // Scrolled content passes under the page color, not the clock.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Palette.background, ignoresSafeAreaEdges: .top)
+        }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .toolbarHiddenIfAvailable()
+    }
+}
+
+/// The round button at the end of a tab's title. Every tab uses this one.
+struct HeaderIcon: View {
+    let symbol: String
+
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(Typo.subheadStrong)
+            .frame(width: 36, height: 36)
+            .foregroundStyle(Palette.accentText)
+            .background(Palette.blueTint, in: Circle())
+            .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+            .contentShape(Rectangle())
     }
 }
 

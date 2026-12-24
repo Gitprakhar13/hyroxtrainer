@@ -233,6 +233,16 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertFalse(buttonContaining("Start Workout").exists, "a done session can't be started again")
     }
 
+    func testLoggingByHandUsesTheSameThreeAnswers() {
+        launch("signedInWithPlan")
+        button("Already Done? Log It", timeout: 8).tap()
+        XCTAssertTrue(button("Just right").isSelected)
+        button("Hard").tap()
+        XCTAssertTrue(button("Hard").isSelected)
+        button("Save").tap()
+        XCTAssertTrue(text("Done").waitForExistence(timeout: 8))
+    }
+
     // MARK: PLN-3: switch plans
 
     func testSwitchToAnotherPlan() {
@@ -274,8 +284,11 @@ final class UserStoryUITests: XCTestCase {
         tab("Profile")
         let signOut = app.buttons["Sign Out"]
         XCTAssertTrue(signOut.waitForExistence(timeout: 5))
-        app.swipeUp()
+        while !signOut.isHittable { app.swipeUp() }
         signOut.tap()
+        XCTAssertTrue(text("Your plans and workouts stay").waitForExistence(timeout: 3), "asks before signing out")
+        let confirm = app.buttons.matching(identifier: "Sign Out").allElementsBoundByIndex.last(where: \.isHittable)
+        confirm?.tap()
         XCTAssertTrue(text("Train smarter for race day").waitForExistence(timeout: 6), "sign out goes back to Welcome")
         XCTAssertTrue(button("Sign In").exists)
         // The fake server has one person's data, so a new guest would see the
