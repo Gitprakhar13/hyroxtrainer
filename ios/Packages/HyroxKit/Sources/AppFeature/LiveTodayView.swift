@@ -34,7 +34,7 @@ struct LiveTodayView: View {
                             onAction: { open = OpenSession(session: $0, mode: $1) })
                     .riseIn()
             } else if let week {
-                WeekPlanner(days: dayPlans(week: week, today: day), onStart: { id in
+                WeekPlanner(days: WeekDays.live(plan, week: week, today: day, app: app), onStart: { id in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         workout = WorkoutPlan(session: session)
                     }
@@ -45,6 +45,10 @@ struct LiveTodayView: View {
                 }, onAction: { id, mode in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         open = OpenSession(session: session, mode: mode)
+                    }
+                }, onPutBack: { id in
+                    if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
+                        Task { await app.plans.skip(session) }
                     }
                 }, onStartScrolledAway: { startScrolledAway = $0 })
                 .riseIn()
@@ -81,51 +85,8 @@ struct LiveTodayView: View {
     private var todayToStart: PlannedSession? {
         let day = app.plans.today?.date ?? .today
         return plan.week(for: day)?.sessions.first {
-            $0.scheduledOn == day && $0.status == .planned && $0.kind != .rest && status(log: app.plans.today?.log(for: $0), session: $0) == nil
+            $0.scheduledOn == day && $0.status == .planned && $0.kind != .rest && WeekDays.status(of: $0, app: app) == nil
         }
-    }
-
-    /// The week's seven days for the strip and the drop card.
-    private func dayPlans(week: PlanWeek, today: LocalDay) -> [DayPlan] {
-        let live = week.sessions.filter { $0.status != .removed }
-        // Only the strip's seven days count, so this line and the week bar
-        // agree (warm-up days before Monday aren't on the strip).
-        let weekEnd = week.startDate.adding(days: 7)
-        let due = live.filter { $0.status == .planned && $0.scheduledOn >= week.startDate && $0.scheduledOn < weekEnd }
-        let doneCount = due.filter { app.plans.isLogged($0.id) }.count
-        return (0..<7).map { offset in
-            let d = week.startDate.adding(days: offset)
-            let sessions = live.filter { $0.scheduledOn == d }
-            let isToday = d == today
-            let isPast = d < today
-            let items = sessions.map { session -> DaySession in
-                let state = isToday ? status(log: app.plans.today?.log(for: session), session: session) : status(of: session)
-                return DaySession(
-                    id: session.id.uuidString, title: session.title, kind: session.kind, minutes: session.targetMinutes,
-                    chips: session.blocks.prefix(4).map(\.label), rationale: session.rationale, status: state,
-                    canStart: isToday && state == nil, canLog: (isToday || isPast) && state == nil,
-                    steps: DayStep.steps(for: session),
-                    canEdit: !isPast && state == nil && session.status == .planned,
-                    canInvite: !isPast && state == nil && app.social.canInvite(to: session))
-            }
-            let first = sessions.first
-            let context = Motivation.Context(
-                kind: first?.kind ?? .rest, isKey: first?.isKey ?? false, isToday: isToday, isPast: isPast,
-                isDone: !items.isEmpty && items.allSatisfy { $0.status != nil && $0.status != "Skipped" },
-                doneThisWeek: doneCount, dueThisWeek: due.count, weekNumber: week.number, totalWeeks: plan.weeks.count,
-                isLighterWeek: week.isDeload, daysToRace: app.plans.today?.plan?.daysToRace, seed: week.number + offset)
-            let date = d.date()
-            return DayPlan(id: d.iso, letter: String(d.weekdayShort().prefix(1)), name: d.weekdayShort(),
-                           heading: date.formatted(.dateTime.weekday(.wide).day().month()),
-                           sessions: items, isToday: isToday, isPast: isPast, motivation: Motivation.line(context))
-        }
-    }
-
-    /// Done, waiting to sync or skipped, for a day other than today.
-    private func status(of session: PlannedSession) -> String? {
-        if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) { return "Done · syncs when you're online" }
-        if app.plans.isLogged(session.id) { return "Done" }
-        return session.status == .skipped ? "Skipped" : nil
     }
 
     private func eyebrow(day: LocalDay, week: PlanWeek?, daysToRace: Int?) -> String {
@@ -135,16 +96,6 @@ struct LiveTodayView: View {
             return "\(weekday) · week 1 starts \(days == 1 ? "tomorrow" : "in \(days) days")"
         }
         return TodayHeader.line(weekday: weekday, week: week?.number, of: plan.weeks.count, daysToRace: daysToRace)
-    }
-
-    private func status(log: WorkoutLog?, session: PlannedSession) -> String? {
-        if let log {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) minutes" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
-        }
-        if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) {
-            return "Done · syncs when you're online"
-        }
-        return session.status == .skipped ? "Skipped" : nil
     }
 
     /// The plan's first day when it is still ahead of today, else nil.

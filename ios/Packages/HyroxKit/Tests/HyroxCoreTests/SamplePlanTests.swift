@@ -11,6 +11,12 @@ final class SamplePlanTests: XCTestCase {
         XCTAssertEqual(plan.weekAdherence, 1, "Mon and Tue are done, today not yet due")
     }
 
+    func testEverySampleTrainingDayHasExercises() {
+        for session in SamplePlan.racer().thisWeek where session.kind != .rest {
+            XCTAssertFalse(session.blocks.isEmpty, session.id)
+        }
+    }
+
     func testDaysToRace() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let plan = SamplePlan.racer(now: now)

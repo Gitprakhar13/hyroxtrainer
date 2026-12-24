@@ -185,28 +185,7 @@ struct JourneyCard: View {
                         Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
-                HStack(spacing: Metrics.space1) {
-                    ForEach(1...max(totalWeeks, 1), id: \.self) { week in
-                        let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
-                        let past = currentWeek.map { week <= $0 } ?? true
-                        Capsule()
-                            .fill(Palette.phase(phase?.type ?? "base"))
-                            .opacity(past ? 1 : 0.28)
-                            .frame(height: 10)
-                            .overlay {
-                                if week == shown {
-                                    Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
-                                }
-                            }
-                            .animation(Motion.snappy, value: shown)
-                            .frame(maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .onTapGesture { onSelect?(week) }
-                            .popIn(delay: Double(week) * 0.025)
-                    }
-                }
-                .frame(height: onSelect == nil ? 16 : 28)
-                .accessibilityHidden(true)
+                WeekBars(phases: phases, totalWeeks: totalWeeks, currentWeek: currentWeek, shown: shown, onSelect: onSelect)
                 // Each label starts under its phase's first week.
                 GeometryReader { geo in
                     let unit = geo.size.width / Double(max(totalWeeks, 1))
@@ -224,6 +203,41 @@ struct JourneyCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// One bar per week, coloured by phase, solid up to this week, with the
+/// week on screen ringed. Tapping a bar jumps to it.
+struct WeekBars: View {
+    let phases: [JourneyPhase]
+    let totalWeeks: Int
+    let currentWeek: Int?
+    let shown: Int?
+    var onSelect: ((Int) -> Void)?
+
+    var body: some View {
+        HStack(spacing: Metrics.space1) {
+            ForEach(1...max(totalWeeks, 1), id: \.self) { week in
+                let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
+                let past = currentWeek.map { week <= $0 } ?? true
+                Capsule()
+                    .fill(Palette.phase(phase?.type ?? "base"))
+                    .opacity(past ? 1 : 0.28)
+                    .frame(height: 10)
+                    .overlay {
+                        if week == shown {
+                            Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
+                        }
+                    }
+                    .animation(Motion.snappy, value: shown)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onSelect?(week) }
+                    .popIn(delay: Double(week) * 0.025)
+            }
+        }
+        .frame(height: onSelect == nil ? 16 : 28)
+        .accessibilityHidden(true)
     }
 }
 

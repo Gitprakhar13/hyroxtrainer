@@ -10,7 +10,8 @@ final class UsabilityKPIUITests: XCTestCase {
     private enum Target {
         static let exercisesVisibleOnToday = 5
         static let swipesToLastExercise = 0
-        static let swipesToLastSessionOfTheWeek = 1
+        static let swipesToLastSessionOfTheWeek = 0
+        static let daysVisibleOnPlan = 7
         static let tapsToStartWorkout = 1
         static let tapsToASessionNextWeek = 3
     }
@@ -53,11 +54,14 @@ final class UsabilityKPIUITests: XCTestCase {
     func testPlanShowsTheWeek() {
         launch("usability")
         openPlan()
-        // The demo week always ends with Saturday's session.
-        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sat")).firstMatch
-        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        let days = app.descendants(matching: .any).matching(identifier: "planDay")
+        XCTAssertTrue(days.firstMatch.waitForExistence(timeout: 5))
         settle()
-        report("Swipes to the last session of the week on Plan", swipes(to: last),
+        let rows = days.allElementsBoundByIndex
+        XCTAssertGreaterThanOrEqual(rows.count, 7, "rest days are listed too")
+        report("Days of the week fully visible when Plan opens", rows.filter(isFullyVisible).count,
+               atLeast: Target.daysVisibleOnPlan)
+        report("Swipes to the last session of the week on Plan", swipes(to: rows[rows.count - 1]),
                atMost: Target.swipesToLastSessionOfTheWeek)
     }
 

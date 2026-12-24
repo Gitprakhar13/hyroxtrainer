@@ -98,6 +98,18 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(TodayHeader.line(weekday: "Monday", week: 1, of: 8, daysToRace: nil), "Monday · week 1 of 8")
     }
 
+    func testPlanRowsSayWhatMattersInOneLine() {
+        func session(_ status: String?, steps: Int = 0) -> DaySession {
+            let step = DayStep(id: "a", name: "Run", amount: "")
+            return DaySession(id: "s", title: "Easy run", kind: .run, minutes: 30, chips: [], status: status, canStart: false,
+                              canLog: false, steps: Array(repeating: step, count: steps))
+        }
+        XCTAssertEqual(session(nil, steps: 5).summary, "30 minutes · 5 exercises")
+        XCTAssertEqual(session("Done").summary, "30 minutes · done")
+        XCTAssertEqual(session("Done · 28 minutes").summary, "Done · 28 minutes")
+        XCTAssertEqual(session("Skipped").summary, "Skipped")
+    }
+
     func testEveryStationHasAFigure() {
         for id in ["skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls", "run"] {
             XCTAssertNotNil(MoveFigure.Move(exerciseID: id), id)
