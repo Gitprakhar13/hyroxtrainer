@@ -6,8 +6,8 @@ nobody is using them.
 
 ```
 iPhone / simulator ──► hyrox-api (Cloud Run) ──► Supabase Postgres
-                              │  POST /drain           ▲
-                              ▼                        │
+                              │ Cloud Tasks queue      ▲
+                              ▼ POST /drain?wait=1     │
                         hyrox-engine (Cloud Run) ──────┘
                               ▲
         Cloud Scheduler, every 5 min (retries) ┘
@@ -16,6 +16,13 @@ iPhone / simulator ──► hyrox-api (Cloud Run) ──► Supabase Postgres
 When the app asks for a plan, the API queues a `plan.generate` job and
 wakes the worker, which builds the plan and stores it as a draft. The
 scheduler sweep picks up anything that was retried or missed.
+
+The engine is billed only while a request is open, and it has no CPU
+between requests. So nothing may answer first and work afterwards: the
+API's wakes go through a Cloud Tasks queue, which holds `/drain?wait=1`
+open until the work is done, and the sweep waits the same way. Don't
+deploy it with `--no-cpu-throttling`: together with the sweep that keeps
+one instance billed around the clock (about $44 a month).
 
 ## One-time setup
 
