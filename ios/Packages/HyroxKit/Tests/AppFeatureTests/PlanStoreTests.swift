@@ -15,6 +15,9 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     private(set) var loggedRequests: [CreateLogRequest] = []
     private(set) var calls: [String] = []
     var failNextLog = false
+    /// Sessions a rebuilt plan no longer has.
+    var goneSessions: Set<UUID> = []
+    private(set) var patches: [SessionPatch] = []
     /// Error thrown by the next log call when `failNextLog` is set.
     var logFailure: CoreAPIError = .server(status: 503, code: "unavailable", message: "Try again")
 
@@ -164,7 +167,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     }
     /// Same rule as the server: a move stays inside the session's week.
     func update(session id: UUID, _ patch: SessionPatch) async throws -> PlannedSession {
-        try check(); calls.append("update")
+        try check(); calls.append("update"); patches.append(patch)
         let week = draft.weeks[0]
         guard var session = week.sessions.first(where: { $0.id == id }) else { throw CoreAPIError.offline }
         if let day = patch.scheduledOn {
@@ -186,6 +189,9 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
 
     func log(_ request: CreateLogRequest, idempotencyKey: String) async throws -> WorkoutLog {
         try check()
+        if let id = request.sessionId, goneSessions.contains(id) {
+            throw CoreAPIError.server(status: 404, code: "not_found", message: "Session not found")
+        }
         logKeys.append(idempotencyKey)
         loggedRequests.append(request)
         if failNextLog { failNextLog = false; throw logFailure }
@@ -194,7 +200,19 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
                           painFlag: request.painFlag, notes: request.notes, load: 0)
     }
 
-    func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog] { try check(); return [] }
+    /// The server's workouts, newest first.
+    var serverLogs: [WorkoutLog] = []
+    var logPageSize = 2
+    func logs(from: LocalDay, to: LocalDay) async throws -> [WorkoutLog] {
+        try check()
+        return serverLogs.filter { from <= LocalDay($0.completedAt) && LocalDay($0.completedAt) <= to }
+    }
+    func logs(after cursor: UUID) async throws -> LogPage {
+        try check()
+        let rest = Array(serverLogs.drop { $0.id != cursor }.dropFirst())
+        let page = Array(rest.prefix(logPageSize))
+        return LogPage(logs: page, nextCursor: page.count == logPageSize ? page.last?.id : nil)
+    }
 }
 
 @MainActor
@@ -305,8 +323,10 @@ final class PlanStoreTests: XCTestCase {
         let session = api.draft.weeks[0].sessions[0]
         let request = CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: 45, rpe: 5)
         api.failNextLog = true
+        api.logFailure = .server(status: 422, code: "invalid_request", message: "Check the time")
         let first = await store.log(request)
         XCTAssertFalse(first)
+        XCTAssertEqual(store.errorMessage, "Check the time")
         let second = await store.log(request)
         XCTAssertTrue(second)
         XCTAssertEqual(api.logKeys.count, 2)
@@ -337,6 +357,92 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertEqual(api.logKeys.count, 2)
         XCTAssertEqual(api.logKeys[0], api.logKeys[1], "resending is safe: same idempotency key")
         XCTAssertTrue(PlanStore(api: api, cache: PlanCache(directory: dir)).pendingLogs.isEmpty)
+    }
+
+    func testAnOfflineWorkoutSurvivesItsSessionBeingRebuilt() async {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        let session = api.draft.weeks[0].sessions[0]
+        api.offline = true
+        _ = await store.log(CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: 50, rpe: 6))
+        XCTAssertEqual(store.pendingLogs.count, 1)
+
+        api.offline = false
+        api.goneSessions = [session.id]
+        let sent = await store.flushPendingLogs()
+        XCTAssertTrue(sent)
+        XCTAssertTrue(store.pendingLogs.isEmpty)
+        XCTAssertEqual(api.loggedRequests.count, 1)
+        XCTAssertNil(api.loggedRequests[0].sessionId, "saved without the session that is gone")
+        XCTAssertEqual(api.loggedRequests[0].durationMinutes, 50)
+    }
+
+    func testAWorkoutIsKeptWhenTheServerIsDownOrTheSessionExpired() async {
+        for failure in [CoreAPIError.server(status: 503, code: "unavailable", message: "Try again"), .signedOut,
+                        .server(status: 401, code: "unauthorized", message: "Invalid or expired token")] {
+            let api = FakeAPI()
+            let store = PlanStore(api: api, cache: .none)
+            api.failNextLog = true
+            api.logFailure = failure
+            let saved = await store.log(CreateLogRequest(sessionId: nil, kind: "run", status: .completed, durationMinutes: 30, rpe: 4))
+            XCTAssertTrue(saved)
+            XCTAssertEqual(store.pendingLogs.count, 1, "\(failure)")
+            api.failNextLog = true
+            await store.flushPendingLogs()
+            XCTAssertEqual(store.pendingLogs.count, 1, "still kept after another \(failure)")
+            await store.flushPendingLogs()
+            XCTAssertTrue(store.pendingLogs.isEmpty)
+        }
+    }
+
+    func testARefusedOfflineWorkoutStaysUntilThePersonRemovesIt() async {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        api.offline = true
+        _ = await store.log(CreateLogRequest(sessionId: nil, kind: "run", status: .completed, durationMinutes: 30, rpe: 4))
+        api.offline = false
+        api.failNextLog = true
+        api.logFailure = .server(status: 422, code: "invalid_request", message: "Check the time")
+        let sent = await store.flushPendingLogs()
+        XCTAssertFalse(sent)
+        XCTAssertEqual(store.pendingLogs.map(\.problem), ["Check the time"])
+        store.removePendingLog(store.pendingLogs[0].key)
+        XCTAssertTrue(store.pendingLogs.isEmpty)
+    }
+
+    func testPendingLogsSavedByAnOlderAppStillLoad() throws {
+        let request = CreateLogRequest(sessionId: nil, kind: "run", status: .completed, durationMinutes: 30, rpe: 4)
+        let data = try JSONEncoder().encode(PlanStore.PendingLog(key: "k", request: request))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("problem"), "same shape as before when nothing is wrong")
+        XCTAssertNil(try JSONDecoder().decode(PlanStore.PendingLog.self, from: data).problem)
+    }
+
+    func testOlderWorkoutsLoadPageByPageToTheFirstOne() async {
+        let api = FakeAPI()
+        let now = Date()
+        api.serverLogs = (0..<6).map { i in
+            WorkoutLog(id: UUID(), planId: nil, sessionId: nil, completedAt: now.addingTimeInterval(Double(-i * 60) * 86_400),
+                       status: .completed, kind: "run", durationMinutes: 30, rpe: 4, painFlag: false, notes: nil, load: 120)
+        }
+        let store = PlanStore(api: api, cache: .none)
+        await store.refreshHistory()
+        XCTAssertEqual(store.history.count, 4, "the last 26 weeks")
+        await store.loadOlderHistory()
+        XCTAssertFalse(store.reachedFirstWorkout)
+        await store.loadOlderHistory()
+        XCTAssertTrue(store.reachedFirstWorkout)
+        XCTAssertEqual((store.history + store.olderHistory).map(\.id), api.serverLogs.map(\.id))
+    }
+
+    func testSkippingSendsTheReason() async {
+        let api = FakeAPI()
+        let store = PlanStore(api: api, cache: .none)
+        api.activePlanId = api.draft.id
+        await store.refresh()
+        let session = api.draft.weeks[0].sessions[0]
+        let skipped = await store.skip(session, reason: "travel")
+        XCTAssertTrue(skipped)
+        XCTAssertEqual(api.patches, [SessionPatch(status: .skipped, skipReason: "travel")])
     }
 
     func testOfflineKeepsTheCachedPlan() async throws {

@@ -26,7 +26,8 @@ public final class PlanStore {
     public private(set) var pendingLogs: [PendingLog] = []
     /// Logged workouts, newest first (the last 26 weeks), for History.
     public private(set) var history: [WorkoutLog] = []
-    /// Why sessions were skipped, for the weekly check-in (kept on the phone for now).
+    /// Why sessions were skipped, as picked on this phone. The server keeps
+    /// the reason with the session too.
     public private(set) var skipReasons: [UUID: String] = [:]
     public private(set) var generation: Generation = .idle
     public private(set) var isLoading = false
@@ -63,6 +64,15 @@ public final class PlanStore {
     public struct PendingLog: Codable, Equatable, Sendable {
         public var key: String
         public var request: CreateLogRequest
+        /// Why the server refused it, when it did. It is kept (and tried
+        /// again) until it is saved or the person removes it.
+        public var problem: String?
+
+        public init(key: String, request: CreateLogRequest, problem: String? = nil) {
+            self.key = key
+            self.request = request
+            self.problem = problem
+        }
     }
 
     /// Logged, on the server or still waiting to send.
@@ -72,27 +82,75 @@ public final class PlanStore {
             || pendingLogs.contains { $0.request.sessionId == sessionId }
     }
 
-    /// Send any logs saved while offline. Returns true if something was sent.
+    private enum SendResult: Equatable {
+        case saved
+        /// No connection, no session, or the server is having trouble.
+        case later
+        case refused(String)
+    }
+
+    /// Sends one log. A workout whose planned session is gone (the plan was
+    /// rebuilt or deleted meanwhile) is saved without the session.
+    private func send(_ request: CreateLogRequest, key: String, api: any CoreAPI) async -> SendResult {
+        do {
+            _ = try await api.log(request, idempotencyKey: key)
+            return .saved
+        } catch CoreAPIError.server(status: 404, _, _) where request.sessionId != nil {
+            return await send(request.withoutSession(), key: key, api: api)
+        } catch CoreAPIError.server(let status, _, let message) where [400, 409, 413, 422].contains(status) {
+            return .refused(message)
+        } catch CoreAPIError.decoding {
+            return .saved // It answered 2xx: the log is stored, only the reply was unreadable.
+        } catch {
+            return .later
+        }
+    }
+
+    /// Send any logs saved on the phone. Returns true if something was sent.
+    /// A log leaves the phone only once the server has it.
     @discardableResult
     public func flushPendingLogs() async -> Bool {
         guard let api, !pendingLogs.isEmpty else { return false }
         var sent = false
         for pending in pendingLogs {
-            do {
-                _ = try await api.log(pending.request, idempotencyKey: pending.key)
+            let result = await send(pending.request, key: pending.key, api: api)
+            if result == .later { break }
+            if result == .saved {
                 pendingLogs.removeAll { $0.key == pending.key }
                 sent = true
-            } catch CoreAPIError.offline, CoreAPIError.signedOut {
-                break
-            } catch CoreAPIError.server(let status, _, _) where status < 500 {
-                // The server refused it (session gone, bad data): drop it rather than retry forever.
-                pendingLogs.removeAll { $0.key == pending.key }
-            } catch {
-                break
+            } else if case .refused(let message) = result, let i = pendingLogs.firstIndex(where: { $0.key == pending.key }) {
+                pendingLogs[i].problem = message
             }
+            cache.save(pendingLogs, "pending-logs")
         }
-        cache.save(pendingLogs, "pending-logs")
         return sent
+    }
+
+    /// The person gives up on a workout the server refuses to save.
+    public func removePendingLog(_ key: String) {
+        pendingLogs.removeAll { $0.key == key }
+        cache.save(pendingLogs, "pending-logs")
+    }
+
+    /// Workouts from before `history`, loaded on request.
+    public private(set) var olderHistory: [WorkoutLog] = []
+    public private(set) var isLoadingOlder = false
+    /// The server said there is nothing older.
+    public private(set) var reachedFirstWorkout = false
+
+    /// The next page of workouts from before the ones already loaded.
+    public func loadOlderHistory() async {
+        guard let api, !isLoadingOlder, !reachedFirstWorkout, let last = olderHistory.last ?? history.last else { return }
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        do {
+            let page = try await api.logs(after: last.id)
+            let known = Set((history + olderHistory).map(\.id))
+            olderHistory += page.logs.filter { !known.contains($0.id) }
+            reachedFirstWorkout = page.nextCursor == nil
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
     }
 
     /// Reload workout history from the server; keeps the cached copy offline.
@@ -100,7 +158,9 @@ public final class PlanStore {
         guard let api else { return }
         do {
             let logs = try await api.logs(from: day.adding(days: -182), to: day)
-            history = logs.sorted { $0.completedAt > $1.completedAt }
+            history = logs // Newest first, in the order older pages continue from.
+            let recent = Set(logs.map(\.id))
+            olderHistory.removeAll { recent.contains($0.id) }
             cache.save(history, "history")
         } catch CoreAPIError.offline, CoreAPIError.signedOut {
             // Cached copy stays on screen.
@@ -370,7 +430,8 @@ public final class PlanStore {
         let previousReason = skipReasons[session.id]
         skipReasons[session.id] = skipping ? reason : nil
         cache.save(skipReasons, "skip-reasons")
-        let ok = await patch(session, SessionPatch(status: skipping ? .skipped : .planned))
+        let ok = await patch(session, SessionPatch(status: skipping ? .skipped : .planned,
+                                                      skipReason: skipping ? reason : nil))
         if !ok {
             skipReasons[session.id] = previousReason
             cache.save(skipReasons, "skip-reasons")
@@ -399,7 +460,8 @@ public final class PlanStore {
     }
 
     /// Log a session. Returns true once the server has it, or once it is
-    /// saved on the phone to send later (no connection, like a basement gym).
+    /// saved on the phone to send later (no connection, like a basement gym,
+    /// or a server that is down).
     /// `idempotencyKey` pins the key, as for Health workouts (by their id),
     /// so logging the same workout again does nothing.
     public func log(_ request: CreateLogRequest, idempotencyKey: String? = nil) async -> Bool {
@@ -407,13 +469,13 @@ public final class PlanStore {
         let slot = request.sessionId ?? UUID()
         let key = idempotencyKey ?? pendingLogKeys[slot] ?? UUID().uuidString
         pendingLogKeys[slot] = key
-        do {
-            _ = try await api.log(request, idempotencyKey: key)
+        switch await send(request, key: key, api: api) {
+        case .saved:
             pendingLogKeys[slot] = nil
             await refresh()
             await refreshHistory()
             return true
-        } catch CoreAPIError.offline {
+        case .later:
             pendingLogKeys[slot] = nil
             if !pendingLogs.contains(where: { $0.key == key }) {
                 pendingLogs.append(PendingLog(key: key, request: request))
@@ -421,8 +483,9 @@ public final class PlanStore {
             }
             errorMessage = nil
             return true
-        } catch {
-            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        case .refused(let message):
+            // The form stays open with the reason, so it can be corrected.
+            errorMessage = message
             return false
         }
     }
@@ -434,6 +497,8 @@ public final class PlanStore {
         plans = []
         weekLogs = []
         history = []
+        olderHistory = []
+        reachedFirstWorkout = false
         pendingLogs = []
         generation = .idle
         currentBuild = nil

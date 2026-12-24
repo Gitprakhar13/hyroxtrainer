@@ -12,6 +12,7 @@ struct ProfileView: View {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @State private var editing = false
     @State private var confirmDelete = false
+    @State private var confirmUnsent = false
     @State private var privacy = false
     @State private var remindersOpen = false
     @State private var fiveKOpen = false
@@ -260,8 +261,7 @@ struct ProfileView: View {
                 }
                 Button(role: .destructive) {
                     Task {
-                        await app.signOut()
-                        hasSeenWelcome = false
+                        if await app.signOut() { hasSeenWelcome = false } else { confirmUnsent = true }
                     }
                 } label: {
                     Text("Sign Out").font(Typo.headline).foregroundStyle(Palette.accentText).frame(maxWidth: .infinity, minHeight: 44)
@@ -280,6 +280,17 @@ struct ProfileView: View {
                 }
             }
         }
+        .confirmationDialog(unsentTitle, isPresented: $confirmUnsent, titleVisibility: .visible) {
+            Button("Sign Out and Lose Them", role: .destructive) {
+                Task {
+                    await app.signOut(discardingUnsent: true)
+                    hasSeenWelcome = false
+                }
+            }
+            Button("Stay Signed In", role: .cancel) {}
+        } message: {
+            Text("They're saved only on this phone. Connect to the internet and try again to keep them.")
+        }
         .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Account", role: .destructive) {
                 Task {
@@ -290,6 +301,11 @@ struct ProfileView: View {
         } message: {
             Text("This deletes your account, plans, workouts, health answers, photo, follows and reactions from HyroxTrainer right away. It can't be undone. Data in Apple Health stays on your phone.")
         }
+    }
+
+    private var unsentTitle: String {
+        let n = app.plans.pendingLogs.count
+        return n == 1 ? "1 workout hasn't synced yet" : "\(n) workouts haven't synced yet"
     }
 
     private func row(_ title: String, value: String?, symbol: String, color: Color, chevron: Bool = false) -> some View {

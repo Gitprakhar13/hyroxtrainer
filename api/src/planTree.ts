@@ -10,7 +10,7 @@ export const BLOCK_COLUMNS = `b.id, b.session_id, b.position, b.exercise_id, b.l
   b.distance_m, b.duration_s, b.load_kg, b.target_pace_s_km, b.target_rpe, b.notes`;
 
 export const SESSION_COLUMNS = `s.id, s.week_id, s.scheduled_on, s.type, s.kind, s.title, s.target_minutes,
-  s.target_rpe, s.is_key, s.source, s.status, s.rationale`;
+  s.target_rpe, s.is_key, s.source, s.status, s.skip_reason, s.rationale`;
 
 /** The caller's plan row, or 404 (never reveals other people's plans). */
 export async function ownPlan(q: Q, userId: string, planId: string, lock = false) {
