@@ -209,7 +209,7 @@ def test_gemini_off_reason(monkeypatch):
     monkeypatch.setenv("GEMINI_PROJECT", "p")
     client, reason = GeminiClient.from_env_with_reason()
     assert reason is None and client.project == "p"
-    assert client.url == "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-3.5-flash:generateContent"
+    assert client.url(client.model) == "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-3.5-flash:generateContent"
 
 
 def test_client_sends_a_vertex_generate_content_request():
@@ -238,8 +238,8 @@ def test_client_sends_a_vertex_generate_content_request():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     class Local(GeminiClient):
-        @property
-        def url(self):
+        def url(self, model):
+            seen["model"] = model
             return f"http://127.0.0.1:{srv.server_port}/v1/test:generateContent"
 
         def _access_token(self):
@@ -295,3 +295,106 @@ def test_client_gives_up_at_the_deadline():
     c._token.value, c._token.expires_at = "t", _time.time() + 3600
     with pytest.raises(GeminiError, match="out of time"):
         c.generate_json("s", "p", {"type": "OBJECT"}, deadline=_time.monotonic() + 1)
+
+
+def test_a_failed_call_keeps_the_weeks_already_written():
+    req = beginner()
+
+    def one_outage(kind, data, n):
+        if kind == "detail" and n == 3 and not fake.__dict__.setdefault("failed", False):
+            fake.failed = True
+            raise GeminiError("Gemini unavailable")
+        return data
+
+    fake = FakeGemini(reference(req), one_outage)
+    plan = generate_plan(req, personalizer=GeminiPlanner(fake))
+    assert plan.generator == "ai:gemini"
+    assert plan.attempts[0]["error"] == "GeminiError" and plan.attempts[1]["ok"] is True
+    # One outline, seven detail calls, and only the failed one again.
+    assert len(fake.calls) == 1 + 7 + 1
+    assert all(s.blocks for w in plan.weeks for s in w.sessions)
+
+
+def test_a_rebuild_writes_and_checks_only_the_weeks_ahead():
+    req = beginner()
+    ref = reference(req)
+    done = reference(req)[:9]
+    done[2].sessions[0].target_minutes = 200  # what happened is not judged again
+
+    def only_ahead(kind, data, n):
+        if kind == "outline":
+            data["weeks"] = [w for w in data["weeks"] if w["number"] >= 10]
+        return data
+
+    fake = FakeGemini(ref, only_ahead)
+    plan = generate_plan(req, personalizer=GeminiPlanner(fake).with_context(None, first_week=10), done=done)
+    assert plan.generator == "ai:gemini", plan.attempts
+    assert [w.number for w in plan.weeks] == [w.number for w in ref]
+    assert "Weeks 1 to 9 already happened. Write weeks 10 to 27 only" in fake.calls[0]
+    assert "weeks 10 to 13" in fake.calls[1] and len(fake.calls) == 1 + 5
+
+
+def test_a_missing_week_is_asked_for_again():
+    req = beginner()
+
+    def drop_one(kind, data, n):
+        if kind == "outline" and n == 1:
+            del data["weeks"][4]
+        return data
+
+    fake = FakeGemini(reference(req), drop_one)
+    plan = generate_plan(req, personalizer=GeminiPlanner(fake))
+    assert plan.generator == "ai:gemini" and len(plan.attempts) == 1
+    assert "outline is missing week 5" in fake.calls[1]
+
+
+def test_a_date_outside_its_week_moves_into_it():
+    req = beginner()
+
+    def off_by_a_week(kind, data, n):
+        if kind == "outline":
+            s = data["weeks"][0]["sessions"][0]
+            s["date"] = date.fromordinal(date.fromisoformat(s["date"]).toordinal() + 7).isoformat()
+        return data
+
+    plan = generate_plan(req, personalizer=GeminiPlanner(FakeGemini(reference(req), off_by_a_week)))
+    assert plan.generator == "ai:gemini" and len(plan.attempts) == 1
+    assert [s.scheduled_on for s in plan.weeks[0].sessions] == [s.scheduled_on for s in reference(req)[0].sessions]
+
+
+def test_a_weight_over_the_limit_is_lowered_without_another_call():
+    from hyrox_engine.ai_planner import fit_limits
+    from hyrox_engine.model import Block, Session, Week
+    req = beginner()
+
+    def week(notes):
+        s = Session(START, "station_skill", "Sled practice", 40, 5, "Learn the push.",
+                    [Block("Sled push", "sled_push", sets=4, distance_m=12, load_kg=300, notes=notes)])
+        return [Week(1, START, "base", False, [s]), Week(27, START, "taper", False, [])]
+
+    weeks = week("Rest 90 seconds between.")
+    fit_limits(req, weeks)
+    assert not [e for e in validate(req, weeks) if e.code in ("station_load_too_soon", "over_race_weight")]
+    worded = week("Push 300 kg.")  # the words would disagree: Gemini rewrites it
+    fit_limits(req, worded)
+    assert worded[0].sessions[0].blocks[0].load_kg == 300
+
+
+def test_details_and_reviews_use_the_lite_model_and_each_job_counts_its_own_tokens(monkeypatch):
+    from hyrox_engine.gemini import GeminiClient
+    seen = []
+
+    def post(self, model, body, deadline=None):
+        seen.append(model)
+        return {"candidates": [{"content": {"parts": [{"text": "{}"}]}}],
+                "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 2, "thoughtsTokenCount": 5}}
+
+    monkeypatch.setattr(GeminiClient, "_post", post)
+    shared = GeminiClient(project="p", lite_model="small")
+    mine = shared.for_job()
+    mine.generate_json("s", "p", {})
+    mine.generate_json("s", "p", {}, lite=True)
+    GeminiClient(project="p").generate_json("s", "p", {}, lite=True)
+    assert seen == ["gemini-3.5-flash", "small", "gemini-3.5-flash"]
+    assert mine.usage.to_dict() == {"calls": 2, "input_tokens": 14, "output_tokens": 4, "thinking_tokens": 10}
+    assert shared.usage.calls == 0

@@ -56,7 +56,7 @@ def default_planner():
         budget = float(os.environ.get("GEMINI_BUDGET_S") or 70)
         _planner = GeminiPlanner(client, budget_s=budget) if client else False
         if client:
-            log("INFO", "Gemini planner on", model=client.model, location=client.location, project=client.project,
+            log("INFO", "Gemini planner on", model=client.model, lite_model=client.lite_model, location=client.location, project=client.project,
                 budget_s=budget)
         else:
             log("ERROR", f"Gemini planner OFF, plans come from the rule builder: {reason}")

@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from .config import DEFAULT_CONFIG
 from .feedback import (DEFAULT_FEEDBACK, DayMetrics, FeedbackConfig, LogRow, PlanContext, PlannedRow,
                        compute_state, evaluate)
-from .model import SESSION_KINDS
+from .model import SESSION_KINDS, Session, Week
 from .program import rebuild_from
 from .requests import parse_request
 
@@ -259,6 +259,26 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
     return len(changed)
 
 
+def _done_weeks(cur, plan_id, from_date: date) -> list[Week]:
+    """The stored plan's weeks before from_date, as planned and without
+    steps: what a rebuild builds on. Warm-up days before week 1 don't count."""
+    cur.execute(
+        """select w.number, w.start_date, ph.type, w.is_deload, s.scheduled_on, s.type, s.title,
+                  coalesce(s.target_minutes, 0), s.target_rpe, s.is_key
+             from plans.weeks w
+             join plans.phases ph on ph.id = w.phase_id
+             left join plans.sessions s on s.week_id = w.id and s.status <> 'removed'
+                                       and s.scheduled_on >= w.start_date
+            where w.plan_id = %s and w.start_date < %s
+            order by w.number, s.scheduled_on""", (plan_id, from_date))
+    weeks: dict[int, Week] = {}
+    for number, start, phase, deload, day, kind, title, minutes, rpe, key in cur.fetchall():
+        week = weeks.setdefault(number, Week(number, start, phase, deload))
+        if day is not None:
+            week.sessions.append(Session(day, kind, title, minutes, rpe, "", [], key))
+    return list(weeks.values())
+
+
 def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
     """Gemini rewrites the weeks from from_date with the change and the
     athlete's latest training and health in view. None (use the rule
@@ -282,12 +302,15 @@ def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
         "why": change.get("reason"),
         "note": "Rewrite the weeks from this date with this change; earlier weeks already happened.",
     }
-    plan = generate_plan(req, personalizer=planner.with_context(ctx), config=DEFAULT_CONFIG)
+    done = _done_weeks(cur, plan_id, from_date)
+    planner = planner.with_context(ctx, first_week=len(done) + 1)
+    plan = generate_plan(req, personalizer=planner, config=DEFAULT_CONFIG, done=done)
+    from .log import log
     if plan.generator == "template":
-        from .log import log
         log("ERROR", "AI rebuild fell back to the rule rebuild", plan_id=str(plan_id),
             attempts=[a for a in plan.attempts if "attempt" in a])
         return None
+    log("INFO", "AI rebuild stored", plan_id=str(plan_id), weeks_kept=len(done), weeks_written=len(plan.weeks) - len(done))
     return [w for w in plan.weeks if w.start_date >= from_date]
 
 

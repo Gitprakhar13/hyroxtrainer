@@ -18,6 +18,7 @@ taper is never rebuilt. If Gemini fails, the rule suggestions are used.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -25,6 +26,7 @@ from .feedback import AthleteState, Draft, PlanContext, next_monday
 
 COACH_PROMPT_VERSION = "coach-2026-11-28b"
 MAX_SUGGESTIONS = 2
+REVIEW_BUDGET_S = 60  # past it the rule suggestions are used
 SCALE_MIN = 0.5
 REBUILD_MIN = 0.7
 RPE_CAP_MIN, RPE_CAP_MAX = 3, 8
@@ -204,7 +206,8 @@ def weekly_review(client, brief: dict, state: AthleteState, plan: PlanContext, r
         rows = _upcoming_rows(plan, today)
         data = client.generate_json(SYSTEM, build_prompt(brief, state, plan, rule_drafts, today),
                                     review_schema([r.id for r in rows], [d.rule_id for d in rule_drafts]),
-                                    max_output_tokens=4096, thinking_budget=1024)
+                                    max_output_tokens=4096, thinking_budget=1024, lite=True,
+                                    step="weekly_review", deadline=time.monotonic() + REVIEW_BUDGET_S)
         drafts = to_drafts(data, plan, rule_drafts, today)
     except Exception as exc:  # outage, bad JSON, a change outside the limits
         from .log import log

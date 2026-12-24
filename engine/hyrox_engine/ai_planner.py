@@ -14,12 +14,17 @@ Two steps, so a long plan stays coherent and fast:
 The result fills the same Week > Session > Block records the app already
 shows: the description goes in `rationale`, steps are blocks. The generator
 validates the whole plan; anything that still breaks a rule comes back here
-with the problems listed, and only the affected part is rewritten.
+with the problems listed, and only the affected part is rewritten. Weeks
+that were written well are kept, also when another call fails.
+
+A rebuild partway through a plan writes only the weeks ahead: the weeks that
+already happened are the starting point, not something to pay for again.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -29,14 +34,14 @@ from .config import DEFAULT_CONFIG, RuleConfig
 from .exercises import CATALOG
 from .model import SESSION_KINDS, Block, Session, Week
 from .progression import (EARLY_STATION_LOAD, EASY_START_MAX_RPE, EASY_START_WEEKS, HARD_RUNNING_FROM,
-                          HEAVY_LIFTS, HEAVY_LIFTS_FROM)
+                          HEAVY_LIFTS, HEAVY_LIFTS_FROM, station_load_share)
 from .race import STATIONS, station_weights
 from .skeleton import FIRST_WEEKS_MAX_RUN_S, PlanRequest, has_pace_basis, running_level
 from .targets import SegmentTargets
 from .templates import DAY_SLOTS, Allowed
-from .validator import RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, Violation, validate
+from .validator import LOADED_STATIONS, RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, Violation, run_minutes, validate
 
-PROMPT_VERSION = "planner-2026-11-28b"
+PROMPT_VERSION = "planner-2026-12-24"
 CHUNK_WEEKS = 4
 # Violations that come from the outline (minutes, effort, which sessions):
 # fixing them means rewriting the outline, not only the steps.
@@ -273,18 +278,36 @@ def _clean_int(v, lo: int, hi: int) -> int | None:
     return v if lo <= v <= hi else None
 
 
-def outline_to_weeks(data: dict, frame: list[Week]) -> list[Week]:
+def _day_in_week(day: date, week: Week, taken: set[date]) -> date | None:
+    """A date Gemini put outside its week moves to the same weekday inside
+    it, or to the first free day; None when the week is full."""
+    start = week.start_date
+    if start <= day < start + timedelta(days=7):
+        return day
+    options = [start + timedelta(days=day.weekday())] + [start + timedelta(days=i) for i in range(7)]
+    return next((d for d in options if d not in taken), None)
+
+
+def outline_to_weeks(data: dict, frame: list[Week], first_week: int = 1) -> list[Week]:
+    """The answer on the plan's calendar. Weeks before first_week already
+    happened and stay as they are in the frame."""
     by_number = {int(w.get("number", 0)): w for w in data.get("weeks") or []}
     weeks = []
     for fw in frame:
+        if fw.number < first_week:
+            weeks.append(fw)
+            continue
         src = by_number.get(fw.number)
         if src is None:
             raise ValueError(f"outline is missing week {fw.number}")
         sessions = []
-        for s in src.get("sessions") or []:
-            day = date.fromisoformat(s["date"])
-            if not fw.start_date <= day < fw.start_date + timedelta(days=7):
-                raise ValueError(f"week {fw.number}: {day} is outside the week")
+        rows = [(date.fromisoformat(s["date"]), s) for s in src.get("sessions") or []]
+        taken = {d for d, _ in rows if fw.start_date <= d < fw.start_date + timedelta(days=7)}
+        for asked, s in rows:
+            day = _day_in_week(asked, fw, taken)
+            if day is None:
+                continue
+            taken.add(day)
             if s["type"] not in SESSION_KINDS:
                 raise ValueError(f"unknown session type {s['type']}")
             sessions.append(Session(day, s["type"], (s.get("title") or "").strip()[:60] or s["type"],
@@ -337,6 +360,30 @@ def apply_details(weeks: list[Week], data: dict) -> None:
             s.blocks = [_block(b) for b in d.get("blocks") or []]
 
 
+def _states_load(s: Session, b: Block) -> bool:
+    """Whether the words also name a weight, so the number can't change alone."""
+    return any(re.search(r"\d\s*(kg|kilo)", t or "", re.IGNORECASE) for t in (s.title, s.rationale, b.label, b.notes))
+
+
+def fit_limits(req: PlanRequest, weeks: list[Week]) -> None:
+    """Bring step numbers just over a limit down to it, instead of paying
+    Gemini to rewrite the week. Only numbers that never appear in words."""
+    level = running_level(req)
+    race = station_weights(req.division, req.weight_class)
+    total = max((w.number for w in weeks), default=0)
+    pace_ok = has_pace_basis(req)
+    for w in weeks:
+        share = station_load_share(level, w.number, total)
+        for s in w.sessions:
+            for b in s.blocks:
+                if b.exercise_id in LOADED_STATIONS and b.load_kg is not None:
+                    limit = race[b.exercise_id] * share
+                    if b.load_kg > limit and not _states_load(s, b):
+                        b.load_kg = round(limit, 1)
+                if b.target_pace_s_km is not None and not pace_ok:
+                    b.target_pace_s_km = None
+
+
 # --- The planner ----------------------------------------------------------------
 
 @dataclass
@@ -346,7 +393,11 @@ class GeminiPlanner:
     context: dict | None = None
     config: RuleConfig = DEFAULT_CONFIG
     name: str = "gemini"
+    # A rebuild writes from this week on; the ones before already happened.
+    first_week: int = 1
     _last: list[Week] | None = field(default=None, repr=False)
+    # Weeks of _last whose steps still have to be written.
+    _pending: list[int] = field(default_factory=list, repr=False)
     log: list[dict] = field(default_factory=list, repr=False)
     # Seconds one plan may spend on Gemini; past it the rule plan is used,
     # so the app (which waits 90 s) always gets a plan. None: no limit.
@@ -355,11 +406,15 @@ class GeminiPlanner:
 
     @property
     def model_version(self) -> str:
-        return f"{getattr(self.client, 'model', 'gemini')}+{PROMPT_VERSION}"
+        model, lite = getattr(self.client, "model", "gemini"), getattr(self.client, "lite_model", None)
+        return f"{model}{f'/{lite}' if lite else ''}+{PROMPT_VERSION}"
 
-    def with_context(self, context: dict | None) -> "GeminiPlanner":
+    def with_context(self, context: dict | None, first_week: int = 1) -> "GeminiPlanner":
+        """A planner for one job, with its own time budget and token count."""
         deadline = time.monotonic() + self.budget_s if self.budget_s else None
-        return replace(self, context=context, _last=None, log=[], _deadline=deadline)
+        client = self.client.for_job() if hasattr(self.client, "for_job") else self.client
+        return replace(self, client=client, context=context, first_week=first_week, _last=None, _pending=[],
+                       log=[], _deadline=deadline)
 
     def _call(self, *args, **kw) -> dict:
         if self._deadline is not None:
@@ -371,37 +426,53 @@ class GeminiPlanner:
     # Personalizer protocol: the generator passes the rule plan as the frame.
     def personalize(self, req: PlanRequest, targets: SegmentTargets | None,
                     weeks: list[Week], errors: list[Violation]) -> list[Week]:
-        if self._last is None or any(e.code in OUTLINE_CODES for e in errors):
-            outline = self._outline(req, targets, weeks, errors if self._last is not None else [])
-            todo = [w.number for w in outline]
+        open_weeks = [w.number for w in weeks if w.number >= self.first_week]
+        if self._pending:
+            pass  # a call failed last time: write only the weeks still missing
+        elif self._last is None or any(e.code in OUTLINE_CODES for e in errors):
+            self._last = self._outline(req, targets, weeks, errors if self._last is not None else [])
+            self._pending = open_weeks
         else:
-            outline = [Week(w.number, w.start_date, w.phase, w.is_deload,
-                            [replace(s, blocks=list(s.blocks)) for s in w.sessions]) for w in self._last]
-            todo = sorted({e.week for e in errors if e.week is not None}) or [w.number for w in outline]
-        self._details(req, targets, outline, todo, errors)
-        self._last = outline
-        return outline
+            self._pending = sorted({e.week for e in errors if e.week is not None}) or open_weeks
+        self._details(req, targets, self._last, errors)
+        fit_limits(req, [w for w in self._last if w.number >= self.first_week])
+        return self._last
 
     def _outline(self, req, targets, frame, errors) -> list[Week]:
         from .generator import repair
         brief = athlete_brief(req, targets, self.context)
         rules = hard_rules(req, frame, self.config)
+        todo = [w for w in frame if w.number >= self.first_week]
+        done = [w for w in frame if w.number < self.first_week]
         prompt = (
             "Write the outline of this athlete's plan: every week's focus and its sessions "
             "(date, type, title, minutes, RPE, key or not). Steps come later.\n\n"
             f"Athlete:\n{json.dumps(brief, indent=1)}\n\n"
-            f"Calendar (fixed):\n{json.dumps(_frame(frame, req, self.config), indent=1)}\n\n"
+            f"Calendar (fixed):\n{json.dumps(_frame(todo, req, self.config), indent=1)}\n\n"
             f"Hard rules:\n{rules}\n"
         )
+        if done:
+            recent = [{"week": w.number, "lighter": w.is_deload, "load": w.planned_load,
+                       "run_minutes": run_minutes(w)} for w in done[-4:]]
+            prompt += (f"\nWeeks 1 to {done[-1].number} already happened. Write weeks {todo[0].number} to "
+                       f"{todo[-1].number} only, building on the last ones as planned:\n{json.dumps(recent)}\n")
         if errors:
             prompt += f"\nThe last version broke these rules; fix them:\n{_errors_text(errors)}\n"
         last_problem = ""
-        for _ in range(2):
+        for attempt in range(2):
             data = self._call(SYSTEM, prompt + last_problem, outline_schema(),
-                                             max_output_tokens=16384, thinking_budget=2048)
-            weeks = outline_to_weeks(data, frame)
+                              max_output_tokens=16384, thinking_budget=2048, step="outline")
+            try:
+                weeks = outline_to_weeks(data, frame, self.first_week)
+            except (KeyError, TypeError, ValueError) as exc:
+                self.log.append({"step": "outline", "error": str(exc)[:200]})
+                if attempt == 1:
+                    raise
+                last_problem = f"\nYour previous outline could not be used: {exc}. Write every week asked for.\n"
+                continue
             repair(req, weeks, self.config)
-            problems = [e for e in validate(req, weeks, self.config) if e.code in OUTLINE_CODES]
+            problems = [e for e in validate(req, weeks, self.config)
+                        if e.code in OUTLINE_CODES and (e.week or 0) >= self.first_week]
             self.log.append({"step": "outline", "violations": len(problems)})
             if not problems:
                 return weeks
@@ -410,7 +481,9 @@ class GeminiPlanner:
             last_problem = f"\nYour previous outline broke these rules; fix them:\n{_errors_text(problems)}\n"
         return weeks  # the generator's validation decides
 
-    def _details(self, req, targets, weeks: list[Week], todo: list[int], errors: list[Violation]) -> None:
+    def _details(self, req, targets, weeks: list[Week], errors: list[Violation]) -> None:
+        """Writes the pending weeks' steps. Weeks that arrive are kept even
+        if another call fails, so the next attempt asks only for the rest."""
         allowed = Allowed(req.constraints)
         ids = sorted(e for e in CATALOG if allowed.ok(e))
         catalog = {e: CATALOG[e].name for e in ids}
@@ -419,8 +492,13 @@ class GeminiPlanner:
         outline_text = [{"week": w.number, "phase": w.phase, "lighter": w.is_deload,
                          "sessions": [{"date": s.scheduled_on.isoformat(), "type": s.type, "title": s.title,
                                        "minutes": s.target_minutes, "rpe": s.target_rpe} for s in w.sessions]}
-                        for w in weeks]
-        chunks = [todo[i:i + CHUNK_WEEKS] for i in range(0, len(todo), CHUNK_WEEKS)]
+                        for w in weeks if w.number >= self.first_week]
+        chunks: list[list[int]] = []
+        for n in self._pending:  # up to CHUNK_WEEKS weeks in a row per call
+            if chunks and n == chunks[-1][-1] + 1 and len(chunks[-1]) < CHUNK_WEEKS:
+                chunks[-1].append(n)
+            else:
+                chunks.append([n])
 
         def one(chunk: list[int]) -> dict:
             mine = [o for o in outline_text if o["week"] in chunk]
@@ -443,10 +521,18 @@ class GeminiPlanner:
             mine_errors = [e for e in errors if e.week in chunk]
             if mine_errors:
                 prompt += f"\nThe last version of these weeks broke these rules; fix them:\n{_errors_text(mine_errors)}\n"
-            return self._call(SYSTEM, prompt, detail_schema(ids), max_output_tokens=32768)
+            return self._call(SYSTEM, prompt, detail_schema(ids), max_output_tokens=32768, lite=True, step="details")
 
+        failed: Exception | None = None
         with ThreadPoolExecutor(max_workers=min(8, len(chunks) or 1)) as pool:
-            results = list(pool.map(one, chunks))
-        for data in results:
-            apply_details(weeks, data)
-        self.log.append({"step": "details", "weeks": todo})
+            calls = [(chunk, pool.submit(one, chunk)) for chunk in chunks]
+        for chunk, call in calls:
+            try:
+                apply_details([w for w in weeks if w.number in chunk], call.result())
+            except Exception as exc:
+                failed = exc
+                continue
+            self._pending = [n for n in self._pending if n not in chunk]
+            self.log.append({"step": "details", "weeks": chunk})
+        if failed is not None:
+            raise failed
