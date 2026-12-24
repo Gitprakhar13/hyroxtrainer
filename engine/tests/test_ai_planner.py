@@ -180,9 +180,9 @@ def test_fallback_reason_and_loud_log(capsys):
     from hyrox_engine.worker import ai_outcome
     req = beginner()
     plan = generate_plan(req, personalizer=GeminiPlanner(FakeGemini(reference(req), fail=True)))
-    out = ai_outcome(plan, True)
+    out = ai_outcome(plan, None)
     assert out["used"] is False and out["reason"].startswith("GeminiError: Gemini unavailable")
-    assert ai_outcome(plan, False) == {"used": False, "reason": "Gemini is off"}
+    assert ai_outcome(plan, "Gemini is off") == {"used": False, "reason": "Gemini is off"}
 
 
 def test_steps_that_dont_add_up_are_a_warning_not_a_fallback():

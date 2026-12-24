@@ -17,6 +17,8 @@ struct IntakeFlow: View {
     @State private var resumed = false
     @State private var forward = true
     @State private var askToSave = false
+    @State private var askAI = false
+    @State private var checkingAI = false
 
     private var step: Int { draft.step }
 
@@ -74,6 +76,9 @@ struct IntakeFlow: View {
             resumed = true
         }
         .onChange(of: draft) { _, new in app.plans.keepIntake(new) }
+        // Normally agreed to at sign-up. Without an answer, ask before the
+        // training answers are sent: they may go to Google's AI.
+        .sheet(isPresented: $askAI) { AIConsentSheet { build() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { app.plans.checkStalledBuild() }
         }
@@ -192,9 +197,20 @@ struct IntakeFlow: View {
         if step < lastStep {
             go(1)
         } else {
-            let answers = draft.toSend
-            Task { await app.plans.build(answers) }
+            Task {
+                guard !checkingAI else { return }
+                checkingAI = true
+                defer { checkingAI = false }
+                // Turned off or answered on another phone: match it first.
+                await app.ai.refresh()
+                if app.ai.isAllowed == nil { askAI = true } else { build() }
+            }
         }
+    }
+
+    private func build() {
+        let answers = draft.toSend
+        Task { await app.plans.build(answers) }
     }
 
     private func accept() {
@@ -322,7 +338,7 @@ struct IntakeFlow: View {
                     VStack(alignment: .leading, spacing: Metrics.space2) {
                         Toggle("Use this to shape my plan", isOn: $draft.answers.useHealthInfo)
                             .font(Typo.subhead).tint(Palette.accent)
-                        Text("This is health data. It's stored encrypted and used only to build your plan. Turn it off and the plan won't know about it.")
+                        Text("This is health data, used only to build and adjust your plan. Turn it off and the plan won't know about it.")
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }

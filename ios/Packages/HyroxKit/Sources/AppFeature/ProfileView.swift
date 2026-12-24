@@ -136,7 +136,7 @@ struct ProfileView: View {
     /// On: the daily health summary goes to the coach. Off revokes it.
     @ViewBuilder
     private var coachRow: some View {
-        if app.plans.isAvailable, app.health.isConnected || app.coach.isSharing || app.coach.isStopping {
+        if app.plans.isAvailable, app.health.isConnected || app.coach.isSharing || app.coach.isStopping || app.coach.termsChanged {
             Toggle(isOn: Binding(
                 get: { app.coach.isSharing },
                 set: { on in
@@ -148,7 +148,7 @@ struct ProfileView: View {
                         .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
-                        Text(app.coach.isStopping ? "Stopped. Sent summaries are deleted once you're online." : "Daily summary from Apple Health")
+                        Text(coachCaption)
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                 }
@@ -158,6 +158,46 @@ struct ProfileView: View {
             .frame(minHeight: 52)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
+    }
+
+    private var coachCaption: String {
+        if app.coach.isStopping { return "Stopped. Sent summaries are deleted once you're online." }
+        if app.coach.termsChanged { return "Paused: the terms changed. Turn on to read them." }
+        return "Daily summary from Apple Health"
+    }
+
+    // MARK: AI
+
+    /// On: Google Gemini writes and reviews the plan. Off: our own rules do.
+    @ViewBuilder
+    private var aiRow: some View {
+        if app.plans.isAvailable, app.auth.state.user != nil {
+            Toggle(isOn: Binding(
+                get: { app.ai.isAllowed == true },
+                set: { on in
+                    if on { app.ai.showQuestion = true } else { Task { await app.ai.decline() } }
+                }
+            )) {
+                HStack(spacing: Metrics.space3) {
+                    Image(systemName: "sparkles").font(Typo.subheadStrong).foregroundStyle(.white)
+                        .frame(width: 34, height: 34).background(Palette.teal, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("AI coach").font(Typo.headline).foregroundStyle(Palette.textPrimary)
+                        Text(aiCaption).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                }
+            }
+            .tint(Palette.accent)
+            .padding(.horizontal, Metrics.space3)
+            .frame(minHeight: 52)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .accessibilityIdentifier("aiRow")
+        }
+    }
+
+    private var aiCaption: String {
+        if app.ai.isTurningOff { return "Turns off as soon as you're online." }
+        return app.ai.isAllowed == true ? "Google Gemini writes and reviews your plan" : "Off. Our training rules build your plan"
     }
 
     // MARK: Reminders
@@ -204,6 +244,7 @@ struct ProfileView: View {
             fiveKRow
             healthRow
             coachRow
+            aiRow
             remindersRow
             appearanceRow
             switch app.auth.state {
