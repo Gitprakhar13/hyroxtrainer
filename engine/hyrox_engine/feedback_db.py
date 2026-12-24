@@ -194,11 +194,11 @@ def _ai_review(cur, user_id, request, state, ctx, drafts, today):
     """The weekly coach review by Gemini (coach.py), when it is configured."""
     from .worker import default_planner
     planner = default_planner()
-    if planner is None or request is None:
+    from .context import ai_allowed, load_context
+    if planner is None or request is None or not ai_allowed(cur, user_id):
         return drafts, "rules"
     from .ai_planner import athlete_brief
     from .coach import weekly_review
-    from .context import load_context
     brief = athlete_brief(parse_request(request), None, load_context(cur, user_id, today))
     review = weekly_review(planner.client, brief, state, ctx, drafts, today)
     for d in review.drafts:
@@ -284,16 +284,19 @@ def _done_weeks(cur, plan_id, from_date: date) -> list[Week]:
 def _ai_rebuild(cur, plan_id, req, from_date: date, change: dict):
     """Gemini rewrites the weeks from from_date with the change and the
     athlete's latest training and health in view. None (use the rule
-    rebuild) when Gemini is off or its plan fails the guardrails."""
+    rebuild) when Gemini is off, the athlete hasn't agreed to AI, or its
+    plan fails the guardrails."""
     from dataclasses import replace as dc_replace
     from .worker import default_planner
     planner = default_planner()
     if planner is None:
         return None
-    from .context import load_context
+    from .context import ai_allowed, load_context
     from .generator import generate_plan
     cur.execute("select user_id from plans.plans where id = %s", (plan_id,))
     user_id = cur.fetchone()[0]
+    if not ai_allowed(cur, user_id):
+        return None
     if change.get("days_per_week"):
         req = dc_replace(req, days_per_week=change["days_per_week"])
     ctx = load_context(cur, user_id, date.today())
