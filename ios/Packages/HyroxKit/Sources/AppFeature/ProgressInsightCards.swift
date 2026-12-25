@@ -187,7 +187,19 @@ struct EasyRunningCard: View {
         }
     }
 
+    /// The band's name sits above the chart, where no bar covers it.
     private var chart: some View {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            HStack(spacing: Metrics.space2) {
+                Capsule().fill(ScreenColor.progress.tint).frame(width: Metrics.space4, height: Metrics.space2)
+                Text("Target 75–85%").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            .accessibilityHidden(true)
+            bars
+        }
+    }
+
+    private var bars: some View {
         let last = insights.easyWeeks.last
         let from = (insights.easyWeeks.first?.weekStart ?? .now).addingTimeInterval(-3.5 * 86_400)
         let to = (last?.weekStart ?? .now).addingTimeInterval(10.5 * 86_400)
@@ -195,10 +207,6 @@ struct EasyRunningCard: View {
             RectangleMark(xStart: .value("From", from), xEnd: .value("To", to),
                           yStart: .value("Low", 75), yEnd: .value("High", 85))
                 .foregroundStyle(ScreenColor.progress.tint)
-                .annotation(position: .overlay, alignment: .leading) {
-                    Text("Target 75–85%").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        .padding(.leading, Metrics.space2)
-                }
             ForEach(insights.easyWeeks) { week in
                 BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear), y: .value("Easy", week.share * 100), width: .ratio(0.6))
                     .foregroundStyle(color(week.share))

@@ -29,6 +29,9 @@ public struct FitnessSnapshot: Equatable, Sendable, Codable {
     /// The same, from runs only (Progress > Easy running). Optional so
     /// snapshots cached before it existed still decode.
     public var runZones: [ZoneWeek]?
+    /// Zone minutes of each workout of the last 8 weeks, for the training
+    /// load of those nobody rated. Optional for the same reason.
+    public var workoutZones: [WorkoutZones]?
     /// Estimated pace at the reference heart rate, s/km, weekly. Lower is fitter.
     public var paceAtReferenceHR: [Point] = []
     public var referenceHeartRate: Int = 150

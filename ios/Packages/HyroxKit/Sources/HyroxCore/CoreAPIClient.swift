@@ -34,6 +34,7 @@ public extension CoreAPI {
     func suggestions() async throws -> [Suggestion] { [] }
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted { throw CoreAPIError.notConfigured }
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion { throw CoreAPIError.notConfigured }
+    func ease(session id: UUID) async throws -> SuggestionAccepted { throw CoreAPIError.notConfigured }
     /// A new 5 km time for a plan; the engine recomputes the prediction.
     func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued { throw CoreAPIError.notConfigured }
     func logs(after cursor: UUID) async throws -> LogPage { LogPage(logs: []) }
@@ -62,6 +63,8 @@ public protocol CoreAPI: Sendable {
     func suggestions() async throws -> [Suggestion]
     func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion
+    /// Makes today's session shorter and easier. Says nothing about why.
+    func ease(session id: UUID) async throws -> SuggestionAccepted
     /// Coach notifications: this phone's APNs token (hex), "sandbox" or
     /// "production", and its time zone for quiet hours.
     func registerPushToken(_ token: String, environment: String, timeZone: String) async throws
@@ -223,6 +226,10 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
 
     public func accept(suggestion id: UUID, idempotencyKey: String) async throws -> SuggestionAccepted {
         try await send("POST", "/v1/suggestions/\(id.apiString)/accept", body: Empty(), idempotencyKey: idempotencyKey)
+    }
+
+    public func ease(session id: UUID) async throws -> SuggestionAccepted {
+        try await send("POST", "/v1/sessions/\(id.apiString)/ease", body: Empty())
     }
 
     public func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion {

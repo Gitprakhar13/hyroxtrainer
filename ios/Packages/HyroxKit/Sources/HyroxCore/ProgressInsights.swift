@@ -77,10 +77,12 @@ public struct ProgressInsights: Equatable, Sendable {
     public var easyCapBPM: Int
 
     public var restingHR: [FitnessSnapshot.Point]
+    /// Pace at the same heart rate, seconds per km. Lower is fitter.
+    public var easyPace: [FitnessSnapshot.Point] = []
     public var fitnessVerdict: String?
     public var fitnessCaption: String
     public var fitnessTone: Tone
-    /// "HRV 40 ms, normal for you" and "VO2 max 41.2", only when there is data.
+    /// "VO2 max 41.2" and the easy pace, only when there is data.
     public var extraSignals: [String]
 
     public var practice: [Practice]
@@ -128,11 +130,6 @@ public extension ProgressInsights {
         let rhr = fitness?.restingHeartRate ?? []
         let (fitnessVerdict, fitnessCaption, fitnessTone, rhrDelta) = restingWords(rhr)
         var extras: [String] = []
-        if let hrv = fitness?.hrv, let last = hrv.last {
-            let avg = hrv.map(\.value).reduce(0, +) / Double(hrv.count)
-            let words = hrv.count < 3 ? "" : last.value < avg * 0.85 ? ", lower than usual" : last.value > avg * 1.15 ? ", higher than usual" : ", normal for you"
-            extras.append("Heart rate variability \(Int(last.value.rounded())) ms\(words)")
-        }
         if let vo2 = fitness?.vo2Max.last {
             extras.append(String(format: "Cardio fitness (VO₂ max) %.1f", vo2.value))
         }
@@ -224,7 +221,8 @@ public extension ProgressInsights {
         return ProgressInsights(
             headline: headline, headlineDetail: detail, pillars: pillars, lines: lines,
             easyWeeks: Array(easyWeeks.suffix(12)), easyCaption: easyCaption, easyTone: easyTone, easyCapBPM: cap,
-            restingHR: Array(rhr.suffix(12)), fitnessVerdict: fitnessVerdict, fitnessCaption: fitnessCaption,
+            restingHR: Array(rhr.suffix(12)),
+            easyPace: Array((fitness?.paceAtReferenceHR ?? []).suffix(12)), fitnessVerdict: fitnessVerdict, fitnessCaption: fitnessCaption,
             fitnessTone: fitnessTone, extraSignals: extras,
             practice: practice, practiceCaption: practiceWords(practice),
             bars: bars, streakTitle: streakTitle, streakCaption: streakCaption,

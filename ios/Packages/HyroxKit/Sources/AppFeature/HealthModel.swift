@@ -58,7 +58,8 @@ public final class HealthModel {
     /// A pull to refresh still waits this long between reads.
     static let forcedMinGap: TimeInterval = 5 * 60
     /// The coach asks for up to 60 days; one read covers every caller.
-    static let dailyWindow = 60
+    /// (60 days of baseline and today.)
+    static let dailyWindow = 61
 
     private var daily: (days: [DailyMetrics], at: Date)?
     /// New workouts were logged: the trends are worth reading again.
@@ -210,11 +211,12 @@ public final class HealthModel {
 
     /// The last `days` of daily summaries, for the coach upload and the
     /// on-phone readiness. Empty when Health isn't connected.
-    /// One 60-day read serves every caller for an hour.
-    public func dailyMetrics(days: Int, today: LocalDay = .today) async -> [DailyMetrics] {
+    /// One read serves every caller for an hour, or for 5 minutes on a pull
+    /// to refresh (`force`), as when last night's sleep arrives late.
+    public func dailyMetrics(days: Int, today: LocalDay = .today, force: Bool = false) async -> [DailyMetrics] {
         guard let source, isConnected else { return [] }
         let all: [DailyMetrics]
-        if let daily, now().timeIntervalSince(daily.at) < Self.dailyMaxAge, now() >= daily.at {
+        if let daily, now().timeIntervalSince(daily.at) < (force ? Self.forcedMinGap : Self.dailyMaxAge), now() >= daily.at {
             all = daily.days
         } else {
             guard let fresh = try? await source.dailyMetrics(days: max(days, Self.dailyWindow)) else { return [] }
@@ -278,7 +280,6 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         var s = FitnessSnapshot()
         s.vo2Max = FitnessMath.weekly(try await samples(.vo2Max, HKUnit(from: "ml/kg*min"), start, end))
         s.restingHeartRate = FitnessMath.weekly(try await samples(.restingHeartRate, bpm, start, end))
-        s.hrv = FitnessMath.weekly(try await samples(.heartRateVariabilitySDNN, .secondUnit(with: .milli), start, end))
 
         let age = (try? store.dateOfBirthComponents()).flatMap { dob -> Int? in
             guard let date = Calendar.current.date(from: dob) else { return nil }
@@ -303,6 +304,16 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         let runs = all.filter { $0.start >= zoneStart && $0.kind == .run }
         let runHeart = heart.filter { sample in runs.contains { sample.0 >= $0.start && sample.0 <= $0.end } }
         s.runZones = FitnessMath.zoneWeeks(runHeart, maxHR: s.maxHeartRate)
+        // Each workout's zones, for the training load of those nobody rated.
+        s.workoutZones = all.filter { $0.start >= zoneStart && $0.kind != .other }.compactMap { w in
+            let mine = heart.filter { $0.0 >= w.start && $0.0 <= w.end }
+            guard !mine.isEmpty else { return nil }
+            var minutes = Array(repeating: 0.0, count: 5)
+            for week in FitnessMath.zoneWeeks(mine, maxHR: s.maxHeartRate) {
+                for i in minutes.indices { minutes[i] += week.minutes[i] }
+            }
+            return WorkoutZones(start: w.start, end: w.end, minutes: minutes)
+        }
         s.updatedAt = .now
         return s
     }
@@ -358,8 +369,9 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         let sleep = (try? await sleepIntervals(start.addingTimeInterval(-12 * 3600), end)) ?? []
         return FitnessMath.dailyMetrics(
             restingHR: FitnessMath.daily(resting, .mean, calendar: calendar),
-            hrv: FitnessMath.daily(hrv, .mean, calendar: calendar),
-            sleep: FitnessMath.sleepMinutes(sleep, calendar: calendar).filter { $0.key >= LocalDay(start, calendar: calendar) },
+            hrv: FitnessMath.whileAsleep(hrv, sleep: sleep, calendar: calendar),
+            sleep: FitnessMath.sleepNights(sleep, calendar: calendar)
+                .filter { $0.key >= LocalDay(start, calendar: calendar) && $0.key <= LocalDay(end, calendar: calendar) },
             vo2Max: FitnessMath.daily(vo2, .last, calendar: calendar),
             activeEnergy: FitnessMath.daily(energy, .sum, calendar: calendar))
     }

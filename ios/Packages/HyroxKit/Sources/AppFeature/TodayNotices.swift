@@ -3,7 +3,7 @@ import HyroxCore
 import SwiftUI
 
 /// What's waiting for the person, one line each above today's workout:
-/// readiness, the coach's suggestion and friends' invites. A tap opens it.
+/// the coach's suggestion and friends' invites. A tap opens it.
 struct TodayNotices: View {
     @Environment(AppModel.self) private var app
     let invites: [TrainInvite]
@@ -22,28 +22,25 @@ struct TodayNotices: View {
 
     var body: some View {
         let coach = app.coach
-        let suggestion = coach.pending.first
-        if coach.readiness != nil || suggestion != nil || coach.canOffer || coach.errorMessage != nil || !invites.isEmpty {
+        // The one about today's workout has its own place, with its buttons.
+        let suggestion = coach.pending.first { $0.id != coach.easierToday?.suggestion?.id }
+        let error = coach.easierToday == nil ? coach.errorMessage : nil
+        if suggestion != nil || coach.canOffer || error != nil || !invites.isEmpty {
             Card {
                 VStack(spacing: 0) {
-                    if let readiness = coach.readiness {
-                        row(readiness.line, symbol: "heart.fill", color: readiness.color) { opened = .coach }
-                    }
                     if let suggestion {
-                        if coach.readiness != nil { divider }
                         row("Coach suggests: \(PlainWords.clean(suggestion.title))", symbol: "bubble.left.fill",
                             color: Palette.textPrimary) { opened = .coach }
                     } else if coach.canOffer {
-                        if coach.readiness != nil { divider }
                         row("Let your coach adapt your plan", symbol: "bubble.left.fill", color: Palette.textPrimary) {
                             app.coach.showConsent = true
                         }
                     }
-                    if let message = coach.errorMessage {
+                    if let message = error {
                         row(message, symbol: "exclamationmark.triangle.fill", color: Palette.danger) { opened = .coach }
                     }
                     ForEach(Array(invites.enumerated()), id: \.element.id) { i, invite in
-                        if i > 0 || coach.readiness != nil || suggestion != nil || coach.canOffer { divider }
+                        if i > 0 || suggestion != nil || coach.canOffer { divider }
                         row(invite.headline, symbol: "person.2.fill", color: Palette.textPrimary) {
                             opened = .invite(invite.id)
                         }

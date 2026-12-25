@@ -204,17 +204,87 @@ final class CoachModelTests: XCTestCase {
         XCTAssertTrue(coach.pending.isEmpty)
     }
 
-    func testLocalReadinessWhenTheServerHasNone() async {
+    /// Today's planned run at effort 8, and two signs off this morning.
+    private func badMorning(_ api: FakeAPI, today: LocalDay = .today) -> FakeHealth {
+        api.draft.phases[0].weeks[0].startDate = today
+        api.draft.phases[0].weeks[0].sessions[0].scheduledOn = today
+        api.draft.phases[0].weeks[0].sessions[0].targetRpe = 8
+        api.draft.phases[0].weeks[0].sessions[0].targetMinutes = 50
+        let health = FakeHealth()
+        health.dailyToReturn = days(30, until: today.adding(days: -1)) + [DailyMetrics(date: today, restingHr: 60, hrvMs: 40, sleepMinutes: 420)]
+        return health
+    }
+
+    func testABadMorningOffersAnEasierWorkoutOnce() async throws {
+        let api = FakeAPI()
+        let (coach, plans) = await setUp(api, health: badMorning(api))
+        XCTAssertNil(coach.easierToday, "nothing before Health is read")
+        await coach.refresh()
+        XCTAssertEqual(coach.recovery?.isLow, true)
+        let offer = try XCTUnwrap(coach.easierToday)
+        XCTAssertEqual(offer.minutes, 40)
+        await coach.makeEasier(offer, pollEvery: .milliseconds(1))
+        XCTAssertTrue(api.calls.contains("ease"))
+        XCTAssertNil(coach.errorMessage)
+        XCTAssertNil(coach.easierToday, "decided for today")
+        XCTAssertEqual(plans.activePlan?.weeks[0].sessions[0].targetMinutes, 40, "Today shows the change at once")
+    }
+
+    func testKeepingThePlanAsksTheServerForNothing() async throws {
+        let api = FakeAPI()
+        let (coach, _) = await setUp(api, health: badMorning(api))
+        await coach.refresh()
+        await coach.keepPlan(try XCTUnwrap(coach.easierToday))
+        XCTAssertNil(coach.easierToday)
+        XCTAssertFalse(api.calls.contains("ease"))
+    }
+
+    func testTheCoachsOwnSuggestionIsUsedWhenThereIsOne() async throws {
+        let api = FakeAPI()
+        api.pendingSuggestions = [Suggestion(ruleId: "W3", group: .safety, scope: .today, title: "Ease today's session", reason: "")]
+        let (coach, plans) = await setUp(api, health: badMorning(api))
+        await coach.refresh()
+        await coach.makeEasier(try XCTUnwrap(coach.easierToday), pollEvery: .milliseconds(1))
+        XCTAssertTrue(api.calls.contains("acceptSuggestion"))
+        XCTAssertEqual(plans.activePlan?.weeks[0].sessions[0].targetMinutes, 40, "Today shows the change at once")
+        XCTAssertFalse(api.calls.contains("ease"), "not made easier twice")
+    }
+
+    func testAnOlderServerKeepsTheOfferAndSaysSo() async throws {
+        let api = FakeAPI()
+        api.canEase = false
+        let (coach, _) = await setUp(api, health: badMorning(api))
+        await coach.refresh()
+        await coach.makeEasier(try XCTUnwrap(coach.easierToday), pollEvery: .milliseconds(1))
+        XCTAssertNotNil(coach.errorMessage)
+        XCTAssertNotNil(coach.easierToday)
+    }
+
+    func testAnEasyDayIsNotMadeEasier() async {
+        let api = FakeAPI()
+        let health = badMorning(api)
+        api.draft.phases[0].weeks[0].sessions[0].targetRpe = 4
+        let (coach, _) = await setUp(api, health: health)
+        await coach.refresh()
+        XCTAssertEqual(coach.recovery?.isLow, true)
+        XCTAssertNil(coach.easierToday)
+    }
+
+    func testHowYouFeelCountsTodayAndIsNeverSent() async {
         let api = FakeAPI()
         let health = FakeHealth()
-        let today = LocalDay.today
-        var metrics = days(20, until: today.adding(days: -2))
-        metrics.append(DailyMetrics(date: today.adding(days: -1), restingHr: 58, hrvMs: 40))
-        metrics.append(DailyMetrics(date: today, restingHr: 58, hrvMs: 40))
-        health.dailyToReturn = metrics
+        health.dailyToReturn = days(30, until: .today)
         let (coach, _) = await setUp(api, health: health)
-        await coach.refresh(today: today)
-        XCTAssertEqual(coach.readiness?.status, .red)
+        await coach.agree()
+        await coach.refresh()
+        XCTAssertEqual(coach.recovery?.judged.count, 3)
+        coach.setFeel(.wornOut)
+        XCTAssertEqual(coach.recovery?.off.map(\.kind), [.feel])
+        await coach.refresh()
+        XCTAssertEqual(coach.feel, .wornOut, "kept for the day")
+        XCTAssertEqual(api.uploads.count, 1)
+        coach.setFeel(.wornOut)
+        XCTAssertNil(coach.feel, "a second tap takes it back")
     }
 
     func testUploadWaitsForTheCoachThenRefreshesToday() async {

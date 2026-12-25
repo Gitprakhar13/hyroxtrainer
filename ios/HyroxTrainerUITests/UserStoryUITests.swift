@@ -255,6 +255,95 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(buttonContaining("Start Workout").waitForExistence(timeout: 5), "the session is back")
     }
 
+    // MARK: Recovery, sleep and training load
+
+    func testAGoodMorningShowsTheSignsBehindIt() {
+        launch("recoveryGood")
+        XCTAssertTrue(buttonContaining("Recovered. Train as planned").waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Make It Easier"].exists)
+        shoot("1 Today, good morning")
+        buttonContaining("Recovered. Train as planned").tap()
+        XCTAssertTrue(text("3 of 3 body signs").waitForExistence(timeout: 5))
+        button("Normal").tap()
+        XCTAssertTrue(text("4 of 4 body signs").waitForExistence(timeout: 3))
+        shoot("2 This morning")
+        buttonContaining("Goal met").tap()
+        XCTAssertTrue(text("You average").waitForExistence(timeout: 5))
+        shoot("6 Sleep")
+    }
+
+    func testABadNightCanMakeTodayEasier() {
+        launch("recoveryLow")
+        XCTAssertTrue(buttonContaining("Not fully recovered").waitForExistence(timeout: 8))
+        XCTAssertTrue(text("40 minutes instead of 50").waitForExistence(timeout: 3))
+        shoot("3 Today, bad night")
+        buttonContaining("Not fully recovered").tap()
+        XCTAssertTrue(text("Too short").waitForExistence(timeout: 5))
+        shoot("4 This morning, bad night")
+        app.navigationBars.buttons.firstMatch.tap()
+        button("Make It Easier").tap()
+        XCTAssertTrue(app.buttons["Make It Easier"].waitForNonExistence(timeout: 8))
+        XCTAssertTrue(text("Today · 40 minutes").waitForExistence(timeout: 5))
+        shoot("4b Today, made easier")
+    }
+
+    func testTheEasierOfferCanBeSwipedAway() {
+        launch("recoveryLow")
+        let easier = button("Make It Easier", timeout: 8)
+        Thread.sleep(forTimeInterval: 2) // the first offer peeks aside once
+        // Starts on the button, which must not count as a tap on it.
+        let from = easier.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        // A short pull comes back.
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(easier.isHittable)
+        XCTAssertTrue(text("Today · 50 minutes").exists)
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)))
+        XCTAssertTrue(easier.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(text("Today · 50 minutes").exists, "the plan stays as it was")
+        XCTAssertTrue(buttonContaining("Not fully recovered").exists)
+        shoot("3b Today, offer swiped away")
+    }
+
+    func testTrainingLoadOpensFromProgress() {
+        launch("recoveryGood")
+        tab("Progress")
+        let card = app.buttons["trainingLoad"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        shoot("5a Progress")
+        card.tap()
+        XCTAssertTrue(text("Is it working").waitForExistence(timeout: 5))
+        shoot("5 Training load")
+    }
+
+    /// A new plan being built and an easier day share Today: both lines show,
+    /// and making today easier works while the coach writes the other plan.
+    func testTodayCanBeMadeEasierWhileANewPlanIsBuilt() {
+        launch("recoveryLow")
+        tab("Plan")
+        button("My plans", timeout: 8).tap()
+        button("Build a New Plan").tap()
+        for step in 2...5 {
+            button("Continue").tap()
+            XCTAssertTrue(text("Step \(step) of 5").waitForExistence(timeout: 3))
+        }
+        button("Skip and Build").tap()
+        button("Minimize").tap()
+        let bar = app.buttons["planBuildBar"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        tab("Today")
+        XCTAssertTrue(buttonContaining("Not fully recovered").waitForExistence(timeout: 5))
+        let start = button("Start Workout")
+        XCTAssertTrue(start.isHittable)
+        XCTAssertLessThanOrEqual(start.frame.maxY, bar.frame.minY + 1, "the bar never covers Start Workout")
+        shoot("7 Today, bad night while a plan is built")
+        button("Make It Easier").tap()
+        XCTAssertTrue(text("Today · 40 minutes").waitForExistence(timeout: 8))
+        XCTAssertTrue(buttonContaining("Your plan is ready").waitForExistence(timeout: 45))
+        shoot("8 Today, made easier with a new plan ready")
+    }
+
     func testAnInviteOpensFromItsLineOnToday() {
         launch("usabilityInvite")
         let line = buttonContaining("invited you")

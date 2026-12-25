@@ -121,7 +121,8 @@ def evaluate_job(conn, job: dict) -> dict:
         plan = _active_plan(cur, user_id)
         plan_id = plan[0] if plan else None
         logs = _logs(cur, user_id, today - timedelta(days=35), today)
-        metrics = _metrics(cur, user_id, today - timedelta(days=21), today)
+        # Two weeks of mornings, each against the 60 days before it.
+        metrics = _metrics(cur, user_id, today - timedelta(days=cfg.baseline_days + 14), today)
         planned = _planned(cur, plan_id, today - timedelta(days=28), today + timedelta(days=1)) if plan else []
         state = compute_state(today, logs, planned, metrics, cfg)
         store_state(cur, user_id, plan_id, state)
@@ -248,9 +249,17 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
     if changed:
         cur.execute(
             """update plans.blocks
-                  set duration_s = case when duration_s is null then null
+                  -- Sets of reps, short carries, sled pushes and holds get
+                  -- shorter by doing fewer sets; longer pieces get shorter
+                  -- themselves. A piece never grows on an easier day.
+                  set sets = case when sets > 1 and coalesce(duration_s, 0) < 120 and coalesce(distance_m, 0) < 400
+                                       and %s < 1
+                                  then greatest(1, round(sets * %s))::smallint else sets end,
+                      duration_s = case when duration_s is null or duration_s <= 60
+                                             or (sets > 1 and duration_s < 120) then duration_s
                                         else greatest(60, (duration_s * %s)::int) end,
-                      distance_m = case when distance_m is null then null
+                      distance_m = case when distance_m is null or distance_m < 200
+                                             or (sets > 1 and distance_m < 400) then distance_m
                                         else greatest(100, (round(distance_m * %s / 100.0) * 100)::int) end,
                       -- An easier step is also a slower one: about 8 percent off the pace.
                       target_pace_s_km = case when %s::int is not null and target_rpe > %s::int
@@ -259,7 +268,7 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
                                               else target_pace_s_km end,
                       target_rpe = case when %s::int is null then target_rpe else least(target_rpe, %s::int) end
                 where session_id = any(%s::uuid[])""",
-            (factor, factor, rpe_cap, rpe_cap, rpe_cap, rpe_cap, changed))
+            (factor, factor, factor, factor, rpe_cap, rpe_cap, rpe_cap, rpe_cap, changed))
     return len(changed)
 
 

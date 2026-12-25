@@ -122,7 +122,7 @@ jobs:
           sleep 20
           xcrun simctl terminate 'iPhone 16' com.hyroxtrainer.app || true
       # Fails when a screen needs more taps or swipes than its target.
-      - name: Usability KPIs
+      - name: Usability KPIs, recovery and plan building stories
         working-directory: ios
         run: |
           xcodebuild test-without-building \
@@ -131,6 +131,12 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 16' \
             -derivedDataPath build \
             -only-testing:HyroxTrainerUITests/UsabilityKPIUITests \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testAGoodMorningShowsTheSignsBehindIt \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testABadNightCanMakeTodayEasier \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testTheEasierOfferCanBeSwipedAway \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testTrainingLoadOpensFromProgress \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testTodayCanBeMadeEasierWhileANewPlanIsBuilt \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testABuildCanBeMinimizedAndOpenedWhenReady \
             CODE_SIGNING_ALLOWED=NO
 
   # Opens every Watch screen on a simulator, so a crash at launch fails the

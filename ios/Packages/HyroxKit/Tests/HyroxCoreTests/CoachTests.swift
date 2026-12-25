@@ -12,12 +12,36 @@ final class CoachTests: XCTestCase {
     private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
 
     func testSleepCountsOnTheMorningAndMergesOverlaps() {
-        let byDay = FitnessMath.sleepMinutes([
+        let nights = FitnessMath.sleepNights([
             (date("2026-11-29T23:00:00Z"), date("2026-11-30T03:00:00Z")),
             (date("2026-11-30T02:00:00Z"), date("2026-11-30T06:30:00Z")), // Watch and phone overlap
         ], calendar: utc)
-        XCTAssertEqual(byDay[LocalDay(iso: "2026-11-30")!], 450)
-        XCTAssertEqual(byDay.count, 1)
+        XCTAssertEqual(nights[LocalDay(iso: "2026-11-30")!]?.minutes, 450)
+        XCTAssertEqual(nights.count, 1)
+    }
+
+    func testSleepBeforeMidnightBelongsToTheMorningAfter() {
+        let nights = FitnessMath.sleepNights([
+            (date("2026-11-29T22:00:00Z"), date("2026-11-29T23:40:00Z")), // up at 23:40
+            (date("2026-11-30T00:10:00Z"), date("2026-11-30T06:10:00Z")),
+            (date("2026-11-30T13:00:00Z"), date("2026-11-30T13:30:00Z")), // a nap
+        ], calendar: utc)
+        XCTAssertEqual(nights.count, 1)
+        let night = nights[LocalDay(iso: "2026-11-30")!]
+        XCTAssertEqual(night?.minutes, 100 + 360 + 30)
+        XCTAssertEqual(night?.start, date("2026-11-29T22:00:00Z"))
+        XCTAssertEqual(night?.end, date("2026-11-30T06:10:00Z"), "a nap doesn't move the wake-up time")
+    }
+
+    func testOnlyReadingsWhileAsleepCount() {
+        let sleep = [(date("2026-11-29T22:00:00Z"), date("2026-11-30T02:00:00Z")),
+                     (date("2026-11-30T03:00:00Z"), date("2026-11-30T06:00:00Z"))]
+        let out = FitnessMath.whileAsleep([
+            (date("2026-11-29T21:00:00Z"), 20), (date("2026-11-29T23:00:00Z"), 60), (date("2026-11-30T02:30:00Z"), 20),
+            (date("2026-11-30T04:00:00Z"), 80), (date("2026-11-30T12:00:00Z"), 30),
+        ], sleep: sleep, calendar: utc)
+        XCTAssertEqual(out, [LocalDay(iso: "2026-11-30")!: 70])
+        XCTAssertTrue(FitnessMath.whileAsleep([(date("2026-11-29T23:00:00Z"), 60)], sleep: [], calendar: utc).isEmpty)
     }
 
     func testDailyReduce() {
@@ -39,8 +63,10 @@ final class CoachTests: XCTestCase {
     }
 
     func testUploadEncodesTheContractKeys() throws {
-        let body = DailyMetricsUpload(days: [DailyMetrics(date: LocalDay(iso: "2026-11-30")!, restingHr: 52, hrvMs: 61.5,
+        var body = DailyMetricsUpload(days: [DailyMetrics(date: LocalDay(iso: "2026-11-30")!, restingHr: 52, hrvMs: 61.5,
                                                          sleepMinutes: 430, vo2max: 48.2, activeEnergyKcal: 650)])
+        body.days[0].sleepStart = .now // stays on the phone
+        body.days[0].sleepEnd = .now
         let json = try JSONSerialization.jsonObject(with: CoreAPIClient.encoder.encode(body)) as! [String: Any]
         let day = (json["days"] as! [[String: Any]])[0]
         XCTAssertEqual(Set(day.keys), ["date", "resting_hr", "hrv_ms", "sleep_minutes", "vo2max", "active_energy_kcal", "sources"])
@@ -80,23 +106,6 @@ final class CoachTests: XCTestCase {
         XCTAssertNil(today.suggestion)
     }
 
-    func testReadinessMatchesTheServerRule() {
-        let today = LocalDay(iso: "2026-11-30")!
-        let base = (2...8).map { DailyMetrics(date: today.adding(days: -$0, calendar: utc), restingHr: 50, hrvMs: 60) }
-        func status(yesterday: DailyMetrics, hrv: Double, rhr: Int) -> Readiness.Status? {
-            FitnessMath.readiness(base + [yesterday, DailyMetrics(date: today, restingHr: rhr, hrvMs: hrv)],
-                                  today: today, calendar: utc)?.status
-        }
-        let normal = DailyMetrics(date: today.adding(days: -1, calendar: utc), restingHr: 50, hrvMs: 60)
-        let low = DailyMetrics(date: today.adding(days: -1, calendar: utc), restingHr: 50, hrvMs: 48)
-        XCTAssertEqual(status(yesterday: normal, hrv: 55, rhr: 52), .green)
-        XCTAssertEqual(status(yesterday: normal, hrv: 50, rhr: 50), .amber, "HRV down 15% or more")
-        XCTAssertEqual(status(yesterday: normal, hrv: 60, rhr: 57), .amber, "resting HR up 7")
-        XCTAssertEqual(status(yesterday: low, hrv: 48, rhr: 50), .red, "low two days running")
-        XCTAssertNil(FitnessMath.readiness(Array(base.prefix(2)) + [DailyMetrics(date: today, hrvMs: 40)], today: today, calendar: utc),
-                     "needs 3 days of baseline")
-    }
-
     func testUnknownOrGoalSuggestionLabelsStillDecode() throws {
         func decode(_ group: String, _ scope: String = "week", _ status: String = "pending") throws -> Suggestion {
             let json = """
@@ -110,18 +119,6 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(try decode("something_new").group, .progress)
         XCTAssertEqual(try decode("safety", "month").scope, .week)
         XCTAssertEqual(try decode("safety", "today", "archived").status, .expired)
-    }
-
-    func testShortSleepIsALowRecoveryDay() {
-        let today = LocalDay(iso: "2026-11-30")!
-        let base = (1...8).map { DailyMetrics(date: today.adding(days: -$0, calendar: utc), restingHr: 50, hrvMs: 60, sleepMinutes: 450) }
-        let short = FitnessMath.readiness(base + [DailyMetrics(date: today, restingHr: 50, hrvMs: 60, sleepMinutes: 300)],
-                                          today: today, calendar: utc)
-        XCTAssertEqual(short?.status, .amber)
-        // Sleep alone (no Watch) is enough for a reading.
-        let onlySleep = [DailyMetrics(date: today.adding(days: -1, calendar: utc), sleepMinutes: 320),
-                         DailyMetrics(date: today, sleepMinutes: 330)]
-        XCTAssertEqual(FitnessMath.readiness(onlySleep, today: today, calendar: utc)?.status, .red)
     }
 
     func testUnplannedWorkoutsSkipMatchedLoggedAndShortOnes() {

@@ -510,10 +510,10 @@ describe("feedback loop", () => {
     const u = await newUser();
     const planId = await generatedPlan(u);
     await call(u, "POST", `/v1/plans/${planId}/accept`);
-    const days = Array.from({ length: 9 }, (_, i) => ({
-      date: addDays(today, i - 8),
-      resting_hr: i >= 7 ? 60 : 50,
-      hrv_ms: i >= 7 ? 40 : 60,
+    const days = Array.from({ length: 17 }, (_, i) => ({
+      date: addDays(today, i - 16),
+      resting_hr: i >= 15 ? 60 : 50,
+      hrv_ms: i >= 15 ? 40 : 60,
       sleep_minutes: 420,
     }));
     expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).status).toBe(403);
@@ -522,14 +522,14 @@ describe("feedback loop", () => {
     expect((await call(u, "PUT", "/v1/me/daily-metrics", { days: [{ date: today, hrv_ms: 1 }] })).status).toBe(400);
     const up = await call(u, "PUT", "/v1/me/daily-metrics", { days });
     expect(up.status).toBe(200);
-    expect(up.body.stored).toBe(9);
+    expect(up.body.stored).toBe(17);
     // A second upload before the worker runs reuses the queued job.
     expect((await call(u, "PUT", "/v1/me/daily-metrics", { days })).body.job_id).toBe(up.body.job_id);
     runWorker();
     expect((await call(u, "GET", `/v1/jobs/${up.body.job_id}`)).body.status).toBe("succeeded");
 
     const t = await call(u, "GET", `/v1/today?date=${today}`);
-    expect(t.body.readiness).toMatchObject({ date: today, status: "red", hrv_vs_baseline_pct: -30, resting_hr_vs_baseline_bpm: 8.6 });
+    expect(t.body.readiness).toMatchObject({ date: today, status: "red", hrv_vs_baseline_pct: -31.6, resting_hr_vs_baseline_bpm: 9.4 });
     const state = await call(u, "GET", "/v1/me/athlete-state");
     expect(state.body).toMatchObject({ date: today, readiness: "red", low_recovery_days_14d: 2, plan_id: planId });
     const audit = await db.query("select count(*)::int as n from ops.audit_log where subject_user_id = $1 and actor_type = 'engine'", [u.id]);
@@ -627,6 +627,34 @@ describe("feedback loop", () => {
     expect(events.rows.map((r) => r.event_type)).toEqual(["suggestion.created", "suggestion.resolved"]);
   });
 
+  it("eases today's session once when the athlete asks", async () => {
+    const u = await newUser();
+    const planId = await generatedPlan(u);
+    await call(u, "POST", `/v1/plans/${planId}/accept`);
+    const { rows: planned } = await db.query(
+      "select id, target_minutes from plans.sessions where plan_id = $1 and status = 'planned' and target_minutes >= 40 and type <> 'rest' order by scheduled_on limit 2",
+      [planId]);
+    const [now, later] = planned as [{ id: string; target_minutes: number }, { id: string }];
+    await db.query("update plans.sessions set scheduled_on = $2, target_rpe = 8 where id = $1", [now.id, today]);
+    await db.query("update plans.sessions set scheduled_on = $2 where id = $1", [later.id, addDays(today, 9)]);
+
+    expect((await call(await newUser(), "POST", `/v1/sessions/${now.id}/ease`)).status).toBe(404);
+    expect((await call(u, "POST", `/v1/sessions/${later.id}/ease`)).status).toBe(409);
+
+    const eased = await call(u, "POST", `/v1/sessions/${now.id}/ease`);
+    expect(eased.status).toBe(202);
+    expect(eased.body.suggestion).toMatchObject({ rule_id: "ME-ease", scope: "today", status: "applying", evidence: {} });
+    // A second tap is the same change, not a second cut.
+    expect((await call(u, "POST", `/v1/sessions/${now.id}/ease`)).body.job_id).toBe(eased.body.job_id);
+    runWorker();
+    expect((await call(u, "POST", `/v1/sessions/${now.id}/ease`)).body.job_id).toBe(eased.body.job_id);
+    expect((await call(u, "GET", `/v1/jobs/${eased.body.job_id}`)).body.status).toBe("succeeded");
+    const { rows } = await db.query("select target_minutes, target_rpe from plans.sessions where id = $1", [now.id]);
+    expect(rows[0]).toEqual({ target_minutes: Math.round((now.target_minutes * 0.8) / 5) * 5, target_rpe: 6 });
+    // It never asks for a decision.
+    expect((await call(u, "GET", "/v1/suggestions")).body.suggestions).toEqual([]);
+  });
+
   it("rebuilds the weeks ahead for an accepted program change, and records declines", async () => {
     const u = await newUser();
     const planId = await generatedPlan(u);
@@ -640,7 +668,7 @@ describe("feedback loop", () => {
     const insert = (rule: string, change: unknown) => db.query(
       `insert into engine.suggestions (user_id, plan_id, rule_id, rule_group, scope, trigger, title, reason, change,
           affects_from, rules_version, plan_version, expires_at)
-       values ($1, $2, $3, 'safety', 'program', 'weekly', 'Lower the load', 'Injury risk is rising', $4, $5, 'test', 1,
+       values ($1, $2, $3, 'safety', 'program', 'weekly', 'Lower the load', 'A big jump in training', $4, $5, 'test', 1,
                now() + interval '7 days') returning id`,
       [u.id, planId, rule, change, from]);
     const pc = (await insert("PC-risk", { op: "regenerate", from_date: from, volume_factor: 0.85 })).rows[0].id;

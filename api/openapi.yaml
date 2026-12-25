@@ -485,6 +485,23 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /v1/sessions/{id}/ease:
+    post:
+      summary: Make today's session easier (20% shorter, effort at most 6), once, as a new plan version
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "202":
+          description: Applying; poll the job, then refresh the plan or Today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string, format: uuid }
+                  suggestion: { $ref: "#/components/schemas/Suggestion" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   # --- Social: search, follow, feed, reactions, train together ----------------
   # Guests get 403 sign_up_required on every social route. Blocked people (either
   # way) are 404 to each other.
