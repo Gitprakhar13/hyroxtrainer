@@ -28,6 +28,7 @@ struct PersonView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.space4) {
                 hero
+                    .padding(.top, Metrics.space3)
                     .colorTop(.friends)
                     .padding(.horizontal, -Metrics.gutter)
                 if let profile {
@@ -62,7 +63,7 @@ struct PersonView: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle(shown.handle ?? shown.name)
-        .colorBar(.friends)
+        .colorBar(.friends, title: shown.handle ?? shown.name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -105,7 +106,7 @@ struct PersonView: View {
             Button("Report", systemImage: "flag") { reporting = true }
             Button("Block", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
         } label: {
-            Image(systemName: "ellipsis.circle").font(Typo.headline).frame(minWidth: 44, minHeight: 44)
+            Image(systemName: "ellipsis.circle").font(Typo.headline).foregroundStyle(screen.onTop).frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("More")
     }
@@ -203,6 +204,8 @@ struct PersonView: View {
                     DrawnArc(fraction: week.planned > 0 ? min(1, Double(week.done) / Double(week.planned)) : 0,
                              color: ScreenColor.friends.accent, lineWidth: 6, delay: 0.2)
                 }
+                .frame(width: 40, height: 40)
+                // Room for the line, half of which is outside the circle.
                 .frame(width: 46, height: 46)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {

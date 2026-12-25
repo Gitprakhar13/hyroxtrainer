@@ -15,7 +15,7 @@ public struct ScreenColor: Sendable {
     /// Behind a secondary button or a selected choice.
     public let tint: Color
     /// White words on it, not ink.
-    private let isDeep: Bool
+    public let isDeep: Bool
 
     private init(_ leading: UInt32, _ trailing: UInt32, accent: Color, text: Color, tint: Color, isDeep: Bool = false) {
         self.leading = Color(hex: leading)

@@ -111,6 +111,7 @@ struct PlansListSheet: View {
                 Section {
                     ForEach(app.plans.plans) { plan in
                         row(plan)
+                            .listRowBackground(Color.clear)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if plan.status != .active {
                                     Button(role: .destructive) { pendingDelete = plan } label: {
@@ -136,6 +137,7 @@ struct PlansListSheet: View {
                         dismiss()
                         app.startOwnPlan()
                     } label: { Label("Build a New Plan", systemImage: "plus.circle.fill") }
+                        .listRowBackground(Color.clear)
                 }
             }
             .animation(Motion.smooth, value: app.plans.plans.map(\.id))

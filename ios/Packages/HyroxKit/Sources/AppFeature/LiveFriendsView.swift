@@ -84,7 +84,8 @@ struct LiveFriendsView: View {
     private var searchField: some View {
         HStack(spacing: Metrics.space3) {
             Image(systemName: "magnifyingglass").font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
-            TextField("Find people by name or @username", text: $query)
+            TextField("Find people by name or @username", text: $query,
+                      prompt: Text("Find people by name or @username").foregroundStyle(Palette.textSecondary))
                 .font(Typo.headline)
                 .focused($searching)
                 .submitLabel(.search)
@@ -304,7 +305,7 @@ struct PeopleListView: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle(list.title)
-        .colorBar(.friends)
+        .colorBar(.friends, title: list.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

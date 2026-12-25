@@ -224,6 +224,8 @@ struct ProfileView: View {
             .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
+            // The menu brings its own margin; the words line up with the rows.
+            .padding(.trailing, -Metrics.space3)
         }
         .frame(minHeight: Metrics.hitTarget)
     }

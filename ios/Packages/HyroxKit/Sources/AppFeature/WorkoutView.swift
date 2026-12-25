@@ -246,7 +246,7 @@ private struct RisingFill: View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
-                    Palette.heroRise.frame(height: geo.size.height * progress)
+                    ScreenColor.blue.top.frame(height: geo.size.height * progress)
                         .animation(Motion.tick, value: progress)
                         .id(step)
                         .transition(.opacity)
@@ -430,7 +430,7 @@ private struct WorkoutSummary: View {
         .padding(.horizontal, Metrics.gutter)
         .padding(.bottom, Metrics.space3)
         .foregroundStyle(Palette.onHero)
-        .background(Palette.hero.ignoresSafeArea())
+        .background(ScreenColor.blue.top, ignoresSafeAreaEdges: .all)
         .sensoryFeedback(.success, trigger: saved)
         .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
         .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { landed = true } }
@@ -467,7 +467,7 @@ private struct WorkoutSummary: View {
     @MainActor
     private var shareImage: Image {
         let renderer = ImageRenderer(content: FinishPoster(poster: poster, drawn: true, animated: false)
-            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(Palette.hero))
+            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(ScreenColor.blue.top))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
         return Image(systemName: "photo")

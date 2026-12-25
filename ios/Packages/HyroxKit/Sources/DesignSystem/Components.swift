@@ -547,8 +547,8 @@ public struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-            .foregroundStyle(screen.onTop.opacity(isEnabled ? 1 : 0.6))
-            .background(screen.top.opacity(isEnabled ? 1 : 0.4), in: Capsule())
+            .foregroundStyle(isEnabled ? screen.onTop : Palette.textSecondary)
+            .background(isEnabled ? AnyShapeStyle(screen.top) : AnyShapeStyle(Palette.fill), in: Capsule())
             .modifier(Pressable(pressed: configuration.isPressed))
     }
 }

@@ -177,12 +177,22 @@ struct HeaderIcon: View {
 }
 
 extension View {
-    /// The bar of a page pushed from a tab, in the tab's colour.
+    /// The bar of a page pushed from a tab: the tab's blend runs behind it, so
+    /// it joins the top below without a seam.
     @ViewBuilder
-    func colorBar(_ color: ScreenColor) -> some View {
+    func colorBar(_ color: ScreenColor, title: String) -> some View {
         #if os(iOS)
-        toolbarBackground(color.top, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(color.top, ignoresSafeAreaEdges: .top)
+        }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title).font(Typo.headline).foregroundStyle(color.onTop).lineLimit(1)
+            }
+        }
+        .toolbarBackground(Color.clear, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(color.isDeep ? .dark : .light, for: .navigationBar)
         #else
         self
         #endif

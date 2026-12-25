@@ -41,7 +41,7 @@ public enum Palette {
     /// Units and details on hero (4.7:1).
     public static let onHeroSecondary = Color(hex: 0xD0D4FD)
     /// Chips and secondary buttons on hero.
-    public static let onHeroFill = Color.white.opacity(0.16)
+    public static let onHeroFill = Color.black.opacity(0.18)
 
     // Rest days
     public static let rest = Color(light: 0x8E8E93, dark: 0x98989D)

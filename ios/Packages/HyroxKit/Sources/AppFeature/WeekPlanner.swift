@@ -182,8 +182,7 @@ struct SessionMenu: View {
     }
 }
 
-/// Start Workout: pale, so the workout above it stays the loudest thing on
-/// the screen, and always in the same place.
+/// Start Workout, in the blend of the tab it is on, always in the same place.
 struct StartWorkoutButton: View {
     var action: () -> Void
     @State private var taps = 0
@@ -195,7 +194,7 @@ struct StartWorkoutButton: View {
         } label: {
             Label("Start Workout", systemImage: "play.fill")
         }
-        .buttonStyle(.secondary)
+        .buttonStyle(.primary)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
@@ -206,7 +205,6 @@ struct PinnedStart: View {
 
     var body: some View {
         StartWorkoutButton(action: action)
-            .background(Palette.background, in: Capsule())
             .padding(.horizontal, Metrics.gutter)
             .padding(.vertical, Metrics.space2)
             .background(Palette.background)
