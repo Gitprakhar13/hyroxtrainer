@@ -23,8 +23,6 @@ struct LiveView: View {
                 .tag(Page.step)
         }
         .tabViewStyle(.page)
-        // White dots: on a light theme they get a dark capsule.
-        .indexViewStyle(.page(backgroundDisplayMode: ScreenColor.main.isDeep ? .automatic : .always))
         .foregroundStyle(Palette.onHero)
         // Behind both pages. A page can't colour the whole screen itself.
         .background {
@@ -34,26 +32,31 @@ struct LiveView: View {
             }
             .ignoresSafeArea()
         }
-        .watchClockShade()
+        .watchClockShade(dots: true)
     }
 }
 
 extension View {
-    /// watchOS always draws its clock in white. On a light theme the strip
-    /// behind it is black, so the time stays readable.
-    func watchClockShade() -> some View {
+    /// watchOS always draws its clock and page dots in white. On a light theme
+    /// the strips behind them are black, so they stay readable.
+    func watchClockShade(dots: Bool = false) -> some View {
         overlay {
             if !ScreenColor.main.isDeep {
                 GeometryReader { geo in
-                    LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: geo.safeAreaInsets.top)
-                        .ignoresSafeArea()
+                    let (top, bottom) = (geo.safeAreaInsets.top, geo.safeAreaInsets.bottom)
+                    shade(from: .top).frame(height: top).offset(y: -top)
+                    if dots { shade(from: .bottom).frame(height: bottom).offset(y: geo.size.height) }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private func shade(from edge: UnitPoint) -> some View {
+        LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                       startPoint: edge, endPoint: edge == .top ? .bottom : .top)
+            .padding(.horizontal, -Metrics.space10) // out to the screen's edge
     }
 }
 
