@@ -159,6 +159,16 @@ final class WorkoutPlanTests: XCTestCase {
         XCTAssertTrue(steps.dropLast(2).allSatisfy { $0.part == 0 })
     }
 
+    func testARepeatedMoveSaysWhichRoundItIs() throws {
+        var warmUp = Part(label: "Dynamic warm-up", durationS: 300)
+        warmUp.moves = [PrepStep(try XCTUnwrap(PrepMove.move("leg_swing"))), PrepStep(try XCTUnwrap(PrepMove.move("calf_stretch")))]
+        warmUp.moves[0].sets = 3
+        warmUp.moves[1].sets = 2
+        let work = WorkoutPlan.steps(for: [warmUp]).filter { $0.kind == .work }
+        XCTAssertEqual(work.map(\.tag), (1...3).map { "Move 1 of 2 · Round \($0) of 3" }
+                       + [1, 1, 2, 2].map { "Move 2 of 2 · Round \($0) of 2" })
+    }
+
     func testRestAndNoteForTheAmountsLine() {
         var b = PlanBlock(id: UUID(), position: 1, exerciseId: "dead_bug", label: "Dead bug")
         b.sets = 3

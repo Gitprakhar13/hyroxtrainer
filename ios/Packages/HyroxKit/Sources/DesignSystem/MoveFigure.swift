@@ -14,7 +14,7 @@ public struct MoveFigure: View {
     }
 
     enum Prop {
-        case none, wall, backWall, backWallNear, post
+        case none, wall, sideWall, backWall, backWallNear, post
         case weights, oneWeight, plates, plate, plateBack, weight, bell, bag, ball
         case skierg, sled, sledRope, rower, bike
         case bench, benchBack, benchLow, box, boxFront, bar, cable, cableBack, pulldown, press
@@ -151,6 +151,8 @@ private struct FigureDrawing {
         let hand = pose[.hand]
         switch prop {
         case .wall: box(85, 6, 6, 89, 2, kit)
+        // Standing sideways to it, so the wall is the surface behind the figure.
+        case .sideWall: box(12, 3, 76, 92, 5, kit.opacity(0.45))
         case .backWall: box(36, 2, 6, 93, 2, kit)
         case .backWallNear: box(22, 14, 6, 81, 2, kit)
         case .post: box(33, 2, 6, 93, 2, kit)

@@ -78,7 +78,7 @@ struct WorkoutView: View {
                 .accessibilityHidden(true)
 
                 Spacer(minLength: 12)
-                StepFace(step: step, remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date))
+                StepFace(step: step, figure: figure(for: current), remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date))
                     .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
                         new > 0
                     }
@@ -150,17 +150,26 @@ struct WorkoutView: View {
 
     // MARK: Logic
 
+    /// The move to show: this step's, or in a break the one to get ready for.
+    private func figure(for index: Int) -> String? {
+        let step = plan.steps[index].isBreak ? plan.steps[index...].first { !$0.isBreak } : plan.steps[index]
+        return step?.moveID ?? step?.exerciseID
+    }
+
     private var isLast: Bool { run.isLast }
 
     private func nextLabel(_ step: WorkoutPlan.Step) -> String {
         if step.kind == .changeover { return "Go" }
-        if step.isBreak { return "Skip rest" }
+        // "Get ready" and "Swap sides" are a pause, not a rest.
+        if step.isBreak { return step.kind == .rest && !step.isGetReady ? "Skip rest" : "Skip" }
         return step.seconds == nil ? "Done" : "Next"
     }
 
     /// "Walk · 1:30", "Goblet squat · 10 reps", "Breathe · 0:30".
     static func upNext(_ step: WorkoutPlan.Step) -> String {
         if step.kind == .changeover { return step.title }
+        // The words beside it already say "Up next".
+        if step.isGetReady { return step.title.replacingOccurrences(of: "Next: ", with: "") }
         let how = step.seconds.map { clock(TimeInterval($0)) }
             ?? step.amount.map { a in step.amountCaption.map { "\(a) \($0)" } ?? a }
         return [step.title, how].compactMap { $0 }.joined(separator: " · ")
@@ -251,6 +260,7 @@ private struct RisingFill: View {
 /// line on how.
 private struct StepFace: View {
     let step: WorkoutPlan.Step
+    let figure: String?
     let remaining: TimeInterval?
     let spent: TimeInterval
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 76
@@ -263,10 +273,11 @@ private struct StepFace: View {
 
     var body: some View {
         VStack(spacing: Metrics.space3) {
-            if let figure = MoveFigure(step.isBreak ? nil : step.moveID ?? step.exerciseID, size: Metrics.figureLarge,
+            if let figure = MoveFigure(figure, size: Metrics.figureLarge,
                                        color: Palette.hero, ground: .white) {
                 figure
-                    .background(.white, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
                     // White in both themes, so the kit stays dark ink.
                     .environment(\.colorScheme, .light)
             }
@@ -281,7 +292,9 @@ private struct StepFace: View {
                     .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
-                Text(isChangeover ? "so far" : remaining != nil ? "left" : step.amountCaption ?? "at your pace").font(Typo.body)
+                if let caption = isChangeover ? "so far" : remaining != nil ? "left" : step.amount == nil ? "at your pace" : step.amountCaption {
+                    Text(caption).font(Typo.body)
+                }
             }
             .accessibilityElement(children: .combine)
             if !step.isBreak, step.moveID == nil, let how = MoveLibrary.entry(step.exerciseID)?.summary {

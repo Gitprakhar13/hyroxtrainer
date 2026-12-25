@@ -91,6 +91,8 @@ struct WorkoutTimeline: View {
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .top) {
                 Capsule().fill(color).frame(width: 3)
+                    // Starts behind the dot, so no end of the line shows above it.
+                    .padding(.top, Metrics.space2)
                 Circle().fill(color).frame(width: 11, height: 11)
                     .overlay(Circle().stroke(Palette.background, lineWidth: 3).padding(-1.5))
                     .padding(.top, Metrics.space1)
@@ -189,7 +191,7 @@ struct WorkoutTimeline: View {
     @ViewBuilder
     private func figure(_ moveID: String?, kind: TrainingKind, color: Color) -> some View {
         if let figure = MoveFigure(moveID, size: Metrics.figure, color: color) {
-            figure.background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+            figure.background(Palette.card).clipShape(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
         } else {
             IconTile(Glyph(exerciseID: moveID) ?? kind.glyph).frame(width: Metrics.figure, height: Metrics.figure)
         }

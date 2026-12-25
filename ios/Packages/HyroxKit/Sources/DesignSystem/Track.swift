@@ -34,7 +34,7 @@ public struct TrackLine: View {
                             .animation(Motion.tick, value: parts[i].fill)
                     }
                 }
-                .frame(height: parts[i].isRun ? 3 : 8)
+                .frame(height: parts[i].isRun ? 5 : 8)
             }
         }
         .frame(height: 8)

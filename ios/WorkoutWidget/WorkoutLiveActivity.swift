@@ -117,7 +117,7 @@ private struct LockScreenView: View {
     private var caption: String {
         if state.isPaused { return "paused" }
         if state.seconds != nil { return isStale ? "time's up" : "left" }
-        return state.amountCaption ?? "at your pace"
+        return state.amountCaption ?? (state.amount == nil ? "at your pace" : "")
     }
 }
 
