@@ -521,4 +521,23 @@ struct DemoSocial {
     var weeks: [UUID: PersonProfile.Week]
     var blocked: [Person] = []
 }
+
+public extension DemoCoreAPI {
+    /// A short race simulation, for the Watch app's screens.
+    static func race(on day: LocalDay) -> PlannedSession {
+        func block(_ i: Int, _ id: String?, _ label: String, reps: Int? = nil, m: Int? = nil, s: Int? = nil, kg: Double? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: i, exerciseId: id, label: label, sets: nil, reps: reps, distanceM: m,
+                      durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: nil, notes: nil)
+        }
+        return PlannedSession(
+            id: UUID(), scheduledOn: day, type: "hyrox_sim", kind: .stations, title: "Half race simulation", targetMinutes: 50,
+            targetRpe: 7, isKey: true, source: "generated", status: .planned, rationale: nil,
+            blocks: [
+                block(1, "mobility", "Warm-up", s: 300),
+                block(2, "run", "Run 1", m: 1000), block(3, "skierg", "SkiErg", m: 1000),
+                block(4, "run", "Run 2", m: 1000), block(5, "sled_push", "Sled push", m: 50, kg: 152),
+                block(6, "run", "Run 3", m: 1000), block(7, "wall_balls", "Wall balls", reps: 50, kg: 6),
+            ])
+    }
+}
 #endif
