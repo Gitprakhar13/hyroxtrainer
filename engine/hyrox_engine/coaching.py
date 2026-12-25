@@ -61,15 +61,25 @@ ACCESSORIES: dict[str, tuple[Rx, ...]] = {
     "shoulders": (Rx("db_press", "Dumbbell press", reps=10), Rx("db_thruster", "Dumbbell thrusters", reps=10)),
 }
 
+# How to choose a weight when the plan can't name one.
+HEAVY = "Use a heavy weight you could lift 2 more times"
+MODERATE = "Use a weight you could lift 3 more times"
+WEIGHTED = frozenset({
+    "back_squat", "romanian_deadlift", "goblet_squat", "bulgarian_split_squat", "leg_press", "hip_thrust",
+    "cable_row", "push_press", "db_press", "db_thruster", "deadlift", "bent_over_row", "lat_pulldown",
+    "kb_swing", "pallof_press"})
+HELD = frozenset({"farmer_hold", "suitcase_hold", "plate_pinch"})
+HOLD = "Use a weight you can only just hold until the end"
+
 # Main lifts by slot; each rotates every 3-week block so they don't go stale.
-MAIN_LOWER_SQUAT = (Rx("back_squat", "Back squat", sets=4, reps=5, notes="Heavy, 2 reps in reserve"),
-                    Rx("bulgarian_split_squat", "Bulgarian split squat", sets=4, reps=6, notes="Per leg"))
-MAIN_LOWER_HINGE = (Rx("deadlift", "Deadlift", sets=4, reps=4, notes="Heavy, 2 reps in reserve"),
+MAIN_LOWER_SQUAT = (Rx("back_squat", "Back squat", sets=4, reps=5, notes=HEAVY),
+                    Rx("bulgarian_split_squat", "Bulgarian split squat", sets=4, reps=6))
+MAIN_LOWER_HINGE = (Rx("deadlift", "Deadlift", sets=4, reps=4, notes=HEAVY),
                     Rx("romanian_deadlift", "Romanian deadlift", sets=4, reps=6))
 UPPER_PULL = (Rx("pull_up", "Pull ups", reps=8), Rx("bent_over_row", "Bent-over row", reps=8))
 PRESS = (Rx("push_press", "Push press", reps=5), Rx("db_press", "Dumbbell press", reps=8))
 CORE_FINISHER = (Rx("dead_bug", "Dead bugs", sets=2, reps=10), Rx("pallof_press", "Pallof press", sets=2, reps=10),
-                 Rx("copenhagen_plank", "Copenhagen plank", sets=2, duration_s=20, notes="Per side"),
+                 Rx("copenhagen_plank", "Copenhagen plank", sets=2, duration_s=20),
                  Rx("hanging_knee_raise", "Hanging knee raises", sets=2, reps=10))
 GRIP_FINISHER = (Rx("farmer_hold", "Farmer hold", sets=2, duration_s=45), Rx("plate_pinch", "Plate pinch", sets=2, duration_s=30))
 
