@@ -155,7 +155,7 @@ final class TrainingLoadTests: XCTestCase {
         XCTAssertEqual(load.planned, 960, "a missed session doesn't count as still to come")
         XCTAssertEqual(load.usual, 800...1200)
         XCTAssertEqual(load.verdict, .usual)
-        XCTAssertEqual(load.workouts.map(\.detail), ["90 minutes × hard effort (8 of 10)"])
+        XCTAssertEqual(load.workouts.map(\.detail), ["90 minutes × hard effort (8\u{00A0}of\u{00A0}10)"])
     }
 
     func testBiggerLighterAndPlannedLight() {
@@ -189,7 +189,7 @@ final class TrainingLoadTests: XCTestCase {
         XCTAssertEqual(load.workouts.first?.source, .heartRate)
         // Too few rated ones to compare: a middling effort, said out loud.
         let few = TrainingLoad.make(plan: nil, logs: [rated[0], unrated], zones: zoned, today: today, calendar: utc)
-        XCTAssertEqual(few.workouts.first?.detail, "50 minutes × moderate effort (5 of 10), as planned")
+        XCTAssertEqual(few.workouts.first?.detail, "50 minutes × moderate effort (5\u{00A0}of\u{00A0}10), as planned")
     }
 
     func testSkippedWorkoutsDontCount() {

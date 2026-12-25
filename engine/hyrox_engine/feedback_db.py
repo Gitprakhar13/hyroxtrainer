@@ -249,7 +249,10 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
     if changed:
         cur.execute(
             """update plans.blocks
-                  set duration_s = case when duration_s is null then null
+                  -- Strength work by reps gets shorter by doing fewer sets.
+                  set sets = case when sets > 1 and duration_s is null and distance_m is null and %s < 1
+                                  then greatest(1, round(sets * %s))::smallint else sets end,
+                      duration_s = case when duration_s is null then null
                                         else greatest(60, (duration_s * %s)::int) end,
                       distance_m = case when distance_m is null then null
                                         else greatest(100, (round(distance_m * %s / 100.0) * 100)::int) end,
@@ -260,7 +263,7 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
                                               else target_pace_s_km end,
                       target_rpe = case when %s::int is null then target_rpe else least(target_rpe, %s::int) end
                 where session_id = any(%s::uuid[])""",
-            (factor, factor, rpe_cap, rpe_cap, rpe_cap, rpe_cap, changed))
+            (factor, factor, factor, factor, rpe_cap, rpe_cap, rpe_cap, rpe_cap, changed))
     return len(changed)
 
 

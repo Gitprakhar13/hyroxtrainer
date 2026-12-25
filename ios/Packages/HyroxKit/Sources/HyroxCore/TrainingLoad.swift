@@ -40,7 +40,9 @@ public struct TrainingLoad: Equatable, Sendable {
 
         /// "45 minutes × hard effort (8 of 10)"
         public var detail: String {
-            let line = "\(counted(minutes, "minute")) × \(Effort.label(effort).lowercased())"
+            // "(6 of 10)" never breaks over two lines.
+            let score = "(\(effort)\u{00A0}of\u{00A0}10)"
+            let line = "\(counted(minutes, "minute")) × \(Effort.word(effort).lowercased()) effort \(score)"
             switch source {
             case .rated: return line
             case .heartRate: return line + ", from heart rate"

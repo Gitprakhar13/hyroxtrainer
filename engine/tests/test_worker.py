@@ -293,6 +293,30 @@ def test_weekly_ai_review_suggests_and_applies_a_change(conn, monkeypatch, kind)
         assert not any("weeks 1 to" in p for p in fake.prompts[fake.prompts.index(outline) + 1:])
 
 
+def test_an_easier_day_has_fewer_sets_too(conn):
+    """The minutes on Today and the work listed under them shrink together."""
+    from datetime import date, timedelta
+    from hyrox_engine.feedback_db import _scale
+    uid, gid = make_user_and_goal(conn)
+    request = {**REQUEST, "start_date": date.today().isoformat(),
+               "race_date": (date.today() + timedelta(days=120)).isoformat()}
+    jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
+    assert run_once(conn, "test")
+    pid = job(conn, jid)[1]["plan_id"]
+    with conn.cursor() as cur:
+        cur.execute("""select b.session_id, b.id from plans.blocks b join plans.sessions s on s.id = b.session_id
+                         join plans.weeks w on w.id = s.week_id
+                        where w.plan_id = %s and b.reps is not null and b.duration_s is null and b.distance_m is null
+                        limit 1""", (pid,))
+        sid, bid = cur.fetchone()
+        cur.execute("update plans.sessions set target_minutes = 50 where id = %s", (sid,))
+        for sets, factor, expected in ((4, 0.8, 3), (3, 0.8, 2), (1, 0.8, 1), (3, 1.1, 3), (3, 1.0, 3), (None, 0.8, None)):
+            cur.execute("update plans.blocks set sets = %s, reps = 8 where id = %s", (sets, bid))
+            assert _scale(cur, [str(sid)], factor, "test", rpe_cap=6) == 1
+            cur.execute("select sets, reps from plans.blocks where id = %s", (bid,))
+            assert cur.fetchone() == (expected, 8)
+
+
 def test_without_the_ai_consent_nothing_goes_to_gemini(conn, monkeypatch):
     """No answer or a taken-back one: the rules write the plan, review the
     week and rebuild, and Gemini is never called."""
