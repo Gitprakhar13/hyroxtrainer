@@ -12,28 +12,23 @@ struct MainTabView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
-            NavigationStack { TodayView() }
-                .planBuildBar()
+            NavigationStack { TodayView().planBuildBar() }
                 .screenColor(.today)
                 .tabItem { Label { Text("Today") } icon: { Glyph.today.tabImage } }
                 .tag(AppTab.today)
-            NavigationStack { PlanView() }
-                .planBuildBar()
+            NavigationStack { PlanView().planBuildBar() }
                 .screenColor(.plan)
                 .tabItem { Label { Text("Plan") } icon: { Glyph.plan.tabImage } }
                 .tag(AppTab.plan)
-            NavigationStack { ProgressTabView() }
-                .planBuildBar()
+            NavigationStack { ProgressTabView().planBuildBar() }
                 .screenColor(.progress)
                 .tabItem { Label { Text("Progress") } icon: { Glyph.progress.tabImage } }
                 .tag(AppTab.progress)
-            NavigationStack { FriendsView() }
-                .planBuildBar()
+            NavigationStack { FriendsView().planBuildBar() }
                 .screenColor(.friends)
                 .tabItem { Label { Text("Friends") } icon: { Glyph.friends.tabImage } }
                 .tag(AppTab.friends)
-            NavigationStack { ProfileView() }
-                .planBuildBar()
+            NavigationStack { ProfileView().planBuildBar() }
                 .screenColor(.profile)
                 .tabItem { Label { Text("Profile") } icon: { Glyph.profile.tabImage } }
                 .tag(AppTab.profile)

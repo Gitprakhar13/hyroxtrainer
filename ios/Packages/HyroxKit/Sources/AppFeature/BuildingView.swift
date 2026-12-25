@@ -45,7 +45,7 @@ struct BuildingView: View {
                     TimelineView(.periodic(from: started, by: 5)) { context in
                         Text(context.date.timeIntervalSince(started) > 120
                              ? "This one is taking a little longer than usual. You don't have to wait here."
-                             : "This takes about two minutes. You don't have to wait here.")
+                             : "About two minutes. You don't have to wait here.")
                             .font(Typo.subhead)
                     }
                 }
@@ -246,7 +246,8 @@ struct PlanBuildBar: View {
 }
 
 extension View {
-    /// Keeps a minimized build in sight at the bottom of a tab.
+    /// Keeps a minimized build in sight at the bottom of a tab. Goes inside
+    /// the tab's NavigationStack: around it, the page doesn't make room.
     func planBuildBar() -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { PlanBuildBar() }
     }
