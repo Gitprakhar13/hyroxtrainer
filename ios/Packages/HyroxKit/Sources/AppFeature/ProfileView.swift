@@ -106,7 +106,7 @@ struct ProfileView: View {
         if let plan = app.plans.activePlan {
             Button { fiveKOpen = true } label: {
                 row("Recent 5 km time", value: plan.benchmarks?.fiveKmS.map { Pace.format($0) } ?? "Add",
-                    symbol: "stopwatch", color: Palette.teal, chevron: true)
+                    symbol: "stopwatch", color: Palette.tileStrength, chevron: true)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Sets the 5 km time your race prediction uses")
@@ -144,8 +144,7 @@ struct ProfileView: View {
                 }
             )) {
                 HStack(spacing: Metrics.space3) {
-                    Image(systemName: "figure.run.circle.fill").font(Typo.subheadStrong).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Palette.accent, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    IconTile(symbol: "heart.fill", color: Palette.health, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Coach data sharing").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                         Text(coachCaption)
@@ -155,7 +154,7 @@ struct ProfileView: View {
             }
             .tint(Palette.accent)
             .padding(.horizontal, Metrics.space3)
-            .frame(minHeight: 52)
+            .frame(minHeight: Metrics.hitTarget)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
     }
@@ -179,8 +178,7 @@ struct ProfileView: View {
                 }
             )) {
                 HStack(spacing: Metrics.space3) {
-                    Image(systemName: "sparkles").font(Typo.subheadStrong).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Palette.teal, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                    IconTile(.coach, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("AI coach").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                         Text(aiCaption).font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -189,7 +187,7 @@ struct ProfileView: View {
             }
             .tint(Palette.accent)
             .padding(.horizontal, Metrics.space3)
-            .frame(minHeight: 52)
+            .frame(minHeight: Metrics.hitTarget)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .accessibilityIdentifier("aiRow")
         }
@@ -209,7 +207,7 @@ struct ProfileView: View {
             let r = app.reminders
             let value = r.isAllowed == false ? "Off in Settings" : r.settings.isOn ? r.settings.timeLabel : "Off"
             Button { remindersOpen = true } label: {
-                row("Reminders", value: value, symbol: "bell.badge.fill", color: Palette.teal, chevron: true)
+                row("Reminders", value: value, symbol: "bell.badge.fill", color: Palette.tileStrength, chevron: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("remindersRow")
@@ -220,8 +218,7 @@ struct ProfileView: View {
 
     private var appearanceRow: some View {
         HStack(spacing: Metrics.space3) {
-            Image(systemName: "circle.lefthalf.filled").font(Typo.subheadStrong).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(Palette.sim, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            IconTile(symbol: "circle.lefthalf.filled", color: Palette.tileRacePrep, size: 30)
             Text("Appearance").font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             Picker("Appearance", selection: $appearance) {
@@ -232,7 +229,7 @@ struct ProfileView: View {
             .fixedSize()
         }
         .padding(.horizontal, Metrics.space3)
-        .frame(minHeight: 52)
+        .frame(minHeight: Metrics.hitTarget)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 
@@ -249,13 +246,13 @@ struct ProfileView: View {
             appearanceRow
             switch app.auth.state {
             case .starting:
-                row("Account", value: "Loading", symbol: "person.fill", color: Palette.rest)
+                row("Account", value: "Loading", symbol: "person.fill", color: Palette.tileRest)
             case .noAccount, .guest:
-                row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.rest)
+                row("Account", value: "Guest on this phone", symbol: "person.fill", color: Palette.tileRest)
                 Button("Sign Up") { app.startOwnPlan() }
                     .buttonStyle(.primary)
                 Button { app.accountSheet = .signIn } label: {
-                    row("I already have an account", value: "Sign In", symbol: "person.badge.key.fill", color: Palette.accent, chevron: true)
+                    row("I already have an account", value: "Sign In", symbol: "person.badge.key.fill", color: Palette.tileRun, chevron: true)
                 }
                 .buttonStyle(.plain)
                 Button { hasSeenWelcome = false } label: {
@@ -265,18 +262,18 @@ struct ProfileView: View {
                 if app.profile.isAvailable {
                     Button { editing = true } label: {
                         row("Edit Profile", value: app.profile.me?.username.map { "@\($0)" }, symbol: "person.crop.circle",
-                            color: Palette.teal, chevron: true)
+                            color: Palette.tileStrength, chevron: true)
                     }
                     .buttonStyle(.plain)
                     Button { privacy = true } label: {
                         row("Privacy", value: app.profile.isPrivate ? "Private" : "Public", symbol: "lock.shield.fill",
-                            color: Palette.stationsKind, chevron: true)
+                            color: Palette.tileRacePrep, chevron: true)
                     }
                     .buttonStyle(.plain)
                 }
-                row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.accent)
+                row("Signed in with", value: user.providers.map(\.label).joined(separator: ", "), symbol: "person.fill", color: Palette.tileRun)
                 if let email = user.email {
-                    row("Email", value: email, symbol: "lock.fill", color: Palette.rest)
+                    row("Email", value: email, symbol: "lock.fill", color: Palette.tileRest)
                         .accessibilityHint("Email comes from your sign-in provider and can't be changed")
                 }
                 Button("Sign Out") { confirmSignOut = true }
@@ -380,8 +377,7 @@ struct ProfileView: View {
 
     private func row(_ title: String, value: String?, symbol: String, color: Color, chevron: Bool = false) -> some View {
         HStack(spacing: Metrics.space3) {
-            Image(systemName: symbol).font(Typo.subheadStrong).foregroundStyle(.white)
-                .frame(width: 34, height: 34).background(color, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+            IconTile(symbol: symbol, color: color, size: 30)
             Text(title).font(Typo.headline).foregroundStyle(Palette.textPrimary)
             Spacer(minLength: 8)
             if let value {
@@ -392,7 +388,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, Metrics.space3)
-        .frame(minHeight: 52)
+        .frame(minHeight: Metrics.hitTarget)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }

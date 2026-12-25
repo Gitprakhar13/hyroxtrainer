@@ -17,7 +17,7 @@ struct AIAgreementView: View {
     var body: some View {
         VStack(spacing: Metrics.space4) {
             Spacer(minLength: 0)
-            IconTile("sparkles", color: .white, tint: Palette.accent, size: 56)
+            IconTile(.coach, size: 48)
             Text("Meet your AI coach").font(Typo.title)
             Text(AITerms.line)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary)

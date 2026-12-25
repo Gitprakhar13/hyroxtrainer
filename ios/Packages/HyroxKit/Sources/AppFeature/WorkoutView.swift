@@ -421,7 +421,7 @@ private struct WorkoutSummary: View {
         let renderer = ImageRenderer(content: ShareCard(card: cards[0], animated: false).frame(width: 360))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
-        return Image(systemName: "figure.run")
+        return Image(systemName: "photo")
     }
 
     private func save() {

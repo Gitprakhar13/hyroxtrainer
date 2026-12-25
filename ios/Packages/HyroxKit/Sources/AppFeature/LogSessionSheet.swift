@@ -27,7 +27,7 @@ struct LogSessionSheet: View {
             Form {
                 Section {
                     HStack(spacing: Metrics.space3) {
-                        KindBadge(session.kind, size: 40)
+                        KindBadge(session.kind)
                         VStack(alignment: .leading) {
                             Text(session.title).font(Typo.headline)
                             Text("Planned \(session.targetMinutes) minutes\(session.targetRpe.map { ", \(Effort.label($0).lowercased())" } ?? "")")

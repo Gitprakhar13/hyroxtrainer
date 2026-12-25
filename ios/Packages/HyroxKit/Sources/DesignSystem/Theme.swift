@@ -84,9 +84,22 @@ public enum Palette {
     /// burpee broad jumps, row, farmers carry, sandbag lunges, wall balls.
     /// Dark mode uses brighter steps so the ramp reads on black cards.
     public static let stations: [Color] = zip(
-        [0x1E6FE0, 0x1688D8, 0x0E9FCB, 0x0BA8B5, 0x0FAE9C, 0x1AAF82, 0x26AC68, 0x2F9E4F],
+        stationHex,
         [0x4C9AFF, 0x3FAEF0, 0x38C0E0, 0x3CCBCB, 0x42D3B4, 0x4AD89C, 0x55DA82, 0x5EDA6A]
     ).map { Color(light: UInt32($0.0), dark: UInt32($0.1)) }
+
+    /// The light steps: white icons and numbers read on every one (4:1).
+    private static let stationHex: [Int] = [0x1E6FE0, 0x1583D1, 0x0C89AE, 0x098B96, 0x0C8E7F, 0x158F6A, 0x209057, 0x2B9149]
+
+    // Icon tiles: the same strong colours in light and dark, under white.
+    public static let stationTiles = stationHex.map { Color(hex: UInt32($0)) }
+    public static let tileRun = Color(hex: 0x0A66D8)
+    public static let tileStrength = Color(hex: 0x0B8478)
+    public static let tileRacePrep = Color(hex: 0x3D5BD9)
+    public static let tileRecovery = Color(hex: 0x0B82B8)
+    public static let tileRest = Color(hex: 0x74747E)
+    public static let tileDone = Color(hex: 0x248A3D)
+    public static let tileDanger = Color(hex: 0xB4261A)
 
     /// Plan phases by type (base, build, peak, taper), from the station ramp.
     public static func phase(_ type: String) -> Color {
@@ -158,17 +171,17 @@ private extension NSColor {
 #endif
 
 /// Type scale: SF Pro on text styles, so everything follows Dynamic Type.
-/// Six sizes: 48, 34, 20, 17, 15, 13. Regular is the default, semibold is for
+/// Six sizes: 40, 28, 20, 16, 15, 13. Regular is the default, semibold is for
 /// names, titles and buttons, bold only for the screen title. No wide type.
 public enum Typo {
-    /// 34 bold: the screen's title. The only bold text in the app.
-    public static let largeTitle = Font.largeTitle.bold()
+    /// 28 bold: the screen's title. The only bold text in the app.
+    public static let largeTitle = Font.title.bold()
     /// 20 semibold: session names, card and section titles.
     public static let title = Font.title3.weight(.semibold)
-    /// 17 semibold: exercise names, row titles, buttons.
-    public static let headline = Font.headline
-    /// 17: coach notes, how-to, the unit beside the big number.
-    public static let body = Font.body
+    /// 16 semibold: exercise names, row titles, buttons.
+    public static let headline = Font.callout.weight(.semibold)
+    /// 16: coach notes, how-to, the unit beside the big number.
+    public static let body = Font.callout
     /// 15: exercise numbers, row details, the line above a screen title.
     public static let subhead = Font.subheadline
     /// 15 semibold: small buttons and names in compact rows. Not for sentences.
@@ -178,9 +191,9 @@ public enum Typo {
 
     // Numbers use the same styles as words, at the standard width, with
     // `.monospacedDigit()`. Two sizes are for numbers alone: `HeroNumber`
-    // (48 semibold, one per screen) and this one.
-    /// 34 semibold: a number inside a ring or a tile.
-    public static let numberLarge = Font.largeTitle.weight(.semibold)
+    // (40 semibold, one per screen) and this one.
+    /// 28 semibold: a number inside a ring or a tile.
+    public static let numberLarge = Font.title.weight(.semibold)
 }
 
 /// Spacing on a 4-point grid, corner radii that nest (inner = outer − padding).
@@ -195,31 +208,31 @@ public enum Metrics {
     public static let space8: CGFloat = 32
     public static let space10: CGFloat = 40
     /// Screen side margin.
-    public static let gutter: CGFloat = 20
+    public static let gutter: CGFloat = 16
     /// Card padding.
-    public static let cardPadding: CGFloat = 16
+    public static let cardPadding: CGFloat = 12
     /// Between cards in a section.
-    public static let cardSpacing: CGFloat = 16
+    public static let cardSpacing: CGFloat = 12
     /// Between sections.
-    public static let sectionSpacing: CGFloat = 32
+    public static let sectionSpacing: CGFloat = 24
     /// Between rows (rows are small cards).
     public static let rowSpacing: CGFloat = 8
 
     // Radii (continuous corners)
-    /// Every top-level card. Inside it, with 16 padding, children use `tileRadius`.
-    public static let cardRadius: CGFloat = 28
-    /// List rows. With 10 inset, their icon well uses `iconRadius`.
-    public static let rowRadius: CGFloat = 20
+    /// Every top-level card. Inside it, with 12 padding, children use `tileRadius`.
+    public static let cardRadius: CGFloat = 22
+    /// List rows. With 8 inset, their icon well uses `iconRadius`.
+    public static let rowRadius: CGFloat = 16
     /// Tiles inside a card.
-    public static let tileRadius: CGFloat = 12
+    public static let tileRadius: CGFloat = 10
     /// Icon wells inside rows.
-    public static let iconRadius: CGFloat = 10
+    public static let iconRadius: CGFloat = 9
 
     // Sizes
-    public static let buttonHeight: CGFloat = 52
-    public static let smallButtonHeight: CGFloat = 40
-    public static let chipHeight: CGFloat = 32
-    public static let iconTile: CGFloat = 40
+    public static let buttonHeight: CGFloat = 44
+    public static let smallButtonHeight: CGFloat = 36
+    public static let chipHeight: CGFloat = 28
+    public static let iconTile: CGFloat = 34
     public static let hitTarget: CGFloat = 44
 }
 

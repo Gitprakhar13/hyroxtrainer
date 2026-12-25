@@ -14,17 +14,6 @@ struct MoveCard: Identifiable, Equatable {
     /// How to do it in this session: "Conversational pace", "2 min easy jog between".
     var notes: String? = nil
     var metrics: [StepMetric] = []
-
-    /// A symbol for moves without a figure.
-    var symbol: String {
-        switch exerciseID {
-        case "bike": "figure.outdoor.cycle"
-        case "row": "figure.rower"
-        case "skierg": "figure.skiing.crosscountry"
-        case "mobility": "figure.flexibility"
-        default: kind.symbol
-        }
-    }
 }
 
 /// A day the session can move to, with a note for the tile.
@@ -139,7 +128,7 @@ struct SessionSheet: View {
 
     private var header: some View {
         HStack(spacing: Metrics.space3) {
-            IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
+            KindBadge(model.kind, size: 40).popIn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.headerLine).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 Text(model.title).font(Typo.title).lineLimit(2).minimumScaleFactor(0.85)
@@ -191,7 +180,7 @@ struct SessionSheet: View {
                     Button { mode = .skip } label: { Label("Skip", systemImage: "forward.fill") }
                         .buttonStyle(.outline)
                     if trainTogether != nil {
-                        Button { inviting = true } label: { Label("Invite", systemImage: "figure.2.arms.open") }
+                        Button { inviting = true } label: { Label("Invite", systemImage: "person.2.fill") }
                             .buttonStyle(.secondary)
                             .accessibilityLabel("Invite a friend")
                             .accessibilityHint("Invite a training partner to this session")

@@ -86,7 +86,7 @@ struct TrainInviteSheet: View {
             if let who {
                 PersonAvatar(person: who, size: 48)
             } else {
-                IconTile("figure.2.arms.open", color: Palette.tealText, tint: Palette.tealTint, size: 48)
+                IconTile(.friends, color: Palette.tileStrength, size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(who.map { "With \($0.name)" } ?? "Pick a partner").font(Typo.caption)

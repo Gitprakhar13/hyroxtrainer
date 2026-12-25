@@ -227,7 +227,7 @@ struct ConnectHealthRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                IconTile("heart.fill", color: Palette.recovery, tint: Palette.recoveryTint)
+                IconTile(symbol: "heart.fill", color: Palette.health)
                 Text("Connect Apple Health to see how easy your runs are and how your engine is changing.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -441,7 +441,7 @@ struct ProgressHeroCard: View {
         HeroCard {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 if let predicted = summary.predictedSeconds {
-                    HeroChip("Predicted finish", symbol: "flag.checkered")
+                    HeroChip("Predicted finish", symbol: "stopwatch")
                     HeroNumber(RaceTime.format(predicted))
                     if let goal = summary.goalSeconds {
                         Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."

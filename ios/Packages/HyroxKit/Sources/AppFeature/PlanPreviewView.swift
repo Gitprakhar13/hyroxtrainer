@@ -83,7 +83,7 @@ struct PlanPreviewView: View {
                     ForEach(weeks) { week in
                         VStack(spacing: Metrics.rowSpacing) {
                             if week.isDeload {
-                                Label("Lighter week to absorb the training", systemImage: "leaf.fill")
+                                Label("Lighter week to absorb the training", systemImage: "arrow.down.right")
                                     .font(Typo.caption).foregroundStyle(Palette.tealText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }

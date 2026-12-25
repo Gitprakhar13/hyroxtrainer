@@ -148,7 +148,7 @@ struct PrePlanCard: View {
 
             if warmups.isEmpty {
                 HStack(spacing: Metrics.space3) {
-                    IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
+                    KindBadge(.rest)
                     Text("Rest day").font(Typo.headline)
                 }
             }

@@ -135,7 +135,7 @@ struct WeekList: View {
     private func restRow(_ day: DayPlan) -> some View {
         HStack(spacing: Metrics.space3) {
             dayLabel(day)
-            Image(systemName: TrainingKind.rest.symbol).font(Typo.subhead).foregroundStyle(TrainingKind.rest.color)
+            GlyphView(.rest, size: 20).foregroundStyle(Palette.rest)
                 .frame(width: Metrics.iconTile)
             Text("Rest").font(Typo.headline).foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 0)
@@ -157,10 +157,7 @@ struct WeekList: View {
     }
 
     private func icon(_ session: DaySession) -> some View {
-        let done = session.isDone
-        return IconTile(done ? "checkmark" : session.kind.symbol,
-                        color: done ? Palette.onAccent : session.kind.color,
-                        tint: done ? Palette.success : session.kind.tint)
+        KindBadge(session.kind, done: session.isDone)
     }
 }
 

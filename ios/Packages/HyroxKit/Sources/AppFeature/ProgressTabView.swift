@@ -243,9 +243,7 @@ struct StationDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                Text("\(station.index + 1)").font(Typo.headline).foregroundStyle(Palette.onAccent)
-                    .frame(width: 40, height: 40)
-                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+                IconTile(Glyph.stations[station.index], size: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
                         Text("Biggest gap").font(Typo.caption).foregroundStyle(Palette.sim)
@@ -334,24 +332,32 @@ struct FlowLayout: Layout {
 
 // MARK: - Badges
 
+private struct BadgeTile: View {
+    let badge: ProgressSummary.Badge
+
+    var body: some View {
+        if !badge.earned {
+            IconTile(symbol: "lock.fill", color: Palette.rest, size: 40, quiet: true)
+        } else {
+            switch badge.id {
+            case "first": IconTile(.run, size: 40)
+            case "stations": IconTile(.racePrep, size: 40)
+            case "streak": IconTile(.plan, size: 40)
+            case "phase": IconTile(symbol: "star.fill", color: Palette.tileRecovery, size: 40)
+            default: IconTile(symbol: "trophy.fill", color: Palette.tileStrength, size: 40)
+            }
+        }
+    }
+}
+
 struct BadgesCard: View {
     let badges: [ProgressSummary.Badge]
-    private let colors: [(Color, Color)] = [
-        (Palette.accent, Palette.blueTint), (Palette.teal, Palette.tealTint), (Palette.sim, Palette.simTint),
-        (Palette.green, Palette.greenTint), (Palette.recovery, Palette.recoveryTint),
-    ]
-
     var body: some View {
         SectionCard(title: "Badges", detail: "\(badges.filter(\.earned).count) of \(badges.count)") {
             HStack(alignment: .top, spacing: Metrics.space1) {
                 ForEach(Array(badges.enumerated()), id: \.element.id) { i, badge in
-                    let (color, tint) = colors[i % colors.count]
                     VStack(spacing: Metrics.space2) {
-                        Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(Typo.title)
-                            .foregroundStyle(badge.earned ? color : Palette.rest)
-                            .frame(width: 46, height: 46)
-                            .background(badge.earned ? tint : Palette.restTint, in: Circle())
+                        BadgeTile(badge: badge)
                         Text(badge.title)
                             .font(Typo.caption)
                             .foregroundStyle(badge.earned ? Palette.textPrimary : Palette.textSecondary)
@@ -419,7 +425,7 @@ struct HistoryCard: View {
             ForEach(pending.filter { $0.problem != nil }, id: \.key) { refused($0) }
             if logs.isEmpty {
                 HStack(spacing: Metrics.space3) {
-                    IconTile("clock.arrow.circlepath", color: Palette.accent, tint: Palette.blueTint)
+                    IconTile(symbol: "clock.arrow.circlepath", color: Palette.tileRun)
                     Text("Workouts you log show up here. Start today's session from Today.")
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }

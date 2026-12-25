@@ -196,10 +196,10 @@ struct WelcomeView: View {
     var onSignIn: () -> Void
     var onExplore: () -> Void
 
-    private let rows: [(String, String, String, Color, Color)] = [
-        ("A plan around your race", "Sized to the weeks you have", "calendar", Palette.accent, Palette.blueTint),
-        ("Every station on one ring", "See what is on pace and what is not", "circle.dashed", Palette.teal, Palette.tealTint),
-        ("Train with friends", "Share weeks, race Doubles together", "person.2.fill", Palette.stationsKind, Palette.stationsTint),
+    private let rows: [(String, String, Glyph, Color)] = [
+        ("A plan around your race", "Sized to the weeks you have", .plan, Palette.tileRun),
+        ("Every station on one ring", "See what is on pace and what is not", .racePrep, Palette.tileStrength),
+        ("Train with friends", "Share weeks, race Doubles together", .friends, Palette.tileRacePrep),
     ]
 
     var body: some View {
@@ -230,7 +230,7 @@ struct WelcomeView: View {
                 VStack(spacing: Metrics.rowSpacing) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                         HStack(spacing: Metrics.space3) {
-                            IconTile(row.2, color: row.3, tint: row.4)
+                            IconTile(row.2, color: row.3)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(row.0).font(Typo.headline)
                                 Text(row.1).font(Typo.caption).foregroundStyle(Palette.textSecondary)

@@ -23,7 +23,7 @@ struct FriendsPreview: View {
     @State private var reactions: [Int: ReactionState] = [:]
 
     private struct Person { let initials, name: String; let done: Int; let ring, fg, bg: Color }
-    private struct Post { let id: Int; let who, when, what, symbol: String; let fg, bg: Color; let reactions: ReactionState }
+    private struct Post { let id: Int; let who, when, what: String; let glyph: Glyph; let reactions: ReactionState }
 
     private let people: [Person] = [
         Person(initials: "SR", name: "Sam", done: 5, ring: Palette.stations[4], fg: Palette.tealText, bg: Palette.tealTint),
@@ -33,14 +33,11 @@ struct FriendsPreview: View {
     ]
 
     private let feed: [Post] = [
-        Post(id: 1, who: "Sam", when: "2 hours ago", what: "SkiErg 1 km best: 3:52", symbol: "trophy.fill",
-             fg: Palette.accent, bg: Palette.blueTint,
+        Post(id: 1, who: "Sam", when: "2 hours ago", what: "SkiErg 1 km best: 3:52", glyph: .skiErg,
              reactions: ReactionState(reactions: [.init(emoji: .fire, count: 3), .init(emoji: .clap, count: 1)])),
-        Post(id: 2, who: "Priya", when: "Yesterday", what: "Full Hyrox sim · 1:31:40", symbol: "bolt.fill",
-             fg: Palette.sim, bg: Palette.simTint,
+        Post(id: 2, who: "Priya", when: "Yesterday", what: "Full Hyrox sim · 1:31:40", glyph: .racePrep,
              reactions: ReactionState(reactions: [.init(emoji: .muscle, count: 4), .init(emoji: .party, count: 3)])),
-        Post(id: 3, who: "Dan", when: "Tuesday", what: "Long run · 16 km", symbol: "figure.run",
-             fg: Palette.accent, bg: Palette.blueTint,
+        Post(id: 3, who: "Dan", when: "Tuesday", what: "Long run · 16 km", glyph: .run,
              reactions: ReactionState(reactions: [.init(emoji: .heart, count: 2)])),
     ]
 
@@ -111,7 +108,7 @@ struct FriendsPreview: View {
             VStack(spacing: Metrics.space2) {
                 ForEach(Array(feed.enumerated()), id: \.element.id) { i, post in
                     HStack(spacing: Metrics.space3) {
-                        IconTile(post.symbol, color: post.fg, tint: post.bg, size: 42)
+                        IconTile(post.glyph)
                         let state = reactions[post.id] ?? post.reactions
                         VStack(alignment: .leading, spacing: Metrics.space2) {
                             VStack(alignment: .leading, spacing: 1) {
