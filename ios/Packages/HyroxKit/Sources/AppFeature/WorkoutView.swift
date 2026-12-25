@@ -136,7 +136,7 @@ struct WorkoutView: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space2)
             .padding(.bottom, Metrics.space5)
-            .background { RisingFill(progress: progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
+            .background { RisingFill(progress: step.seconds == nil ? 1 : progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
             .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
@@ -236,7 +236,8 @@ struct WorkoutView: View {
     }
 }
 
-/// The lighter blue that rises behind a step as its time goes by.
+/// The blend that rises behind a step as its time goes by. A step without a
+/// time has it over the whole screen.
 private struct RisingFill: View {
     let progress: Double
     /// A new step starts from the bottom again.

@@ -94,7 +94,7 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Start Workout** (`PinnedStart`): a capsule in the Today blend, pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
 - **Moving figure** (`MoveFigure`): thick rounded people in ink, one for each move, with the kit in grey. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
 - **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.
-- **Live workout:** deep electric blue, with the blue to violet blend rising up the whole screen as the step's time goes by. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
+- **Live workout:** deep electric blue, with the blue to violet blend rising up the whole screen as the step's time goes by. A step without a time has the blend from the start. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
 - **Finish** (`FinishPoster`): the blue to violet blend in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
 - **Chip:** 28 pt capsule; neutral, or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the screen's `accent`; complete adds a check.

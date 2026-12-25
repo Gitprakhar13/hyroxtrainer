@@ -150,7 +150,7 @@ struct PersonView: View {
             }
         } label: {
             Text(p.following == .accepted ? "Following" : p.following == .pending ? "Requested" : p.followsMe == .accepted ? "Follow Back" : "Follow")
-                .font(Typo.subheadStrong)
+                .font(Typo.subheadStrong).lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(p.following == .none ? screen.onTopLabel : screen.onTop)
                 .background(p.following == .none ? screen.onTop : screen.onTopFill, in: Capsule())
@@ -164,7 +164,7 @@ struct PersonView: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(Typo.headline).monospacedDigit()
-            Text(label).font(Typo.caption)
+            Text(label).font(Typo.caption).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.space3)

@@ -130,6 +130,7 @@ struct PlansListSheet: View {
                 } footer: {
                     if app.plans.plans.contains(where: { $0.status != .active }) {
                         Text("Swipe left on a plan you no longer need to delete it. To delete your active plan, switch to another one first.")
+                            .listRowBackground(Palette.background)
                     }
                 }
                 Section {
