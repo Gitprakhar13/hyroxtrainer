@@ -41,7 +41,7 @@ from .targets import SegmentTargets
 from .templates import DAY_SLOTS, Allowed
 from .validator import LOADED_STATIONS, RUN_RISE_MIN_MINUTES, RUN_RISE_SHARE, Violation, run_minutes, validate
 
-PROMPT_VERSION = "planner-2026-12-24b"
+PROMPT_VERSION = "planner-2026-12-25"
 CHUNK_WEEKS = 4
 # Violations that come from the outline (minutes, effort, which sessions):
 # fixing them means rewriting the outline, not only the steps.
@@ -93,17 +93,18 @@ def detail_schema(exercise_ids: list[str]) -> dict:
         "type": "OBJECT",
         "properties": {
             "exercise_id": {"type": "STRING", "enum": exercise_ids, "nullable": True,
-                            "description": "From the exercise list; null for walking, stretching or rest"},
+                            "description": "From the exercise list; mobility for drills and stretching, null for walking or rest"},
             "label": {"type": "STRING", "description": "What the athlete sees, e.g. 'Jog' or 'Goblet squat'"},
             "sets": _int("Rounds or sets; null for a single piece", True),
-            "reps": _int("Reps per set", True),
+            "reps": _int("Reps per set; for one-sided exercises, the reps for each side", True),
             "distance_m": _int("Metres per piece", True),
             "duration_s": _int("Seconds per piece", True),
             "load_kg": {"type": "NUMBER", "nullable": True, "description": "Kilograms, only when known"},
             "target_pace_s_km": _int("Seconds per km; only when the athlete has a pace basis", True),
             "target_rpe": _int("Effort 1 to 10", True),
             "notes": {"type": "STRING", "nullable": True,
-                      "description": "Rest between pieces and one coaching cue, e.g. 'Walk 90 seconds after each jog.'"},
+                      "description": "Rest between pieces, then one thing to do, e.g. 'Walk 90 seconds after each jog.' "
+                                     "or 'Rest 60 seconds. Lower for three seconds.' Never only a result or a focus."},
         },
         "required": ["exercise_id", "label"],
         "propertyOrdering": ["exercise_id", "label", "sets", "reps", "distance_m", "duration_s", "load_kg",
@@ -149,6 +150,10 @@ How you coach:
   recovery session can be mostly mobility.
 - Write for the athlete: plain, warm, specific. Every session gets a description of what to
   do, how it should feel and why it matters at this point in the plan.
+- Notes tell the athlete what to do, with a verb they can act on: "Push your knees out as you
+  stand up", never a result or a vague focus such as "focus on core stability", "activate your
+  glutes" or "work on balance". The app adds the how-to for each exercise and the exact
+  moves for warm-ups and stretching.
 - Athlete-facing text (titles, descriptions, notes) uses no short forms or jargon: never
   write RPE, HR, HRV, bpm, EMOM or AMRAP. Say "easy effort, 4 out of 10", "heart rate",
   "90 seconds" or "every minute on the minute" instead. Effort goes in target_rpe as a number.
@@ -510,13 +515,16 @@ class GeminiPlanner:
                 "and steps. Keep each session's date, type, minutes and RPE from the outline.\n"
                 "Steps: every session starts with a warm-up step (5 to 10 minutes, easy effort; at least 3 "
                 "minutes when the session is under 30) and ends with a cool-down step (about 5 minutes of "
-                "easy movement or stretching). The main work comes between them; strength sessions have 3 to "
+                "easy movement or stretching). A warm-up or cool-down of drills or stretches uses exercise_id "
+                "mobility, and its notes name the body areas for that day's work (for example 'Hips, ankles and "
+                "shoulders'); the app turns them into moves with amounts. The main work comes between them; strength sessions have 3 to "
                 "5 exercises there. The warm-up and cool-down count towards the session's minutes. "
                 "Repeats are one step with "
                 "sets = rounds, the work as duration_s or distance_m, and the rest in notes (for example "
-                "'Walk 90 seconds after each jog'). Strength steps give sets, reps and a load hint in notes "
-                "('a weight you could lift 3 more times'). Walking, stretching and rest steps have "
-                "exercise_id null.\n\n"
+                "'Walk 90 seconds after each jog'). Strength steps give sets and reps, and every step with a "
+                "weight has load_kg or a load hint in notes ('Use a weight you could lift 3 more times'). Reps and "
+                "times of one-sided exercises (split squats, step ups, dead bug, Pallof press, suitcase hold, "
+                "Copenhagen plank) are for each side. Walking and rest steps have exercise_id null.\n\n"
                 f"Athlete:\n{json.dumps(brief, indent=1)}\n\n"
                 f"{_station_lines(req)}\n\n"
                 f"Exercise list (exercise_id: name):\n{json.dumps(catalog)}\n\n"

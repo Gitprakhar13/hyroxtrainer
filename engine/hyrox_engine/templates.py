@@ -7,8 +7,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from .coaching import (CORE_FINISHER, GRIP_FINISHER, MAIN_LOWER_HINGE, MAIN_LOWER_SQUAT, PRESS,
-                       QUALITY_LABELS, UPPER_PULL, Rx, Weakness, accessories_for,
+from .coaching import (CORE_FINISHER, GRIP_FINISHER, HELD, HOLD, MAIN_LOWER_HINGE, MAIN_LOWER_SQUAT, MODERATE, PRESS,
+                       QUALITY_LABELS, UPPER_PULL, WEIGHTED, Rx, Weakness, accessories_for,
                        focus_stations, rank_stations)
 from .config import DEFAULT_CONFIG, RuleConfig
 from .exercises import CATALOG, STATION_EXERCISES
@@ -189,6 +189,16 @@ def _rx_block(allowed: Allowed, rx: Rx, rpe: int | None, sets: int | None = None
                   duration_s=rx.duration_s, distance_m=rx.distance_m, target_rpe=rpe, notes=rx.notes)
 
 
+def _with_weight(block: Block | None) -> Block | None:
+    """Says how to choose the weight when neither the load nor the note does."""
+    if block is None or block.load_kg is not None or "weight" in (block.notes or ""):
+        return block
+    hint = MODERATE if block.exercise_id in WEIGHTED else HOLD if block.exercise_id in HELD else None
+    if hint:
+        block.notes = f"{block.notes}. {hint}" if block.notes else hint
+    return block
+
+
 def _finisher(allowed: Allowed, week_no: int, index: int) -> list[Block | None]:
     """A short core and grip finisher, rotating each week."""
     core = CORE_FINISHER[(week_no + index) % len(CORE_FINISHER)]
@@ -220,8 +230,8 @@ class Level:
 
 # Lighter, technique-first versions of the heavy lifts.
 TECHNIQUE_LIFTS = {
-    "back_squat": Rx("goblet_squat", "Goblet squat", sets=3, reps=10, notes="Learn the pattern: slow down, drive up"),
-    "deadlift": Rx("romanian_deadlift", "Romanian deadlift", sets=3, reps=10, notes="Dumbbells, flat back, hinge at the hips"),
+    "back_squat": Rx("goblet_squat", "Goblet squat", sets=3, reps=10, notes="Lower for three seconds, then stand up fast"),
+    "deadlift": Rx("romanian_deadlift", "Romanian deadlift", sets=3, reps=10, notes="Use dumbbells and push your hips back, back flat"),
     "push_press": Rx("db_press", "Dumbbell press", reps=10),
 }
 
@@ -237,7 +247,7 @@ def _run_walk_session(kind: str, day, week_no: int, rw, allowed: Allowed, max_mi
     jog_words = f"{rw.jog_s // 60} min" if rw.jog_s % 60 == 0 else f"{rw.jog_s} s"
     minutes = 10 + round(rounds * (rw.jog_s + walk) / 60)
     blocks = [
-        Block("Brisk walk to warm up", None, duration_s=300, target_rpe=2),
+        Block("Brisk walk to warm up", None, duration_s=300, target_rpe=allowed.rpe(2)),
         Block("Jog", "run", sets=rounds, duration_s=rw.jog_s, target_rpe=4,
               notes=f"Walk {walk_words} after each jog. {TALK_TEST}."),
         Block("Walk to cool down", None, duration_s=300, target_rpe=1),
@@ -362,6 +372,10 @@ def build_session(kind: str, day, week_no: int, mult: float, req: PlanRequest,
                 b.notes = f"For your {STATIONS[st - 1].name.lower()} ({QUALITY_LABELS[quality]})"
             blocks.append(b)
         blocks += _finisher(allowed, week_no, index)
+        blocks = [_with_weight(b) for b in blocks]
+        # The app turns these into real moves for the day's exercises.
+        blocks.insert(0, Block("Dynamic warm-up", "mobility", duration_s=300, target_rpe=allowed.rpe(3)))
+        blocks.append(Block("Cool-down stretch", "mobility", duration_s=300, target_rpe=allowed.rpe(2)))
         targets_named = list(dict.fromkeys(st for _, st, _ in extras))
         if targets_named:
             first = targets_named[0]

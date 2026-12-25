@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from hyrox_engine.coaching import HELD, WEIGHTED
 from hyrox_engine import Benchmarks, DEFAULT_CONFIG, RuleConfig, generate_plan, predict, segment_targets, validate
 from hyrox_engine.exercises import CATALOG
 from hyrox_engine.model import HARD_RUN_TYPES
@@ -323,10 +324,10 @@ def test_strength_days_rotate_lifts_and_always_finish_with_core_and_grip():
     plan = generate_plan(_slow_row_request())
     week1 = [s for s in plan.weeks[0].sessions if s.type == "strength"]
     assert len(week1) == 2
-    assert week1[0].blocks[0].exercise_id != week1[1].blocks[0].exercise_id  # squat day and hinge day
+    assert week1[0].blocks[1].exercise_id != week1[1].blocks[1].exercise_id  # squat day and hinge day
     week4 = [s for s in plan.weeks[3].sessions if s.type == "strength"]
     if week4:
-        assert week4[0].blocks[0].exercise_id != week1[0].blocks[0].exercise_id  # new 3-week block
+        assert week4[0].blocks[1].exercise_id != week1[0].blocks[1].exercise_id  # new 3-week block
     core = {"dead_bug", "pallof_press", "copenhagen_plank", "hanging_knee_raise", "plank"}
     grip = {"farmer_hold", "plate_pinch", "suitcase_hold"}
     for w in plan.weeks:
@@ -334,6 +335,18 @@ def test_strength_days_rotate_lifts_and_always_finish_with_core_and_grip():
             if s.type == "strength":
                 ids = {b.exercise_id for b in s.blocks}
                 assert ids & core and ids & grip
+
+
+def test_strength_days_warm_up_cool_down_and_say_how_heavy():
+    plan = generate_plan(_slow_row_request())
+    strength = [s for w in plan.weeks for s in w.sessions if s.type == "strength"]
+    assert strength
+    for s in strength:
+        assert s.blocks[0].label == "Dynamic warm-up" and s.blocks[-1].label == "Cool-down stretch"
+        for b in s.blocks:
+            assert "in reserve" not in (b.notes or "")
+            if b.exercise_id in WEIGHTED | HELD:
+                assert b.load_kg or "weight" in b.notes, b.label
 
 
 def test_without_splits_first_timer_defaults_are_used():
