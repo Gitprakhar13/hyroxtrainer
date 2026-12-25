@@ -94,7 +94,7 @@ struct LiveFriendsView: View {
             }
         }
         .padding(.horizontal, Metrics.space4)
-        .frame(minHeight: 50)
+        .frame(minHeight: Metrics.hitTarget)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .animation(Motion.snappy, value: searching)
     }
@@ -163,12 +163,12 @@ struct LiveFriendsView: View {
                     VStack(spacing: Metrics.space2) {
                         Image(systemName: "plus").font(Typo.title)
                             .foregroundStyle(Palette.accentText)
-                            .frame(width: 58, height: 58)
+                            .frame(width: 48, height: 48)
                             .background(Palette.blueTint, in: Circle())
                             .overlay(Circle().strokeBorder(Palette.accent.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
                         Text("Find").font(Typo.caption).foregroundStyle(Palette.accentText)
                     }
-                    .frame(width: 64)
+                    .frame(width: 56)
                 }
                 .buttonStyle(BouncyPress())
                 .accessibilityLabel("Find people to follow")
@@ -223,7 +223,7 @@ struct LiveFriendsView: View {
             HeaderIcon("ellipsis")
                 .overlay(alignment: .topTrailing) {
                     if social.requests.count > 0 {
-                        Circle().fill(Palette.accent).frame(width: 10, height: 10).offset(x: -4, y: 4)
+                        Circle().fill(Palette.accent).frame(width: 10, height: 10).offset(x: -6, y: 6)
                     }
                 }
         }
@@ -408,13 +408,13 @@ private struct FollowingThumb: View {
                     DrawnArc(fraction: fraction, color: done ? Palette.green : Palette.accent, lineWidth: 3,
                              delay: 0.2 + Double(min(index, 8)) * 0.05)
                 }
-                PersonAvatar(person: person, size: 50)
+                PersonAvatar(person: person, size: 42)
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 48, height: 48)
             .overlay(alignment: .bottomTrailing) {
                 if done {
                     Image(systemName: "checkmark").font(Typo.caption).foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         .background(Palette.green, in: Circle())
                         .overlay(Circle().stroke(Palette.background, lineWidth: 2))
                 }
@@ -423,7 +423,7 @@ private struct FollowingThumb: View {
                 .font(Typo.caption).lineLimit(1)
                 .foregroundStyle(Palette.textPrimary)
         }
-        .frame(width: 64)
+        .frame(width: 56)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
