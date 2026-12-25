@@ -12,17 +12,34 @@ struct LiveTodayView: View {
     @State private var open: OpenSession?
     /// The chosen day's workout still to do: what the pinned button starts.
     @State private var toStart: String?
+    /// The day tapped in the week strip; today until then.
+    @State private var selection: String?
 
     var body: some View {
         let today = app.plans.today
         let day = today?.date ?? .today
         let week = plan.week(for: day)
+        let start = Self.upcomingStart(plan, today: day)
+        let days = week.map { WeekDays.live(plan, week: $0, today: day, app: app) } ?? []
         Screen(title: "Today", compact: true, eyebrow: eyebrow(day: day, week: week, daysToRace: today?.plan?.daysToRace)) {
             ProfileAvatarButton()
+        } top: {
+            if let start {
+                let left = day.days(until: start)
+                Text(left == 1 ? "Week 1 starts tomorrow" : "Week 1 starts in \(left) days").font(Typo.largeTitle)
+                    .accessibilityAddTraits(.isHeader)
+            } else if let week {
+                TodayTop(days: days, selection: $selection, onAction: { id, mode in
+                    if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
+                        open = OpenSession(session: session, mode: mode)
+                    }
+                })
+                .riseIn()
+            }
         } content: {
             TodayNotices(invites: app.social.forToday(day))
 
-            if let first = Self.upcomingStart(plan, today: day) {
+            if let first = start {
                 // The plan hasn't begun: show the real day, not week 1's Monday.
                 PrePlanCard(today: day, start: first,
                             warmups: plan.weeks.flatMap(\.sessions).filter { $0.scheduledOn == day && $0.status != .removed },
@@ -34,7 +51,7 @@ struct LiveTodayView: View {
                             onAction: { open = OpenSession(session: $0, mode: $1) })
                     .riseIn()
             } else if let week {
-                WeekPlanner(days: WeekDays.live(plan, week: week, today: day, app: app), onStart: { id in
+                WeekPlanner(days: days, selection: selection, onStart: { id in
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         workout = WorkoutPlan(session: session)
                     }
@@ -54,7 +71,7 @@ struct LiveTodayView: View {
                 .riseIn()
                 if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.1) }
             } else if let next = today?.nextSession {
-                Card(background: Palette.tealTint) {
+                Card {
                     Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")
                         .font(Typo.headline)
                 }
@@ -81,7 +98,7 @@ struct LiveTodayView: View {
         let weekday = day.date().formatted(.dateTime.weekday(.wide))
         if let start = Self.upcomingStart(plan, today: day) {
             let days = day.days(until: start)
-            return "\(weekday) · week 1 starts \(days == 1 ? "tomorrow" : "in \(days) days")"
+            return "\(weekday) · \(days == 1 ? "first session tomorrow" : "getting ready")"
         }
         return TodayHeader.line(weekday: weekday, week: week?.number, of: plan.weeks.count, daysToRace: daysToRace)
     }
@@ -102,7 +119,7 @@ struct LiveTodayView: View {
 
 /// Today before the plan's first week: the real date, today's warm-up
 /// (every step in full, with Start) when there is one, when week 1 starts, and a
-/// preview of its first session.
+/// preview of its first session, which can be started early.
 struct PrePlanCard: View {
     let today: LocalDay
     let start: LocalDay
@@ -128,11 +145,9 @@ struct PrePlanCard: View {
                     .font(Typo.subhead)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "calendar").foregroundStyle(Palette.accent)
+                Image(systemName: "calendar").foregroundStyle(Palette.textPrimary)
             }
-            .padding(Metrics.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
 
             if warmups.isEmpty {
                 HStack(spacing: Metrics.space3) {
@@ -145,10 +160,9 @@ struct PrePlanCard: View {
                               exercises: warmup.blocks.count)
                 if isDone(warmup) {
                     Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(Typo.headline).foregroundStyle(Palette.greenText)
-                } else {
-                    StartWorkoutButton { onStart(warmup) }
+                        .font(Typo.headline).foregroundStyle(Palette.textPrimary)
                 }
+                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(warmup))) { onStart(warmup) }
                 WorkoutTimeline(steps: DayStep.steps(for: warmup), minutes: warmup.targetMinutes, kind: warmup.kind)
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
@@ -156,7 +170,7 @@ struct PrePlanCard: View {
                     }
                     .buttonStyle(.plain)
                     .font(Typo.subheadStrong)
-                    .foregroundStyle(Palette.accentText)
+                    .foregroundStyle(Palette.textPrimary)
                 }
             }
 
@@ -166,12 +180,11 @@ struct PrePlanCard: View {
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
                               exercises: session.blocks.count,
-                              menu: SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
+                              menu: isDone(session) ? nil : SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
+                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(session))) { onStart(session) }
                 WorkoutTimeline(steps: DayStep.steps(for: session), minutes: session.targetMinutes, kind: session.kind)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Metrics.space4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }

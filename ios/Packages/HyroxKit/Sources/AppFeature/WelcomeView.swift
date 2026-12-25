@@ -23,7 +23,7 @@ struct SplashView: View {
                 VStack(spacing: Metrics.space2) {
                     Text("HyroxTrainer").font(Typo.largeTitle).kerning(-0.5)
                     Text("Every station. Every week. Race ready.")
-                        .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
+                        .font(Typo.body).foregroundStyle(.white)
                 }
                 .multilineTextAlignment(.center)
                 .opacity(wordmark ? 1 : 0)
@@ -106,8 +106,8 @@ struct IntroView: View {
                 .font(Typo.headline)
                 .padding(.horizontal, Metrics.space6)
                 .frame(minHeight: Metrics.buttonHeight)
-                .foregroundStyle(Palette.onAccent)
-                .background(Palette.accent, in: Capsule())
+                .foregroundStyle(ScreenColor.blue.onTop)
+                .background(ScreenColor.blue.top, in: Capsule())
             }
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space5)
@@ -134,7 +134,7 @@ private struct IntroPage<Art: View>: View {
     }
 }
 
-/// Fifteen weeks of growing bars, colored by phase.
+/// Fifteen weeks of growing bars, one shade per phase.
 private struct PhaseBars: View {
     private let heights: [CGFloat] = [40, 52, 64, 72, 90, 104, 120, 138, 154, 170, 186, 200, 214, 160, 120]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -144,7 +144,7 @@ private struct PhaseBars: View {
         HStack(alignment: .bottom, spacing: Metrics.space2) {
             ForEach(Array(heights.enumerated()), id: \.offset) { i, h in
                 Capsule()
-                    .fill(Palette.phase(i < 4 ? "base" : i < 10 ? "build" : i < 13 ? "peak" : "taper"))
+                    .fill(Palette.accent.opacity(i < 4 ? 0.35 : i < 10 ? 0.6 : i < 13 ? 1 : 0.45))
                     .frame(width: 14, height: grown ? h : 8)
                     .animation(reduceMotion ? Motion.reduced : Motion.snappy.delay(Double(i) * 0.035), value: grown)
             }
@@ -160,10 +160,10 @@ private struct PhaseBars: View {
 private struct FloatingBubbles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space5) {
-            bubble("AL", "Alex finished a sim", "1:28:10 · new best", Palette.accentText, Palette.blueTint, delay: 0)
-            bubble("+1", "Add a fourth round?", "You held pace on all 4", Palette.tealText, Palette.tealTint, delay: 0.14)
+            bubble("AL", "Alex finished a sim", "1:28:10 · new best", Palette.textPrimary, Palette.fill, delay: 0)
+            bubble("+1", "Add a fourth round?", "You held pace on all 4", Palette.textPrimary, Palette.fill, delay: 0.14)
                 .padding(.leading, 60)
-            bubble("SK", "Sam joined your Doubles", "Team goal 1:15:00", Palette.stationsKind, Palette.stationsTint, delay: 0.28)
+            bubble("SK", "Sam joined your Doubles", "Team goal 1:15:00", Palette.textPrimary, Palette.fill, delay: 0.28)
                 .padding(.leading, Metrics.space4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,10 +179,6 @@ private struct FloatingBubbles: View {
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
         }
-        .padding(.vertical, Metrics.space3)
-        .padding(.horizontal, Metrics.space4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .cardShadow()
         .popIn(delay: delay)
     }
 }
@@ -196,18 +192,18 @@ struct WelcomeView: View {
     var onSignIn: () -> Void
     var onExplore: () -> Void
 
-    private let rows: [(String, String, Glyph, Color)] = [
-        ("A plan around your race", "Sized to the weeks you have", .plan, Palette.tileRun),
-        ("Every station on one ring", "See what is on pace and what is not", .racePrep, Palette.tileStrength),
-        ("Train with friends", "Share weeks, race Doubles together", .friends, Palette.tileRacePrep),
+    private let rows: [(String, String, Glyph)] = [
+        ("A plan around your race", "Sized to the weeks you have", .plan),
+        ("Every station on one ring", "See what is on pace and what is not", .racePrep),
+        ("Train with friends", "Share weeks, race Doubles together", .friends),
     ]
 
     var body: some View {
         ZStack(alignment: .top) {
             Palette.background.ignoresSafeArea()
-            // Welcome's one hero moment: the electric blue arc.
-            Palette.hero
-                .frame(height: 430)
+            // Welcome's one hero moment: the blue to violet arc.
+            ScreenColor.blue.top
+                .frame(height: 360)
                 .clipShape(WelcomeArc())
                 .ignoresSafeArea(edges: .top)
 
@@ -221,7 +217,7 @@ struct WelcomeView: View {
                 VStack(spacing: Metrics.space2) {
                     Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
                     Text("Five short steps, then about two minutes to build your plan.")
-                        .font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
+                        .font(Typo.body).foregroundStyle(.white)
                 }
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
@@ -230,23 +226,20 @@ struct WelcomeView: View {
                 VStack(spacing: Metrics.rowSpacing) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                         HStack(spacing: Metrics.space3) {
-                            IconTile(row.2, color: row.3)
+                            IconTile(row.2)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(row.0).font(Typo.headline)
                                 Text(row.1).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.vertical, Metrics.space3)
-                        .padding(.horizontal, Metrics.space4)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                        .cardShadow()
+                        .padding(.vertical, Metrics.space2)
                         .accessibilityElement(children: .combine)
                         .riseIn(i, delay: 0.24)
                     }
                 }
                 .foregroundStyle(Palette.textPrimary)
-                .padding(.top, Metrics.space6)
+                .padding(.top, Metrics.space10 + Metrics.space6)
 
                 Spacer(minLength: 12)
 

@@ -53,11 +53,22 @@ final class WatchModel {
 
     // MARK: Plan
 
-    var today: WatchSchedule.Today? {
+    /// The iPhone's schedule, with what was done here since.
+    private var current: WatchSchedule? {
         guard var schedule else { return nil }
         schedule.doneIds.formUnion(doneHere)
-        return schedule.today(.today)
+        return schedule
     }
+
+    var today: WatchSchedule.Today? { current?.today(.today) }
+
+    /// The workouts of other days, which can be started too.
+    var others: (upcoming: [PlannedSession], earlier: [PlannedSession]) {
+        guard let current, current.accountId != nil else { return ([], []) }
+        return current.others(.today)
+    }
+
+    func isDone(_ session: PlannedSession) -> Bool { current?.doneIds.contains(session.id) ?? false }
 
     func received(_ new: WatchSchedule) {
         guard new != schedule else { return }
@@ -75,7 +86,15 @@ final class WatchModel {
     @discardableResult
     func startToday(outdoors: Bool) async -> Bool {
         if live != nil { return true }
-        guard !isStarting, let accountId = schedule?.accountId, case .session(let session)? = today else { return false }
+        guard case .session(let session)? = today else { return false }
+        return await start(session, outdoors: outdoors)
+    }
+
+    /// Starts any day's session. True once a workout is on.
+    @discardableResult
+    func start(_ session: PlannedSession, outdoors: Bool) async -> Bool {
+        if live != nil { return true }
+        guard !isStarting, let accountId = schedule?.accountId else { return false }
         isStarting = true
         defer { isStarting = false }
         // Asked once, before the clock starts, so the question never eats

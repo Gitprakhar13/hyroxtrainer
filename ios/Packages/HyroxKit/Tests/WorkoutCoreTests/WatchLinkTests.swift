@@ -21,11 +21,12 @@ final class WatchLinkTests: XCTestCase {
     }
 
     func testScheduleKeepsOnlyTheDaysTheWatchNeeds() {
-        let today = session(day), later = session(day.adding(days: 7)), old = session(day.adding(days: -1))
-        let all = [later, today, old, session(day.adding(days: 8)), session(day.adding(days: -2)),
-                   session(day, kind: .rest), session(day, status: .skipped)]
+        let today = session(day), later = session(day.adding(days: 7)), old = session(day.adding(days: -7))
+        let skipped = session(day.adding(days: -1), status: .skipped)
+        let all = [later, today, skipped, old, session(day.adding(days: 8)), session(day.adding(days: -8)),
+                   session(day, kind: .rest), session(day, status: .removed)]
         let s = WatchSchedule(accountId: account, plan: plan(all), today: day) { $0 == old.id }
-        XCTAssertEqual(s.sessions.map(\.id), [old.id, today.id, later.id])
+        XCTAssertEqual(s.sessions.map(\.id), [old.id, skipped.id, today.id, later.id])
         XCTAssertEqual(s.doneIds, [old.id])
     }
 
@@ -41,6 +42,18 @@ final class WatchLinkTests: XCTestCase {
         XCTAssertEqual(s.today(day.adding(days: 5)), .rest(next: nil))
         s.accountId = nil
         XCTAssertEqual(s.today(day), .signedOut)
+    }
+
+    func testEveryOtherWorkoutCanBeStartedToo() {
+        let missed = session(day.adding(days: -3)), skipped = session(day.adding(days: -1), status: .skipped)
+        let now = session(day), next = session(day.adding(days: 1))
+        var s = WatchSchedule(accountId: account, sessions: [missed, skipped, now, next])
+        XCTAssertEqual(s.others(day).upcoming, [next], "today's is on the card already")
+        XCTAssertEqual(s.others(day).earlier, [skipped, missed], "newest first")
+        s.doneIds = [now.id]
+        XCTAssertEqual(s.others(day).upcoming, [now, next], "done today: it can be done again")
+        XCTAssertEqual(WatchSchedule(accountId: account, sessions: [session(day, status: .skipped)]).today(day), .rest(next: nil),
+                       "a skipped session isn't today's workout")
     }
 
     func testMessagesSurviveTheTrip() throws {

@@ -23,17 +23,18 @@ struct LivePlanView: View {
         let todayWeek = plan.week(for: today)?.number ?? 1
         let number = weekNumber ?? todayWeek
         let week = plan.weeks.first { $0.number == number }
-        Screen(title: "Plan", eyebrow: [plan.name, app.plans.today?.plan?.daysToRace.map(TodayHeader.countdown)].compactMap { $0 }.joined(separator: " · ")) {
+        Screen(title: "Week \(number) of \(plan.weeks.count)", eyebrow: [plan.name, app.plans.today?.plan?.daysToRace.map(TodayHeader.countdown)].compactMap { $0 }.joined(separator: " · ")) {
             Button { showPlans = true } label: {
                 HeaderIcon("rectangle.stack.fill")
             }
             .accessibilityLabel("My plans")
+        } top: {
+            WeekTop(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
+                    viewingWeek: number, detail: week.map { weekDetail($0, isCurrent: number == todayWeek) } ?? "",
+                    isComplete: week.map { isComplete($0) } ?? false,
+                    onSelect: { w in withAnimation(Motion.smooth) { weekNumber = w } })
         } content: {
-            VStack(spacing: Metrics.space3) {
-                WeekCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
-                         viewingWeek: number, detail: week.map { weekDetail($0, isCurrent: number == todayWeek) } ?? "",
-                         isComplete: week.map { isComplete($0) } ?? false,
-                         onSelect: { w in withAnimation(Motion.smooth) { weekNumber = w } })
+            VStack(spacing: 0) {
                 if let week {
                     WeekList(days: WeekDays.live(plan, week: week, today: today, app: app, includesWarmups: true),
                              onStart: { id in with(id) { workout = WorkoutPlan(session: $0) } },
@@ -110,6 +111,7 @@ struct PlansListSheet: View {
                 Section {
                     ForEach(app.plans.plans) { plan in
                         row(plan)
+                            .listRowBackground(Color.clear)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if plan.status != .active {
                                     Button(role: .destructive) { pendingDelete = plan } label: {
@@ -128,6 +130,7 @@ struct PlansListSheet: View {
                 } footer: {
                     if app.plans.plans.contains(where: { $0.status != .active }) {
                         Text("Swipe left on a plan you no longer need to delete it. To delete your active plan, switch to another one first.")
+                            .listRowBackground(Palette.background)
                     }
                 }
                 Section {
@@ -135,9 +138,11 @@ struct PlansListSheet: View {
                         dismiss()
                         app.startOwnPlan()
                     } label: { Label("Build a New Plan", systemImage: "plus.circle.fill") }
+                        .listRowBackground(Color.clear)
                 }
             }
             .animation(Motion.smooth, value: app.plans.plans.map(\.id))
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("My Plans")

@@ -40,8 +40,8 @@ struct CoachCard: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
-            .padding(Metrics.space4)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .padding(.vertical, Metrics.space2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -66,8 +66,7 @@ struct ReadinessRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, Metrics.space3).padding(.trailing, Metrics.space3)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.vertical, Metrics.space2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness \(readiness.status.rawValue). \(readiness.line)")
     }
@@ -76,7 +75,7 @@ struct ReadinessRow: View {
 extension Readiness {
     var color: Color {
         switch status {
-        case .green: Palette.green
+        case .green: Palette.success
         case .amber: Palette.textSecondary
         case .red: Palette.danger
         }
@@ -137,6 +136,8 @@ struct SuggestionCard: View {
                 .accessibilityLabel("Nothing changes unless you accept. Dismiss is in actions.")
             }
         }
+        // Covers the "Not now" behind it until it moves.
+        .background(Palette.background)
         .offset(x: offset)
         .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset) / 40), anchor: .bottom)
         .opacity(dismissed ? 0 : 1 - Double(max(0, offset - threshold)) / 300)
@@ -157,10 +158,10 @@ struct SuggestionCard: View {
                 .scaleEffect(0.7 + 0.3 * progress)
             Text("Not now").font(Typo.subheadStrong)
         }
-        .foregroundStyle(Palette.tealText)
+        .foregroundStyle(Palette.textPrimary)
         .padding(.leading, Metrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Palette.tealTint, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .background(Palette.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .opacity(Double(progress))
         .accessibilityHidden(true)
     }
@@ -234,7 +235,7 @@ struct SuggestionCard: View {
         switch suggestion.group {
         case .safety: Palette.danger
         case .goal, .adherence: Palette.accentText
-        case .progress: Palette.greenText
+        case .progress: Palette.successText
         }
     }
 }
@@ -271,8 +272,6 @@ struct CoachConsentSheet: View {
                         Text("I agree to the Health Data Terms").font(Typo.subhead)
                     }
                     .tint(Palette.accent)
-                    .padding(Metrics.space4)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     if let message = app.coach.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                     }

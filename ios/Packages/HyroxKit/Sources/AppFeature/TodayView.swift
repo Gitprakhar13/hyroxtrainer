@@ -7,6 +7,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @State private var workout: WorkoutPlan?
     @State private var toStart: String?
+    @State private var selection: String?
 
     var body: some View {
         if let own = app.plans.activePlan {
@@ -21,22 +22,31 @@ struct TodayView: View {
         return Screen(title: "Today", compact: true, eyebrow: TodayHeader.line(
             weekday: plan.today.day, week: plan.currentWeek, of: plan.totalWeeks, daysToRace: plan.daysToRace())) {
             HStack(spacing: Metrics.space2) {
-                Pill("Sample")
+                HeroChip("Sample")
                 ProfileAvatarButton()
             }
+        } top: {
+            TodayTop(days: WeekDays.sample(plan), selection: $selection).riseIn()
         } content: {
-            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) }, toStart: $toStart)
+            WeekPlanner(days: WeekDays.sample(plan), selection: selection, onStart: { workout = plan.workout($0) }, toStart: $toStart)
                 .riseIn()
 
             MakeItMineButton(compact: false)
                 .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if toStart != nil { PinnedStart { workout = WorkoutPlan(sample: plan.today) } }
+            if let toStart { PinnedStart { workout = plan.workout(toStart) } }
         }
         .workoutCover(item: $workout) { workout in
             WorkoutView(plan: workout) { self.workout = nil }
         }
+    }
+}
+
+extension SamplePlan {
+    /// The workout of the chosen day of the sample week.
+    func workout(_ id: String) -> WorkoutPlan? {
+        thisWeek.first { $0.id == id }.map { WorkoutPlan(sample: $0) }
     }
 }
 
@@ -86,7 +96,7 @@ extension View {
     @ViewBuilder
     func workoutCover<Item: Identifiable, Cover: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Cover) -> some View {
         #if os(iOS)
-        fullScreenCover(item: item, content: content)
+        fullScreenCover(item: item) { content($0).screenColor(.blue) }
         #else
         sheet(item: item, content: content)
         #endif

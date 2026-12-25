@@ -86,11 +86,11 @@ struct TrainInviteSheet: View {
             if let who {
                 PersonAvatar(person: who, size: 48)
             } else {
-                IconTile(.friends, color: Palette.tileStrength, size: 48)
+                IconTile(.friends, size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(who.map { "With \($0.name)" } ?? "Pick a partner").font(Typo.caption)
-                    .foregroundStyle(Palette.tealText)
+                    .foregroundStyle(Palette.textSecondary)
                 Text(title).font(Typo.title).lineLimit(2)
                 if let session, session.targetMinutes > 0 {
                     Text("\(session.targetMinutes) minutes · from your plan").font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -103,7 +103,7 @@ struct TrainInviteSheet: View {
     @ViewBuilder
     private var partnerPicker: some View {
         if app.social.partners.isEmpty {
-            Card(background: Palette.blueTint) {
+            Card {
                 Text("You can invite people who follow you and who you follow back. Find them in the Friends tab.")
                     .font(Typo.subhead)
             }
@@ -121,7 +121,7 @@ struct TrainInviteSheet: View {
                             }
                             .frame(width: 80)
                             .padding(.vertical, Metrics.space3)
-                            .background(on ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                            .background(on ? Palette.blueTint : .clear, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.name)
@@ -140,7 +140,7 @@ struct TrainInviteSheet: View {
                 Image(systemName: "paperplane.fill").font(Typo.largeTitle)
                 Text("Invite sent").font(Typo.title)
                 Text("You'll see \(who?.name ?? "their") answer in the Friends tab, and on Today once it's on.")
-                    .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+                    .font(Typo.subhead)
             }
         }
     }

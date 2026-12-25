@@ -232,7 +232,36 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(text("PART DONE").waitForExistence(timeout: 5), "ended on the first exercise, so it says so")
         button("Save Workout").tap()
         XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8), "today's session shows what was logged")
-        XCTAssertFalse(buttonContaining("Start Workout").exists, "a done session can't be started again")
+        XCTAssertTrue(buttonContaining("Start Workout").exists, "part of it is done, so it can be started again")
+    }
+
+    func testAnUpcomingDaysWorkoutCanBeDoneToday() {
+        launch("signedInWithPlan")
+        tab("Plan")
+        button("Next week", timeout: 8).tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        buttonContaining("Start Workout").tap()
+        button("End workout").tap()
+        button("Finish and Log It").tap()
+        XCTAssertTrue(text("in week 2").waitForExistence(timeout: 5), "it counts toward the week it's planned for")
+        button("Save Workout").tap()
+        XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8), "that day shows what was logged")
+    }
+
+    func testASkippedWorkoutCanStillBeStarted() {
+        launch("usability")
+        button("More options", timeout: 8).tap()
+        button("Skip").tap()
+        button("Skip Session").tap()
+        XCTAssertTrue(button("Put It Back").waitForExistence(timeout: 5))
+        buttonContaining("Start Workout").tap()
+        button("End workout").tap()
+        button("Finish and Log It").tap()
+        button("Save Workout").tap()
+        XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8))
+        XCTAssertFalse(button("Put It Back").exists, "doing it put it back in the plan")
     }
 
     func testLoggingByHandUsesTheSameThreeAnswers() {

@@ -270,7 +270,7 @@ private struct FigureDrawing {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))]) {
             ForEach(MoveFigure.motions.keys.sorted(), id: \.self) { id in
                 VStack {
-                    MoveFigure(id, size: 90, color: Palette.strength)
+                    MoveFigure(id, size: 90, color: Palette.textPrimary)
                     Text(id).font(Typo.caption)
                 }
             }

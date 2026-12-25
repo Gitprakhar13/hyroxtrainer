@@ -157,17 +157,21 @@ public final class HealthModel {
         var handled = handledWorkouts
         let workouts = fetched.filter { $0.id.map { !handled.contains($0) } ?? true }
         guard !workouts.isEmpty else { return }
+        // One already logged with the timer or by hand is not a second session:
+        // it may have been another day's workout, done today.
+        let before = plans.loggedAt
+        let free = workouts.filter { !FitnessMath.isLogged($0, at: before) }
         var matched: [HealthWorkout] = []
         for session in open {
             guard let workout = FitnessMath.match(kind: session.kind, targetMinutes: session.targetMinutes,
-                                                  on: session.scheduledOn, in: workouts.filter { !matched.contains($0) },
+                                                  on: session.scheduledOn, in: free.filter { !matched.contains($0) },
                                                   calendar: calendar) else { continue }
             matched.append(workout)
             if await log(workout, sessionId: session.id, kind: session.kind.rawValue, in: plans), let id = workout.id {
                 handled.append(id)
             }
         }
-        let extra = FitnessMath.unplanned(workouts, matched: matched, loggedAt: plans.weekLogs.map(\.completedAt))
+        let extra = FitnessMath.unplanned(workouts, matched: matched, loggedAt: plans.loggedAt)
         for workout in workouts where !matched.contains(workout) {
             if extra.contains(workout), let kind = workout.trainingKind {
                 if await log(workout, sessionId: nil, kind: kind.rawValue, in: plans), let id = workout.id { handled.append(id) }

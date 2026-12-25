@@ -2,9 +2,9 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Which week is on screen: arrows, the phase, how it's going, and one bar
-/// per week of the plan.
-struct WeekCard: View {
+/// Under "Week 2 of 8" in Plan's top: the phase, how it's going, arrows, and
+/// one bar per week of the plan.
+struct WeekTop: View {
     let phases: [JourneyPhase]
     let totalWeeks: Int
     let currentWeek: Int
@@ -14,34 +14,27 @@ struct WeekCard: View {
     var isComplete = false
     /// Nil on the sample plan, which has one week to show.
     var onSelect: ((Int) -> Void)? = nil
+    @Environment(\.screenColor) private var screen
 
     var body: some View {
-        Card(padding: Metrics.space3) {
-            VStack(spacing: Metrics.space2) {
-                HStack {
-                    if let onSelect {
-                        arrow("chevron.left", "Previous week", enabled: viewingWeek > 1) { onSelect(viewingWeek - 1) }
-                    }
-                    VStack(spacing: 0) {
-                        Text("Week \(viewingWeek) of \(totalWeeks)").font(Typo.headline)
-                            .contentTransition(.numericText())
-                        HStack(spacing: Metrics.space1) {
-                            Text(subtitle).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                            if isComplete {
-                                Image(systemName: "trophy.fill").font(Typo.caption).foregroundStyle(Palette.success)
-                                    .accessibilityLabel("Week complete")
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .combine)
-                    if let onSelect {
-                        arrow("chevron.right", "Next week", enabled: viewingWeek < totalWeeks) { onSelect(viewingWeek + 1) }
+        VStack(spacing: Metrics.space1) {
+            HStack(spacing: 0) {
+                HStack(spacing: Metrics.space1) {
+                    Text(subtitle).font(Typo.subhead)
+                    if isComplete {
+                        Image(systemName: "trophy.fill").font(Typo.caption).accessibilityLabel("Week complete")
                     }
                 }
-                WeekBars(phases: phases, totalWeeks: totalWeeks, currentWeek: currentWeek, shown: viewingWeek, onSelect: onSelect)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                if let onSelect {
+                    arrow("chevron.left", "Previous week", enabled: viewingWeek > 1) { onSelect(viewingWeek - 1) }
+                    arrow("chevron.right", "Next week", enabled: viewingWeek < totalWeeks) { onSelect(viewingWeek + 1) }
+                }
             }
+            WeekBars(totalWeeks: totalWeeks, currentWeek: currentWeek, shown: viewingWeek, color: screen.onTop, onSelect: onSelect)
         }
+        .padding(.top, -Metrics.space2)
     }
 
     private var subtitle: String {
@@ -52,7 +45,7 @@ struct WeekCard: View {
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(Typo.headline)
-                .foregroundStyle(enabled ? Palette.accentText : Palette.separator)
+                .opacity(enabled ? 1 : 0.35)
                 .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
                 .contentShape(Rectangle())
         }
@@ -62,8 +55,10 @@ struct WeekCard: View {
     }
 }
 
-/// The whole week, one short row per day, rest days included. A tap opens
-/// the day in place: every exercise, why it's there, and what you can do.
+/// The whole week as one line down the page, a stop per day, rest days
+/// included. Today's icon has the screen's colour and a done day is a check;
+/// the rest is ink and grey. A tap opens the day in place: every exercise,
+/// why it's there, and what you can do.
 struct WeekList: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
@@ -71,36 +66,48 @@ struct WeekList: View {
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
     @State private var open: String?
+    @Environment(\.screenColor) private var screen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// One stop on the line: a session, or a rest day.
+    private struct Stop: Identifiable {
+        let day: DayPlan
+        let session: DaySession?
+        var id: String { session?.id ?? day.id }
+    }
+
     var body: some View {
-        VStack(spacing: Metrics.rowSpacing) {
-            ForEach(days) { day in
-                if day.sessions.isEmpty {
-                    restRow(day)
+        let stops = days.flatMap { day -> [Stop] in
+            day.sessions.isEmpty ? [Stop(day: day, session: nil)] : day.sessions.map { Stop(day: day, session: $0) }
+        }
+        VStack(spacing: 0) {
+            ForEach(stops) { stop in
+                let isFirst = stop.id == stops.first?.id, isLast = stop.id == stops.last?.id
+                if let session = stop.session {
+                    sessionRow(session, on: stop.day, isFirst: isFirst, isLast: isLast)
                 } else {
-                    ForEach(day.sessions) { sessionRow($0, on: day) }
+                    restRow(stop.day, isFirst: isFirst, isLast: isLast)
                 }
             }
         }
     }
 
-    private func sessionRow(_ session: DaySession, on day: DayPlan) -> some View {
+    private func sessionRow(_ session: DaySession, on day: DayPlan, isFirst: Bool, isLast: Bool) -> some View {
         let isOpen = open == session.id
-        return VStack(alignment: .leading, spacing: Metrics.space3) {
+        return VStack(alignment: .leading, spacing: Metrics.space1) {
             Button {
                 withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { open = isOpen ? nil : session.id }
             } label: {
                 HStack(spacing: Metrics.space3) {
                     dayLabel(day)
-                    icon(session)
+                    KindBadge(session.kind, done: session.isDone, today: day.isToday)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: Metrics.space1) {
                             Text(session.title).font(Typo.headline).strikethrough(session.isSkipped)
                                 .foregroundStyle(session.isSkipped ? Palette.textSecondary : Palette.textPrimary)
                                 .multilineTextAlignment(.leading)
                             if session.isKey {
-                                Image(systemName: "star.fill").font(Typo.caption).foregroundStyle(Palette.accent)
+                                Image(systemName: "star.fill").font(Typo.caption).foregroundStyle(screen.accent)
                                     .accessibilityLabel("Key session")
                             }
                         }
@@ -112,6 +119,8 @@ struct WeekList: View {
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                         .accessibilityHidden(true)
                 }
+                .padding(.vertical, Metrics.space2)
+                .background(alignment: .leading) { line(above: !isFirst, below: !isLast && !isOpen) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -122,55 +131,57 @@ struct WeekList: View {
                     SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
                     if session.canStart || session.canEdit {
                         HStack(spacing: Metrics.space2) {
-                            if session.canStart { StartWorkoutButton { onStart(session.id) } }
+                            if session.canStart { StartWorkoutButton(title: session.startTitle) { onStart(session.id) } }
                             if session.canEdit, let onAction {
                                 SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
                             }
                         }
                     }
                 }
+                .padding(.bottom, Metrics.space4)
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, Metrics.space3)
-        .padding(.vertical, Metrics.space2)
-        .rowCard()
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .strokeBorder(day.isToday ? Palette.accent : .clear, lineWidth: 2))
     }
 
-    private func restRow(_ day: DayPlan) -> some View {
+    private func restRow(_ day: DayPlan, isFirst: Bool, isLast: Bool) -> some View {
         HStack(spacing: Metrics.space3) {
             dayLabel(day)
             GlyphView(.rest, size: 20).foregroundStyle(Palette.rest)
-                .frame(width: Metrics.iconTile)
+                .frame(width: Metrics.iconTile, height: Metrics.iconTile)
             Text("Rest").font(Typo.headline).foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, Metrics.space3)
         .frame(minHeight: Metrics.hitTarget)
-        .rowCard()
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .strokeBorder(day.isToday ? Palette.accent : .clear, lineWidth: 2))
+        .background(alignment: .leading) { line(above: !isFirst, below: !isLast) }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("planDay")
     }
 
-    private func dayLabel(_ day: DayPlan) -> some View {
-        Text(day.isToday ? "Today" : day.name).font(Typo.subhead)
-            .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .frame(width: Metrics.hitTarget, alignment: .leading)
+    /// The stretch of the week's line behind one day, with a gap around its icon.
+    private func line(above: Bool, below: Bool) -> some View {
+        VStack(spacing: Metrics.iconTile + Metrics.space1) {
+            Rectangle().fill(above ? Palette.separator : .clear)
+            Rectangle().fill(below ? Palette.separator : .clear)
+        }
+        .frame(width: 3)
+        .frame(width: Metrics.iconTile)
+        .padding(.leading, Metrics.hitTarget + Metrics.space3)
+        .accessibilityHidden(true)
     }
 
-    private func icon(_ session: DaySession) -> some View {
-        KindBadge(session.kind, done: session.isDone)
+    private func dayLabel(_ day: DayPlan) -> some View {
+        Text(day.isToday ? "Today" : day.name).font(day.isToday ? Typo.subheadStrong : Typo.subhead)
+            .foregroundStyle(day.isToday ? screen.text : Palette.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .frame(width: Metrics.hitTarget, alignment: .leading)
     }
 }
 
 /// A session's exercises, why it's in the plan, and what you can do with it.
 struct SessionDetails: View {
     let session: DaySession
+    @Environment(\.screenColor) private var screen
     var onLog: ((String) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
 
@@ -197,7 +208,7 @@ struct SessionDetails: View {
         }
         .buttonStyle(.plain)
         .font(Typo.subheadStrong)
-        .foregroundStyle(Palette.accentText)
+        .foregroundStyle(screen.text)
         // The tap area is taller than the words; don't let it add a gap.
         .padding(.vertical, -Metrics.space2)
     }
