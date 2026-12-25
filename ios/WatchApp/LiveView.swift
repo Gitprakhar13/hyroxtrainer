@@ -85,6 +85,8 @@ private struct StepPage: View {
 
     /// The dose ("1 km", "10 reps"), or what a break leads to.
     private var line: String? {
+        // A "Get ready" pause names the next move in its title.
+        if step.isGetReady { return step.detail.isEmpty ? step.tag : step.detail }
         if step.isBreak, !clock.isLast { return "Next: \(clock.plan.steps[clock.current + 1].title)" }
         guard step.seconds == nil, let amount = step.amount else { return step.detail.isEmpty ? nil : step.detail }
         return [amount, step.amountCaption].compactMap { $0 }.joined(separator: " ")
@@ -93,7 +95,8 @@ private struct StepPage: View {
     private var nextLabel: String {
         if clock.isLast { return "Finish" }
         if step.kind == .changeover { return "Go" }
-        if step.isBreak { return "Skip Rest" }
+        // "Get ready" and "Swap sides" are a pause, not a rest.
+        if step.isBreak { return step.kind == .rest && !step.isGetReady ? "Skip Rest" : "Skip" }
         return step.seconds == nil ? "Done" : "Next"
     }
 }
