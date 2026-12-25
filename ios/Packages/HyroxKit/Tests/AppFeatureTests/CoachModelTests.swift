@@ -217,7 +217,7 @@ final class CoachModelTests: XCTestCase {
 
     func testABadMorningOffersAnEasierWorkoutOnce() async throws {
         let api = FakeAPI()
-        let (coach, _) = await setUp(api, health: badMorning(api))
+        let (coach, plans) = await setUp(api, health: badMorning(api))
         XCTAssertNil(coach.easierToday, "nothing before Health is read")
         await coach.refresh()
         XCTAssertEqual(coach.recovery?.isLow, true)
@@ -227,6 +227,7 @@ final class CoachModelTests: XCTestCase {
         XCTAssertTrue(api.calls.contains("ease"))
         XCTAssertNil(coach.errorMessage)
         XCTAssertNil(coach.easierToday, "decided for today")
+        XCTAssertEqual(plans.activePlan?.weeks[0].sessions[0].targetMinutes, 40, "Today shows the change at once")
     }
 
     func testKeepingThePlanAsksTheServerForNothing() async throws {
@@ -241,10 +242,11 @@ final class CoachModelTests: XCTestCase {
     func testTheCoachsOwnSuggestionIsUsedWhenThereIsOne() async throws {
         let api = FakeAPI()
         api.pendingSuggestions = [Suggestion(ruleId: "W3", group: .safety, scope: .today, title: "Ease today's session", reason: "")]
-        let (coach, _) = await setUp(api, health: badMorning(api))
+        let (coach, plans) = await setUp(api, health: badMorning(api))
         await coach.refresh()
         await coach.makeEasier(try XCTUnwrap(coach.easierToday), pollEvery: .milliseconds(1))
         XCTAssertTrue(api.calls.contains("acceptSuggestion"))
+        XCTAssertEqual(plans.activePlan?.weeks[0].sessions[0].targetMinutes, 40, "Today shows the change at once")
         XCTAssertFalse(api.calls.contains("ease"), "not made easier twice")
     }
 

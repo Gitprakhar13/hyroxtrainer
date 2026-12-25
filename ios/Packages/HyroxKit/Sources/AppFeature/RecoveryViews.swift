@@ -49,12 +49,14 @@ private struct SignBars: View {
 
     var body: some View {
         let normal = recovery.judged.count - recovery.off.count
-        HStack(spacing: Metrics.space1) {
+        HStack(spacing: Metrics.space1 / 2) {
             ForEach(0..<recovery.judged.count, id: \.self) { i in
                 Capsule().fill(i < normal ? Palette.textPrimary : Palette.separator)
-                    .frame(width: Metrics.space2, height: Metrics.space5)
+                    .frame(width: Metrics.space1, height: Metrics.space5)
             }
         }
+        // As wide as the symbols of the lines below, so the words line up.
+        .frame(width: Metrics.space6)
         .accessibilityHidden(true)
     }
 }

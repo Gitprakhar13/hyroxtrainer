@@ -270,8 +270,12 @@ public final class PlanStore {
     public var hasOwnPlan: Bool { activePlan != nil }
 
     /// Refresh Today and the active plan. Quietly keeps the cached copy when offline.
-    public func refresh(day: LocalDay = .today) async {
+    /// `planChanged`: the server just changed the plan, so the copy on the
+    /// phone is old however recent it is.
+    public func refresh(day: LocalDay = .today, planChanged: Bool = false) async {
         guard let api else { return }
+        // Stays old until a reload gets through, also if this one is offline.
+        if planChanged { lastPlanFetch = nil }
         isLoading = true
         defer { isLoading = false }
         await flushPendingLogs()

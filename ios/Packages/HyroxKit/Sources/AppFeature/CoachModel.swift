@@ -172,12 +172,12 @@ public final class CoachModel {
         do {
             let accepted = try await api.ease(session: offer.session.id)
             try await finish(accepted.jobId, pollEvery: pollEvery, timeout: timeout)
-            await plans.refresh()
+            await plans.refresh(planChanged: true)
             if errorMessage == nil { decideEase() }
         } catch CoreAPIError.server(let status, _, _) where status == 404 || status == 409 {
             // Done or moved meanwhile, or a server without this yet.
             errorMessage = "This workout can't be changed right now. You can still move or skip it from the \u{201C}…\u{201D} button."
-            await plans.refresh()
+            await plans.refresh(planChanged: true)
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
         }
@@ -319,7 +319,7 @@ public final class CoachModel {
         while clock.now < deadline {
             guard let job = try? await api.job(jobId) else { return }
             if job.isFinished {
-                await plans.refresh()
+                await plans.refresh(planChanged: true)
                 return
             }
             try? await Task.sleep(for: uploadPoll)
@@ -343,7 +343,7 @@ public final class CoachModel {
             let accepted = try await api.accept(suggestion: suggestion.id, idempotencyKey: "accept-\(suggestion.id.apiString)")
             replace(accepted.suggestion)
             try await finish(accepted.jobId, pollEvery: pollEvery, timeout: timeout)
-            await plans.refresh()
+            await plans.refresh(planChanged: true)
             await loadSuggestions()
         } catch CoreAPIError.server(let status, _, _) where status == 409 {
             await dropStale(suggestion)
@@ -391,7 +391,7 @@ public final class CoachModel {
     private func dropStale(_ suggestion: Suggestion) async {
         gone.insert(suggestion.id)
         await loadSuggestions()
-        await plans.refresh()
+        await plans.refresh(planChanged: true)
     }
 
     private func replace(_ s: Suggestion) {

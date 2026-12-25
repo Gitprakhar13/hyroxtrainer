@@ -38,9 +38,9 @@ public struct TrainingLoad: Equatable, Sendable {
         public var points: Int
         public var source: Source
 
-        /// "45 minutes × effort 8"
+        /// "45 minutes × hard effort (8 of 10)"
         public var detail: String {
-            let line = "\(counted(minutes, "minute")) × effort \(effort)"
+            let line = "\(counted(minutes, "minute")) × \(Effort.label(effort).lowercased())"
             switch source {
             case .rated: return line
             case .heartRate: return line + ", from heart rate"

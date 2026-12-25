@@ -83,6 +83,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         }
         pendingSuggestions[i].status = .applying
         jobsUntilDone = 1
+        draft.phases[0].weeks[0].sessions[0].targetMinutes = 40
         return SuggestionAccepted(jobId: UUID(), suggestion: pendingSuggestions[i])
     }
 
@@ -92,6 +93,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         try check(); calls.append("ease")
         guard canEase else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Not found") }
         jobsUntilDone = 1
+        draft.phases[0].weeks[0].sessions[0].targetMinutes = 40
         return SuggestionAccepted(jobId: UUID(), suggestion: Suggestion(ruleId: "ME-ease", group: .safety, scope: .today,
                                                                        title: "Make today easier", reason: "", status: .applying))
     }
