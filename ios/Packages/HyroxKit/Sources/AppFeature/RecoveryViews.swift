@@ -105,15 +105,16 @@ private struct EasierTodayOffer: View {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
-        // Under the words of the line above, past its bars.
-        .padding(.leading, Metrics.space6 + Metrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Covers the words behind it until it moves.
+        // Covers the "Not now" behind it until it moves.
         .background(Palette.background)
         .offset(x: offset)
         .opacity(dismissed ? 0 : 1)
+        // Under the words of the line above, past its bars. Outside the
+        // cover, so the margin never hides "Not now".
+        .padding(.leading, Metrics.space6 + Metrics.space3)
         .background(alignment: .leading) {
-            Label("Keep the plan", systemImage: "xmark.circle.fill")
+            Label("Not now", systemImage: "xmark.circle.fill")
                 .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
                 .opacity(Double(min(1, max(0, offset / threshold))))
                 .accessibilityHidden(true)
