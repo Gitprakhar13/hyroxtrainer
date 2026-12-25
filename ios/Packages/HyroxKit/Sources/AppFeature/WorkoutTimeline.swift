@@ -2,191 +2,233 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// Warm-up, main work and cool-down, in the order you do them.
-struct DayPart: Identifiable, Equatable {
-    enum Role: String { case warmUp, main, coolDown }
-    var role: Role
-    var steps: [DayStep]
-    /// Place of its first step in the session, from 1.
-    var first: Int
-    var minutes: Int?
-    var id: String { role.rawValue }
+/// What an exercise row says under the name: how much to do, which stands
+/// out, then the rounds, weight and effort beside it.
+struct RowAmount: Equatable {
+    var main: String
+    var more = ""
 
-    var title: String {
-        switch role {
-        case .warmUp: "Warm-up"
-        case .main: "Main work"
-        case .coolDown: "Cool-down"
-        }
+    var text: String { main + more }
+
+    init(main: String, more: String = "") {
+        self.main = main
+        self.more = more
     }
 
-    /// The steps up to the first real exercise are the warm-up, the ones
-    /// after the last are the cool-down. A day of stretching is all main work.
-    static func parts(_ steps: [DayStep], minutes: Int) -> [DayPart] {
-        func says(_ step: DayStep, _ words: [String]) -> Bool {
-            let name = step.name.lowercased()
-            return words.contains(where: name.contains)
-        }
-        var start = 0
-        while start < steps.count, says(steps[start], ["warm", "activation"]) { start += 1 }
-        var end = steps.count
-        while end > start, says(steps[end - 1], ["cool", "stretch"]) { end -= 1 }
-        if start >= end { (start, end) = (0, steps.count) }
+    /// "10 reps each side" and ", 2 rounds".
+    init(_ move: PrepStep) {
+        self.init(main: move.dose, more: move.repeats.map { ", \($0)" } ?? "")
+    }
 
-        func total(_ part: ArraySlice<DayStep>) -> Int? {
-            let known = part.compactMap(\.seconds)
-            guard !part.isEmpty, known.count == part.count else { return nil }
-            return Int((Double(known.reduce(0, +)) / 60).rounded())
+    /// "8 reps" and ", 4 sets · 40 kg"; "1 minute jog, 90 seconds walk" and
+    /// ", 8 rounds, easy effort"; for a folded warm-up "5 minutes" and ", 5 moves".
+    init(_ step: DayStep, folded: Bool = false) {
+        if folded {
+            let moves = counted(step.moves.count, "move")
+            guard let seconds = step.seconds else { self.init(main: moves); return }
+            self.init(main: StepMetric.duration(seconds), more: ", \(moves)")
+            return
         }
-        let warm = total(steps[..<start]), cool = total(steps[end...])
-        let timed = (start == 0 || warm != nil) && (end == steps.count || cool != nil)
-        let main = minutes - (warm ?? 0) - (cool ?? 0)
-        return [
-            DayPart(role: .warmUp, steps: Array(steps[..<start]), first: 1, minutes: warm),
-            DayPart(role: .main, steps: Array(steps[start..<end]), first: start + 1, minutes: timed && main > 0 ? main : nil),
-            DayPart(role: .coolDown, steps: Array(steps[end...]), first: end + 1, minutes: cool),
-        ].filter { !$0.steps.isEmpty }
+        // For work with a weight or reps the effort waits behind the tap.
+        let metrics = step.metrics.filter { !$0.isEffort || step.kind == .run || step.metrics.count == 1 }
+        func words(_ m: StepMetric) -> String {
+            if m.isEffort { return m.value + " effort" }
+            let unit = m.unit ?? m.caption
+            return unit.isEmpty ? m.value : "\(m.value) \(unit)"
+        }
+        // The dose leads, the sets follow it: "8 reps, 4 sets".
+        let sets = metrics.first { $0.isSets }
+        var rest = metrics.filter { !$0.isSets }
+        guard !rest.isEmpty else {
+            self.init(main: sets.map(words) ?? step.plainDose)
+            return
+        }
+        let first = rest.removeFirst()
+        var main = words(first)
+        if sets != nil, !first.isEffort, let active = step.activeRest {
+            // Jog and walk intervals say both halves of a round.
+            main += "\(step.name.lowercased().contains("jog") ? " jog" : step.exerciseID == "run" ? " run" : ""), \(active)"
+        }
+        var more = sets.map { ", \(words($0))" } ?? ""
+        for metric in rest {
+            more += metric.isEffort ? ", \(words(metric).lowercased())" : " · \(words(metric))"
+        }
+        self.init(main: main, more: more)
     }
 }
 
-/// A session from top to bottom on one line: warm-up moves as a short list,
-/// main exercises with a moving figure, the cool-down as a list again. A tap
-/// on anything shows how to do it, in place. The same on Today, Plan and the
-/// session sheet.
+extension DayStep {
+    /// Warm-up and cool-down blocks around the real exercises show as one row
+    /// each, so the exercises stand out. A day of only stretching is the work
+    /// itself, so there every move is shown.
+    static func folded(_ steps: [DayStep]) -> Set<String> {
+        guard let first = steps.firstIndex(where: { $0.moves.isEmpty }),
+              let last = steps.lastIndex(where: { $0.moves.isEmpty }) else { return [] }
+        return Set((steps[..<first] + steps[(last + 1)...]).map(\.id))
+    }
+
+    /// "90 seconds walk", when you keep moving between rounds.
+    var activeRest: String? {
+        guard let rest, let space = rest.firstIndex(of: " ") else { return nil }
+        let title = rest[..<space]
+        return ["walk", "jog"].contains(title) ? "\(rest[rest.index(after: space)...]) \(title)" : nil
+    }
+
+    /// "Rest 90 seconds", when you stand still between sets.
+    var stillRest: String? {
+        guard let rest, activeRest == nil else { return nil }
+        return rest.prefix(1).uppercased() + rest.dropFirst()
+    }
+
+    /// The figure beside the row. Walks and jogs the plan wrote without an
+    /// exercise still get someone walking or running.
+    var figureID: String? {
+        guard exerciseID == nil || exerciseID == "run" else { return exerciseID }
+        let words = name.lowercased().split { !$0.isLetter }
+        if words.contains(where: { $0.hasPrefix("jog") || ["run", "runs", "running"].contains($0) }) { return "run" }
+        return words.contains { ["walk", "walks", "walking"].contains($0) } ? "slow_walk" : exerciseID
+    }
+
+    /// "March on the spot, leg swings, ankle rocks".
+    var moveNames: String {
+        moves.enumerated().map { i, step in
+            i == 0 ? step.move.name : step.move.name.prefix(1).lowercased() + step.move.name.dropFirst()
+        }
+        .joined(separator: ", ")
+    }
+}
+
+private extension StepMetric {
+    var isEffort: Bool { caption.hasPrefix("effort") }
+    var isSets: Bool { ["sets", "rounds"].contains(caption) }
+}
+
+/// A session from top to bottom on one line. Every exercise is the same row:
+/// a moving figure, its name, how much to do and one line of help. Numbers on
+/// the line count the exercises; moves that belong together share a number. A
+/// tap shows how to do it, in place. The same on Today, Plan and the session
+/// sheet.
 struct WorkoutTimeline: View {
     let steps: [DayStep]
-    let minutes: Int
-    let kind: TrainingKind
     @State private var open: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenColor) private var screenColor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space3) {
-            ForEach(DayPart.parts(steps, minutes: minutes)) { part in
-                section(part)
-            }
-        }
-    }
-
-    private func section(_ part: DayPart) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.space1) {
-            HStack {
-                Text(part.title).font(Typo.subheadStrong)
-                Spacer(minLength: Metrics.space2)
-                if let minutes = part.minutes, minutes > 0 {
-                    Text(counted(minutes, "minute")).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            ForEach(Array(part.steps.enumerated()), id: \.element.id) { i, step in
-                if step.moves.isEmpty {
-                    exercise(step, number: part.first + i)
-                } else {
-                    // A block named like its part needs no second title.
-                    routine(step, number: part.first + i, showsName: part.role == .main || part.steps.count > 1)
-                }
-            }
-        }
-        .padding(.leading, Metrics.space4)
-        .overlay(alignment: .topLeading) {
-            ZStack(alignment: .top) {
-                Capsule().fill(Palette.separator).frame(width: 3)
-                    // Starts behind the dot, so no end of the line shows above it.
-                    .padding(.top, Metrics.space2)
-                Circle().fill(Palette.textPrimary).frame(width: 11, height: 11)
-                    .overlay(Circle().stroke(Palette.background, lineWidth: 3).padding(-1.5))
-                    .padding(.top, Metrics.space1)
-            }
-            .frame(width: 11)
-            .accessibilityHidden(true)
-        }
-    }
-
-    // MARK: Warm-up and cool-down moves
-
-    /// The moves as one line each. The whole list is one tap target.
-    private func routine(_ step: DayStep, number: Int, showsName: Bool) -> some View {
-        let isOpen = open.contains(step.id)
-        return VStack(alignment: .leading, spacing: isOpen ? Metrics.space3 : Metrics.space1) {
-            if showsName { Text(step.name).font(Typo.headline) }
-            ForEach(step.moves) { move in
-                if isOpen {
-                    HStack(alignment: .top, spacing: Metrics.space3) {
-                        figure(move.id, kind: .recovery)
-                        VStack(alignment: .leading, spacing: Metrics.space1) {
-                            line(move, strong: true)
-                            HowTo(steps: move.move.steps, feel: move.move.feel, easier: move.move.easier)
+        let folded = DayStep.folded(steps)
+        // Groups of moves need more air between them than single rows.
+        let grouped = steps.contains { !folded.contains($0.id) && $0.moves.count > 1 }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                let isLast = i == steps.count - 1
+                VStack(alignment: .leading, spacing: Metrics.space2) {
+                    if step.moves.isEmpty {
+                        exercise(step, number: i + 1)
+                    } else if folded.contains(step.id) {
+                        routine(step, number: i + 1)
+                    } else {
+                        ForEach(Array(step.moves.enumerated()), id: \.element.id) { j, move in
+                            self.move(move, in: step, number: j == 0 ? i + 1 : nil)
                         }
                     }
-                } else {
-                    line(move, strong: false)
                 }
+                .padding(.bottom, isLast ? 0 : grouped ? Metrics.space5 : Metrics.space2)
+                .padding(.leading, Metrics.space6 + Metrics.space3)
+                .overlay(alignment: .topLeading) { marker(i + 1, isLast: isLast) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget, alignment: .leading)
-        .tappable(step.id, isOpen: isOpen, label: spoken(step, number: number, isOpen: isOpen)) { toggle(step.id) }
     }
 
-    private func line(_ move: PrepStep, strong: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
-            Text(move.move.name).font(strong ? Typo.headline : Typo.subhead)
-            Spacer(minLength: 0)
-            Text(move.amount).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                .multilineTextAlignment(.trailing)
+    /// The number, level with the figure, and the line down to the next one.
+    private func marker(_ number: Int, isLast: Bool) -> some View {
+        ZStack(alignment: .top) {
+            if !isLast {
+                Capsule().fill(Palette.separator).frame(width: 2)
+                    .padding(.top, Metrics.space10)
+                    .padding(.bottom, -Metrics.space2)
+            }
+            Text("\(number)").font(Typo.caption.weight(.semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(width: Metrics.space6, height: Metrics.space6)
+                .background(Palette.fill, in: Circle())
+                .padding(.top, (Metrics.figure - Metrics.space6) / 2)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: Metrics.space6)
+        .accessibilityHidden(true)
     }
 
-    // MARK: Main exercises
+    // MARK: Rows
 
+    /// One exercise.
     private func exercise(_ step: DayStep, number: Int) -> some View {
         let entry = MoveLibrary.entry(step.exerciseID)
         let isOpen = open.contains(step.id)
-        let canOpen = entry != nil || step.notes != nil
-        return HStack(alignment: .top, spacing: Metrics.space3) {
-            figure(step.exerciseID, kind: step.kind)
+        let amount = RowAmount(step)
+        // A run's own note says more than how to run.
+        let help = step.kind == .run ? step.notes ?? entry?.summary : entry?.summary ?? step.notes
+        let caption = [step.stillRest, isOpen ? nil : help].compactMap { $0 }.joined(separator: ". ")
+        return row(figure: step.figureID, kind: step.kind, name: step.name, amount: amount, caption: caption) {
+            if isOpen {
+                HowTo(steps: entry?.steps ?? [], feel: entry?.feel, easier: entry?.easier,
+                      note: step.notes, effort: step.effort, why: entry?.why)
+            }
+        }
+        .tappable(isOpen: isOpen, enabled: entry != nil || step.notes != nil,
+                  label: Self.spoken(number, step.name, amount.text, step.stillRest, isOpen ? nil : entry?.summary)
+                      + Self.spoken((isOpen ? entry?.steps ?? [] : []) + [step.notes])) { toggle(step.id) }
+    }
+
+    /// One move of a warm-up, stretch or cool-down.
+    private func move(_ step: PrepStep, in block: DayStep, number: Int?) -> some View {
+        let id = "\(block.id) \(step.id)"
+        let isOpen = open.contains(id)
+        let amount = RowAmount(step)
+        return row(figure: step.id, kind: .recovery, name: step.move.name, amount: amount) {
+            if isOpen { HowTo(steps: step.move.steps, feel: step.move.feel, easier: step.move.easier) }
+        }
+        .tappable(isOpen: isOpen, label: Self.spoken(number, step.move.name, amount.text)
+            + Self.spoken(isOpen ? step.move.steps : [])) { toggle(id) }
+    }
+
+    /// A whole warm-up or cool-down as one row. A tap lists its moves.
+    @ViewBuilder
+    private func routine(_ step: DayStep, number: Int) -> some View {
+        let isOpen = open.contains(step.id)
+        let amount = RowAmount(step, folded: true)
+        row(figure: step.moves.first?.id, kind: .recovery, name: step.name, amount: amount,
+            caption: isOpen ? "" : step.moveNames) { EmptyView() }
+            .tappable(isOpen: isOpen, shows: "the moves", label: Self.spoken(number, step.name, amount.text, step.moveNames)) {
+                toggle(step.id)
+            }
+        if isOpen {
+            ForEach(step.moves) { move($0, in: step, number: nil) }
+                .transition(.opacity)
+        }
+    }
+
+    private func row<Detail: View>(figure id: String?, kind: TrainingKind, name: String, amount: RowAmount, caption: String = "",
+                                   @ViewBuilder detail: () -> Detail) -> some View {
+        HStack(alignment: .top, spacing: Metrics.space3) {
+            figure(id, kind: kind)
             VStack(alignment: .leading, spacing: 0) {
-                Text(step.name).font(Typo.headline)
-                Self.numbers(step).font(Typo.subhead).monospacedDigit()
-                if let summary = entry?.summary ?? step.notes, !isOpen {
-                    Text(summary).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                Text(name).font(Typo.headline)
+                if !amount.text.isEmpty {
+                    (Text(amount.main).fontWeight(.semibold).foregroundColor(screenColor.amount)
+                        + Text(amount.more).foregroundColor(Palette.textSecondary))
+                        .font(Typo.subhead).monospacedDigit()
                 }
-                if isOpen {
-                    HowTo(steps: entry?.steps ?? [], feel: entry?.feel, easier: entry?.easier,
-                          note: step.notes, effort: step.effort, why: entry?.why)
-                        .padding(.top, Metrics.space1)
-                        .transition(.opacity)
+                if !caption.isEmpty {
+                    Text(caption).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                 }
+                detail()
+                    .padding(.top, Metrics.space1)
+                    .transition(.opacity)
             }
             .fixedSize(horizontal: false, vertical: true)
+            // A name and amount alone sit level with the figure.
             .frame(maxWidth: .infinity, minHeight: Metrics.figure, alignment: .leading)
         }
-        .padding(.vertical, Metrics.space1)
-        .tappable(step.id, isOpen: isOpen, enabled: canOpen, label: spoken(step, number: number, isOpen: isOpen)) { toggle(step.id) }
     }
-
-    /// "3 × 10 reps · 10 kg · rest 60 seconds": numbers in the main text
-    /// colour, the words around them quieter.
-    static func numbers(_ step: DayStep) -> Text {
-        func quiet(_ text: String) -> Text { Text(text).foregroundColor(Palette.textSecondary) }
-        // For work with a weight or reps the effort waits behind the tap.
-        let metrics = step.metrics.filter { !$0.caption.hasPrefix("effort") || step.kind == .run || step.metrics.count == 1 }
-        guard !metrics.isEmpty else { return quiet(step.plainDose) }
-        var line = Text(""), separator = ""
-        for (i, metric) in metrics.enumerated() {
-            line = line + quiet(separator) + Text(metric.value).foregroundColor(Palette.textPrimary)
-            if i == 0, metrics.count > 1, ["sets", "rounds"].contains(metric.caption) {
-                separator = " × "
-            } else {
-                let unit = metric.unit ?? metric.caption
-                line = line + quiet(unit.isEmpty ? "" : " \(unit)")
-                separator = " · "
-            }
-        }
-        return step.rest.map { line + quiet(" · \($0)") } ?? line
-    }
-
-    // MARK: Parts
 
     @ViewBuilder
     private func figure(_ moveID: String?, kind: TrainingKind) -> some View {
@@ -203,32 +245,25 @@ struct WorkoutTimeline: View {
         }
     }
 
-    private func spoken(_ step: DayStep, number: Int, isOpen: Bool) -> String {
-        let entry = MoveLibrary.entry(step.exerciseID)
-        var parts = ["Step \(number). \(step.name)"]
-        parts.append(step.metrics.isEmpty ? step.plainDose : step.metrics.map { "\($0.value) \($0.caption)" }.joined(separator: ", "))
-        parts.append(step.rest ?? "")
-        for move in step.moves {
-            parts.append("\(move.move.name), \(move.amount)")
-            if isOpen { parts += move.move.steps }
-        }
-        if step.moves.isEmpty {
-            parts.append(isOpen ? "" : entry?.summary ?? "")
-            if isOpen { parts += entry?.steps ?? [] }
-            parts.append(step.notes ?? "")
-        }
-        return parts.filter { !$0.isEmpty }.joined(separator: ". ")
+    /// "Step 2. Back squat. 8 reps, 4 sets · 40 kg."
+    private static func spoken(_ number: Int?, _ parts: String?...) -> String {
+        spoken([number.map { "Step \($0)" }] + parts)
+    }
+
+    private static func spoken(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.map { "\($0). " }.joined()
     }
 }
 
 private extension View {
     /// One tap target that opens in place, and one VoiceOver element.
-    func tappable(_ id: String, isOpen: Bool, enabled: Bool = true, label: String, action: @escaping () -> Void) -> some View {
+    func tappable(isOpen: Bool, enabled: Bool = true, shows what: String = "how to do it", label: String,
+                  action: @escaping () -> Void) -> some View {
         contentShape(Rectangle())
             .onTapGesture { if enabled { action() } }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
-            .accessibilityHint(!enabled ? "" : isOpen ? "Hides how to do it" : "Shows how to do it")
+            .accessibilityHint(!enabled ? "" : "\(isOpen ? "Hides" : "Shows") \(what)")
             .accessibilityAddTraits(enabled ? .isButton : [])
             .accessibilityAction { if enabled { action() } }
     }
