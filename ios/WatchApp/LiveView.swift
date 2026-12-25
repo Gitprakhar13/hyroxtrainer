@@ -94,7 +94,6 @@ private struct StepPage: View {
                     }
                 }
                 .font(Typo.caption)
-                .foregroundStyle(Palette.onHeroSecondary)
             }
         }
         .padding(.horizontal, Metrics.space2)

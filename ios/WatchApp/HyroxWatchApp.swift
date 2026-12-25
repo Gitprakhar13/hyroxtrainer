@@ -50,12 +50,13 @@ struct RootView: View {
     var body: some View {
         if let live = model.live {
             if live.clock.isFinished {
-                FinishView(live: live, startsAtSave: demo == "save")
+                // The stack fades what scrolls under the clock.
+                NavigationStack { FinishView(live: live, startsAtSave: demo == "save") }
             } else {
                 LiveView(live: live, page: demo == "controls" ? .controls : .step)
             }
         } else {
-            TodayView()
+            NavigationStack { TodayView() }
         }
     }
 }

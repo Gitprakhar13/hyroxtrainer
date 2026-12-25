@@ -25,12 +25,12 @@ struct FinishView: View {
                     VStack(spacing: 0) {
                         Text(isPartial ? "Part done" : "Done").font(Typo.subheadStrong)
                         Text(WorkoutClock.text(clock.elapsed(at: .now)))
-                            .font(Typo.numberLarge).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                            .font(Typo.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .padding(.horizontal, Metrics.space5)
+                    .padding(.horizontal, Metrics.space6)
                     .accessibilityElement(children: .combine)
                 }
-                .containerRelativeFrame(.horizontal) { width, _ in width * 0.72 }
+                .containerRelativeFrame(.horizontal) { width, _ in width * 0.8 }
                 .aspectRatio(1, contentMode: .fit)
                 .onAppear { drawn = true }
 
@@ -55,7 +55,7 @@ struct FinishView: View {
                         .buttonStyle(OnHeroButtonStyle(secondary: feel != i))
                         .accessibilityAddTraits(feel == i ? .isSelected : [])
                     }
-                    Toggle("Something hurt", isOn: $hurt).font(Typo.subhead)
+                    Toggle(isOn: $hurt) { Text("Something hurt").lineLimit(1).minimumScaleFactor(0.7) }.font(Typo.subhead)
                 }
 
                 Button {
@@ -72,7 +72,7 @@ struct FinishView: View {
         }
         .defaultScrollAnchor(startsAtSave ? .bottom : .top)
         .foregroundStyle(Palette.onHero)
-        .background(Palette.hero.ignoresSafeArea())
+        .containerBackground(Palette.hero, for: .navigation)
     }
 
     @ViewBuilder
