@@ -30,10 +30,15 @@ struct PrivacySheet: View {
                     share("Race goal", \.goal, set: { PrivacySettings(goal: $0) })
                     share("Sessions done this week", \.adherence, set: { PrivacySettings(adherence: $0) })
                     share("Finished workouts", \.workouts, set: { PrivacySettings(workouts: $0) })
+                    Toggle("Workouts from Apple Health", isOn: binding(
+                        get: { profile.sharesImports && profile.shares(\.workouts) },
+                        set: { on in Task { await profile.savePrivacy(privacy: PrivacySettings(imports: PrivacySettings.value(on))) } }
+                    ))
+                    .disabled(!profile.shares(\.workouts))
                 } header: {
                     Text("Followers see")
                 } footer: {
-                    Text("Workouts show the type, time and distance. Heart rate, effort, pain, notes and health data are never shared.")
+                    Text("Workouts show the type, time and distance. You can hide or show a single workout from your history in Progress. Heart rate, effort, pain, notes and health data are never shared.")
                 }
                 if let message = profile.errorMessage {
                     Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
@@ -45,7 +50,7 @@ struct PrivacySheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .closeButton { dismiss() }
         }
         .presentationDetents([.medium, .large])
         .task { if profile.me == nil { await profile.load() } }

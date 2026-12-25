@@ -210,7 +210,11 @@ struct IntakeFlow: View {
 
     private func build() {
         let answers = draft.toSend
-        Task { await app.plans.build(answers) }
+        Task {
+            await app.plans.build(answers)
+            // The server makes an under-18's profile private.
+            if let age = answers.age, age < 18 { await app.profile.load() }
+        }
     }
 
     private func accept() {
@@ -229,10 +233,8 @@ struct IntakeFlow: View {
     private var raceStep: some View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
-                ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", symbol: "flag.checkered",
-                          color: Palette.accent, tint: Palette.blueTint, isOn: draft.hasRace) { draft.hasRace = true }
-                ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", symbol: "calendar",
-                          color: Palette.teal, tint: Palette.tealTint, isOn: !draft.hasRace) { draft.hasRace = false }
+                ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", icon: IconTile(.racePrep), isOn: draft.hasRace) { draft.hasRace = true }
+                ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", icon: IconTile(.plan, color: Palette.tileStrength), isOn: !draft.hasRace) { draft.hasRace = false }
             }
             if draft.hasRace {
                 Card {
@@ -241,9 +243,9 @@ struct IntakeFlow: View {
                 }
                 .transition(.opacity)
             }
-            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.format)
-            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.division)
+            // Men is picked at first, so this must show without scrolling.
             Segmented(title: "Category", options: IntakeAnswers.Category.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.category)
+            Segmented(title: "Format", options: IntakeAnswers.Format.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.format)
         }
         .animation(Motion.smooth, value: draft.hasRace)
     }
@@ -254,11 +256,11 @@ struct IntakeFlow: View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "Finish strong", subtitle: "First race, or just want to get round well",
-                          symbol: "flag.checkered", color: Palette.strength, tint: Palette.strengthTint, isOn: draft.answers.goal == .finish) {
+                          icon: IconTile(.racePrep), isOn: draft.answers.goal == .finish) {
                     draft.answers.goal = .finish
                 }
                 ChoiceRow(title: "Hit a time", subtitle: "I have a finish time in mind",
-                          symbol: "stopwatch.fill", color: Palette.accent, tint: Palette.blueTint, isOn: draft.answers.goal != .finish) {
+                          icon: IconTile(.today), isOn: draft.answers.goal != .finish) {
                     draft.answers.goal = .target(seconds: draft.targetMinutes * 60)
                 }
             }
@@ -278,6 +280,7 @@ struct IntakeFlow: View {
                 }
                 .transition(.opacity)
             }
+            Segmented(title: "Division", options: IntakeAnswers.Division.allCases.map { ($0.rawValue.capitalized, $0) }, selection: $draft.answers.division)
         }
         .animation(Motion.smooth, value: draft.answers.goal == .finish)
     }
@@ -321,6 +324,10 @@ struct IntakeFlow: View {
                         NumberRow(title: "Weight", fields: [.init("kg", $draft.body.kilograms, 35...200)])
                     }
                 }
+            }
+            if let age = draft.answers.age, age < 18 {
+                Label("Under 18, your profile starts private: you approve each follower.", systemImage: "lock.fill")
+                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Text("Anything to go easy on?").font(Typo.headline).padding(.top, Metrics.space1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {
@@ -514,7 +521,7 @@ private struct BuildFailedView: View {
     var body: some View {
         VStack(spacing: Metrics.space5) {
             Spacer()
-            IconTile("exclamationmark.triangle.fill", color: Palette.danger, tint: Palette.fill, size: 72)
+            IconTile(symbol: "exclamationmark.triangle.fill", color: Palette.tileDanger, size: 56)
             Text("Your plan isn't ready yet").font(Typo.largeTitle).multilineTextAlignment(.center)
             Text(message)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -571,16 +578,14 @@ private struct SavePlanView: View {
 struct ChoiceRow: View {
     let title: String
     let subtitle: String
-    let symbol: String
-    let color: Color
-    let tint: Color
+    let icon: IconTile
     let isOn: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.space3) {
-                IconTile(symbol, color: color, tint: tint)
+                icon
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Typo.headline)
                     Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)

@@ -16,6 +16,7 @@ import { createApp } from "../src/app.js";
 import { appleRevoker } from "../src/apple.js";
 import { supabaseVerifier } from "../src/auth.js";
 import { createPool, type Db } from "../src/db.js";
+import { openRequest } from "../src/healthBox.js";
 
 const SECRET = "test-secret-at-least-32-characters-long";
 const engineDir = fileURLToPath(new URL("../../engine", import.meta.url));
@@ -765,6 +766,66 @@ describe("account", () => {
   });
 });
 
+describe("health answers and the export", () => {
+  const KEY = "ab".repeat(32);
+  const answers = { constraints: { avoid_body_areas: ["knee"], intensity_cap: 7 }, athlete: { age: 34, weight_kg: 71 } };
+
+  it("encrypts health answers, reads them in both languages and drops the job's copy", async () => {
+    process.env.HEALTH_DATA_KEY = KEY;
+    try {
+      const u = await newUser();
+      await call(u, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
+      const created = await call(u, "POST", "/v1/plans", planBody(answers));
+      const queued = (await db.query("select payload::text as p from ops.jobs where id = $1", [created.body.job_id])).rows[0].p;
+      expect(queued).toContain("health_enc");
+      expect(queued).not.toMatch(/knee|athlete/);
+      runWorker();
+      const { rows } = await db.query("select id, request from plans.plans where user_id = $1", [u.id]);
+      expect(rows).toHaveLength(1);
+      expect(Object.keys(rows[0].request)).toEqual(expect.not.arrayContaining(["athlete", "constraints"]));
+      expect(openRequest(rows[0].request, u.id)).toMatchObject(answers);
+      // Another person's id doesn't open it.
+      expect(() => openRequest(rows[0].request, randomUUID())).toThrow();
+      await db.query("select ops.purge_expired()");
+      const job = (await db.query("select payload from ops.jobs where id = $1", [created.body.job_id])).rows[0].payload;
+      expect(Object.keys(job).sort()).toEqual(["goal_id", "name"]);
+
+      // What the person downloads is readable, and only theirs.
+      await call(u, "POST", "/v1/logs", { completed_at: new Date().toISOString(), status: "completed", kind: "run",
+        duration_minutes: 30, notes: "mine", block_results: [{ distance_m: 1000, duration_s: 300 }] }, { "idempotency-key": "k1" });
+      const mine = await call(u, "GET", "/v1/me/export");
+      expect(mine.status).toBe(200);
+      expect(mine.body.plans[0].answers).toMatchObject(answers);
+      expect(mine.body.plans[0].phases.length).toBeGreaterThan(0);
+      expect(mine.body.workouts).toEqual([expect.objectContaining({ notes: "mine", block_results: [expect.objectContaining({ distance_m: 1000 })] })]);
+      expect(mine.body.consents).toEqual([expect.objectContaining({ scope: "health_data" })]);
+      const other = await newUser();
+      const theirs = (await call(other, "GET", "/v1/me/export")).body;
+      expect([theirs.plans, theirs.workouts, theirs.consents]).toEqual([[], [], []]);
+      expect(theirs.account.id).toBe(other.id);
+    } finally {
+      delete process.env.HEALTH_DATA_KEY;
+    }
+  });
+
+  it("serves the policies without signing in", async () => {
+    const page = await createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }) }).request("/privacy");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('href="/health-privacy"');
+    expect((await app.request("/health-privacy")).headers.get("content-type")).toContain("text/html");
+    // The contact address is a setting of the server.
+    process.env.CONTACT_EMAIL = "privacy@example.com";
+    try {
+      const own = createApp({ db, verify: supabaseVerifier({ jwtSecret: SECRET }) });
+      for (const path of ["/privacy", "/health-privacy"]) {
+        expect(await (await own.request(path)).text()).toContain('href="mailto:privacy@example.com"');
+      }
+    } finally {
+      delete process.env.CONTACT_EMAIL;
+    }
+  });
+});
+
 describe("leaving a guest behind", () => {
   it("deletes it after 30 days, unless it is used again", async () => {
     const left = await newUser();
@@ -870,6 +931,82 @@ describe("social", () => {
 
   const pushes = async (u: User) =>
     (await db.query("select ref, title, body, data from notify.messages where user_id = $1 and kind = 'social' order by created_at", [u.id])).rows;
+
+  it("keeps Apple Health imports from followers until they are shared", async () => {
+    const owner = await member("Iris Import");
+    const fan = await member("Finn Fan");
+    await follow(fan, owner);
+    await phone(fan);
+    const feed = async (u: User) => (await call(u, "GET", "/v1/feed")).body.items.map((i: { id: string }) => i.id);
+    const sees = async (id: string) =>
+      (await call(owner, "GET", "/v1/logs")).body.logs.find((l: { id: string }) => l.id === id).followers_see;
+
+    const typed = await workout(owner);
+    const imported = await workout(owner, { source: "healthkit" });
+    expect(await feed(fan)).toEqual([typed]);
+    expect((await feed(owner)).sort()).toEqual([typed, imported].sort());
+    expect((await pushes(fan)).map((p) => p.ref)).toEqual([`workout:${typed}`]);
+    expect([await sees(typed), await sees(imported)]).toEqual([true, false]);
+    // Nor through the profile, or by reacting to its id.
+    expect((await call(fan, "GET", `/v1/users/${owner.id}`)).body.workouts.map((w: { id: string }) => w.id)).toEqual([typed]);
+    expect((await call(fan, "PUT", `/v1/workouts/${imported}/reaction`, { emoji: "fire" })).status).toBe(404);
+
+    // One at a time, both ways. Hiding takes the push back too.
+    expect((await call(owner, "PATCH", `/v1/logs/${imported}`, { share_with_followers: true })).body.followers_see).toBe(true);
+    expect((await call(owner, "PATCH", `/v1/logs/${typed}`, { share_with_followers: false })).body.followers_see).toBe(false);
+    expect(await feed(fan)).toEqual([imported]);
+    expect(await pushes(fan)).toEqual([]);
+
+    // Or all imports, with the setting. A hidden workout stays hidden.
+    const second = await workout(owner, { source: "healthkit" });
+    expect(await feed(fan)).toEqual([imported]);
+    expect((await call(owner, "PATCH", "/v1/me", { privacy: { imports: "friends" } })).status).toBe(200);
+    expect((await feed(fan)).sort()).toEqual([imported, second].sort());
+    // Sharing no workouts at all wins over everything.
+    await call(owner, "PATCH", "/v1/me", { privacy: { workouts: "nobody" } });
+    expect(await feed(fan)).toEqual([]);
+    expect(await sees(imported)).toBe(false);
+  });
+
+  it("deletes a workout for good, and an import doesn't come back", async () => {
+    const owner = await member("Dora Delete");
+    const fan = await member("Fay Fan");
+    await follow(fan, owner);
+    await phone(fan);
+    const body = { completed_at: new Date().toISOString(), status: "completed", kind: "run", duration_minutes: 30 };
+    const key = { "idempotency-key": "hk-1234" };
+    const id = (await call(owner, "POST", "/v1/logs", body, key)).body.id;
+    await call(fan, "PUT", `/v1/workouts/${id}/reaction`, { emoji: "fire" });
+    expect((await pushes(fan)).length).toBe(1);
+
+    expect((await call(fan, "DELETE", `/v1/logs/${id}`)).status).toBe(404);
+    expect((await call(owner, "DELETE", `/v1/logs/${id}`)).status).toBe(204);
+    expect((await call(owner, "DELETE", `/v1/logs/${id}`)).status).toBe(404);
+    expect((await call(owner, "GET", "/v1/logs")).body.logs).toEqual([]);
+    expect((await call(fan, "GET", "/v1/feed")).body.items).toEqual([]);
+    expect(await pushes(fan)).toEqual([]);
+    expect((await db.query("select 1 from ops.outbox where aggregate_id = $1", [id])).rowCount).toBe(0);
+    expect((await call(owner, "POST", "/v1/logs", body, key)).status).toBe(204);
+    expect((await call(owner, "GET", "/v1/logs")).body.logs).toEqual([]);
+  });
+
+  it("starts under-18s private, once, and records the choice of visibility", async () => {
+    const teen = await member("Tess Teen");
+    const me = async () => (await call(teen, "GET", "/v1/me")).body;
+    expect(await me()).toMatchObject({ is_private: false, visibility_chosen: false });
+    await call(teen, "PATCH", "/v1/me", { is_private: false });
+    expect(await me()).toMatchObject({ is_private: false, visibility_chosen: true });
+
+    await call(teen, "POST", "/v1/me/consents", { scope: "health_data", policy_version: "v1" });
+    expect((await call(teen, "POST", "/v1/plans", planBody({ athlete: { age: 18 } }))).status).toBe(202);
+    expect((await me()).is_private).toBe(false);
+    expect((await call(teen, "POST", "/v1/plans", planBody({ athlete: { age: 16 } }))).status).toBe(202);
+    expect((await me()).is_private).toBe(true);
+    // Their own later choice stays.
+    await call(teen, "PATCH", "/v1/me", { is_private: false });
+    await call(teen, "POST", "/v1/plans", planBody({ athlete: { age: 16 } }));
+    expect((await me()).is_private).toBe(false);
+  });
 
   it("keeps guests out of search, follows and the feed", async () => {
     const guest = await newUser();

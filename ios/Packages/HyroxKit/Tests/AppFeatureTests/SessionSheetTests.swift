@@ -18,8 +18,8 @@ final class SessionSheetTests: XCTestCase {
         plan.phases[0].weeks[0].sessions[0].scheduledOn = LocalDay(iso: "2026-12-05")! // Saturday
         let session = plan.weeks[0].sessions[0]
         let options = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-03")!)
-        // Sunday first (later in the week), then the earlier free days from today on.
-        XCTAssertEqual(options.map(\.day.iso), ["2026-12-06", "2026-12-03", "2026-12-04"])
+        // Every free day from today on, in order.
+        XCTAssertEqual(options.map(\.day.iso), ["2026-12-03", "2026-12-04", "2026-12-06"])
         XCTAssertFalse(options.contains { $0.note == "next week" })
         let sunday = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-06")!)
         XCTAssertEqual(sunday.map(\.day.iso), ["2026-12-06"])
@@ -75,7 +75,8 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(steps.map(\.name), ["Jog"] + (1...6).map { "Part \($0)" })
         XCTAssertEqual(steps[0].amount, "8 rounds of 1 minute")
         XCTAssertEqual(steps[0].target, "Easy effort (4 of 10)")
-        XCTAssertEqual(steps[0].notes, "Walk 90 seconds after each jog")
+        XCTAssertEqual(steps[0].rest, "walk 90 seconds", "the rest is on the numbers line")
+        XCTAssertNil(steps[0].notes, "and not said twice")
         XCTAssertEqual(steps[0].metrics.map(\.value), ["8", "1", "Easy"])
         XCTAssertEqual(steps[0].metrics.map(\.caption), ["rounds", "minute each round", "effort 4 of 10"])
         // A pace-only block shows the pace once, not as its amount too.
@@ -108,12 +109,27 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(session("Done").summary, "30 minutes · done")
         XCTAssertEqual(session("Done · 28 minutes").summary, "Done · 28 minutes")
         XCTAssertEqual(session("Skipped").summary, "Skipped")
+        XCTAssertTrue(session("Done · 28 minutes").isDone)
+        XCTAssertFalse(session("Part of it · 3 minutes").isDone, "part of a session gets no tick")
     }
 
-    func testEveryStationHasAFigure() {
-        for id in ["skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls", "run"] {
-            XCTAssertNotNil(MoveFigure.Move(exerciseID: id), id)
+    func testEveryMoveHasItsOwnFigure() {
+        for id in MoveLibrary.entries.keys { XCTAssertTrue(MoveFigure.exists(for: id), id) }
+        for move in PrepMove.all { XCTAssertTrue(MoveFigure.exists(for: move.id), move.id) }
+    }
+
+    func testAWorkoutReadsWarmUpMainWorkCoolDown() {
+        func step(_ name: String, minutes: Int?) -> DayStep {
+            DayStep(id: name, name: name, amount: "", seconds: minutes.map { $0 * 60 })
         }
+        let day = [step("Dynamic warm-up", minutes: 5), step("Goblet squat", minutes: nil), step("Dead bug", minutes: nil),
+                   step("Cool-down stretch", minutes: 5)]
+        let parts = DayPart.parts(day, minutes: 30)
+        XCTAssertEqual(parts.map(\.title), ["Warm-up", "Main work", "Cool-down"])
+        XCTAssertEqual(parts.map(\.minutes), [5, 20, 5])
+        XCTAssertEqual(parts.map(\.first), [1, 2, 4])
+        // A stretching day is the work itself.
+        XCTAssertEqual(DayPart.parts([step("Full-body stretch", minutes: 20)], minutes: 20).map(\.title), ["Main work"])
     }
 }
 

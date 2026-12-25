@@ -20,10 +20,26 @@ public enum Effort {
         "\(word(level)) effort (\(level) of 10)"
     }
 
+    /// How hard a heart rate is for someone, in the same words.
+    public static func word(heartRate: Double, max: Int) -> String {
+        switch heartRate / Double(Swift.max(max, 1)) {
+        case ..<0.6: word(2)
+        case ..<0.7: word(4)
+        case ..<0.8: word(6)
+        case ..<0.92: word(8)
+        default: word(10)
+        }
+    }
+
     /// "effort 4 of 10", for running text.
     public static func short(_ level: Int) -> String {
         "effort \(level) of 10"
     }
+}
+
+/// "1 minute", "45 minutes".
+public func counted(_ n: Int, _ noun: String) -> String {
+    "\(n) \(noun)\(n == 1 ? "" : "s")"
 }
 
 /// Rewrites short forms in text the server or the coach wrote ("RPE 4",

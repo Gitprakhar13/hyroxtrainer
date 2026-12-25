@@ -40,6 +40,7 @@ struct SignInSheet: View {
     private func signedIn() {
         Task {
             await app.ai.refresh()
+            await app.profile.load()
             if app.ai.isAllowed == nil { withAnimation(Motion.smooth) { askAI = true } } else { onDone() }
         }
     }
@@ -84,6 +85,7 @@ struct SignInSheet: View {
             .foregroundStyle(Palette.accentText)
             .frame(minHeight: 44)
             .padding(.top, Metrics.space2)
+            PolicyLinks()
         }
         .padding(Metrics.space5)
         .foregroundStyle(Palette.textPrimary)

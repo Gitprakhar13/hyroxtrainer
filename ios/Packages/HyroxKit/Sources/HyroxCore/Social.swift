@@ -342,7 +342,7 @@ public struct FeedItem: Codable, Identifiable, Equatable, Sendable {
     /// "35 min · 6.0 km" (or miles).
     public func detail(metric: Bool) -> String {
         var parts: [String] = []
-        if let durationMinutes, durationMinutes > 0 { parts.append("\(durationMinutes) minutes") }
+        if let durationMinutes, durationMinutes > 0 { parts.append(counted(durationMinutes, "minute")) }
         if let distanceM, distanceM > 0 {
             parts.append(metric ? String(format: "%.1f km", Double(distanceM) / 1000)
                                 : String(format: "%.1f mi", Double(distanceM) / 1609.344))
@@ -441,8 +441,12 @@ public struct PrivacySettings: Codable, Equatable, Sendable {
     public var predictedTime: String?
     public var adherence: String?
     public var workouts: String?
+    /// Workouts imported from Apple Health. Not shown unless turned on.
+    public var imports: String?
 
-    public init(goal: String? = nil, predictedTime: String? = nil, adherence: String? = nil, workouts: String? = nil) {
+    public init(goal: String? = nil, predictedTime: String? = nil, adherence: String? = nil, workouts: String? = nil,
+                imports: String? = nil) {
+        self.imports = imports
         self.goal = goal
         self.predictedTime = predictedTime
         self.adherence = adherence

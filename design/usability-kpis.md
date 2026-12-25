@@ -23,6 +23,8 @@ Checked by hand or in unit tests:
 | Splash when returning to the app | 1.3 seconds | None |
 | Plan answers kept if you close the questions | None | All |
 | Different designs for one exercise | 3 | 1 |
+| Ways to say how a workout felt | 2 | 1 |
+| Cards above the workout history on Progress | 8 | 3 |
 | Controls that look tappable and do nothing | 2 | 0 |
 | Screens where Move or Skip can be undone | 1 of 2 | 2 of 2 |
 

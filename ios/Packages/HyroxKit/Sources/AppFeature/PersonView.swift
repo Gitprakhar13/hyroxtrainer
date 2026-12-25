@@ -29,7 +29,7 @@ struct PersonView: View {
                 hero.riseIn()
                 if let profile {
                     if profile.canTrainTogether {
-                        Button { inviting = true } label: { Label("Train Together", systemImage: "figure.2.arms.open") }
+                        Button { inviting = true } label: { Label("Train Together", systemImage: "person.2.fill") }
                             .buttonStyle(.primary)
                             .popIn(delay: 0.1)
                     }
@@ -173,7 +173,7 @@ struct PersonView: View {
     private func goalCard(_ goal: PersonProfile.Goal) -> some View {
         Card {
             HStack(spacing: Metrics.space3) {
-                IconTile("flag.checkered", color: Palette.accentText, tint: Palette.blueTint, size: 42)
+                IconTile(.racePrep)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Race goal").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     Text(goalLine(goal)).font(Typo.subhead)

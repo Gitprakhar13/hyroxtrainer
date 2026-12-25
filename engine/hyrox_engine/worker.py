@@ -29,6 +29,7 @@ import json
 import os
 import socket
 import sys
+import tempfile
 import time
 import traceback
 
@@ -38,6 +39,7 @@ from .config import DEFAULT_CONFIG
 from .log import log
 from .generator import GeneratedPlan, generate_plan
 from .prediction import reprice
+from .health_box import open_request, seal_request, seal_stored
 from .requests import parse_request
 from . import feedback_db
 
@@ -66,9 +68,17 @@ def default_planner():
 def _connect(url: str):
     import psycopg  # imported here so the engine has no hard dependency
 
+    options = {}
+    ca = os.environ.get("DATABASE_CA_CERT")
+    if ca:  # Check that it is the real database, not only encrypt.
+        path = os.path.join(tempfile.gettempdir(), f"database-ca-{os.getpid()}.crt")
+        if not os.path.exists(path):
+            with open(path, "w", encoding="ascii") as f:
+                f.write(ca)
+        options = {"sslmode": "verify-full", "sslrootcert": path}
     # prepare_threshold=None: no server-side prepared statements, so the
     # connection also works through Supabase's connection pooler.
-    return psycopg.connect(url, prepare_threshold=None)
+    return psycopg.connect(url, prepare_threshold=None, **options)
 
 
 def requeue_stale(conn, minutes: int = 10) -> int:
@@ -226,7 +236,7 @@ def benchmark(conn, job: dict) -> dict:
 
 def generate(conn, job: dict, personalizer=None) -> str:
     payload = job["payload"]
-    req = parse_request(payload["request"])
+    req = parse_request(open_request(payload["request"], job["user_id"]))
     personalizer = personalizer if personalizer is not None else default_planner()
     off = "Gemini is off"
     if personalizer is not None:
@@ -261,7 +271,8 @@ def generate(conn, job: dict, personalizer=None) -> str:
         if cur.fetchone() is None:
             raise LookupError("goal not found for this user")
         plan_id = store_plan(cur, job["user_id"], payload["goal_id"],
-                             payload.get("name") or "My Hyrox plan", plan, payload["request"])
+                             payload.get("name") or "My Hyrox plan", plan,
+                             seal_request(payload["request"], job["user_id"]))
         cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
                     "locked_by = null where id = %s",
                     (json.dumps({"plan_id": plan_id, "generator": plan.generator, "ai": ai}), job["id"]))
@@ -358,8 +369,8 @@ def drain(url: str, worker_id: str, budget_seconds: float = 150.0) -> int:
 
 
 def _purge(conn) -> None:
-    """Guests left behind 30 days ago and events older than 90 days. Never
-    fails the drain."""
+    """Guests left behind 30 days ago, events older than 90 days, and the
+    plan answers left in finished jobs. Never fails the drain."""
     try:
         with conn.transaction(), conn.cursor() as cur:
             cur.execute("select ops.purge_expired()")
@@ -368,6 +379,12 @@ def _purge(conn) -> None:
             log("INFO", "Deleted guests that were left behind", count=n)
     except Exception as exc:
         log("ERROR", f"Purging old data failed: {type(exc).__name__}: {exc}"[:300])
+    try:
+        n = seal_stored(conn)
+        if n:
+            log("INFO", "Encrypted the health answers of older plans", count=n)
+    except Exception as exc:
+        log("ERROR", f"Encrypting older plans failed: {type(exc).__name__}: {exc}"[:300])
 
 
 def _send_notifications(conn) -> None:
@@ -390,6 +407,10 @@ def serve(argv: list[str]) -> int:
     if not url or not token:
         sys.stderr.write("DATABASE_URL and WORKER_TOKEN must be set\n")
         return 2
+    if os.environ.get("DATABASE_CA_CERT"):
+        # A certificate that doesn't fit must stop this version from
+        # starting, so Cloud Run keeps the running one.
+        _connect(url).close()
     worker_id = f"engine@{socket.gethostname()}:{os.getpid()}"
     import threading
     draining = threading.BoundedSemaphore(2)  # background drains per instance

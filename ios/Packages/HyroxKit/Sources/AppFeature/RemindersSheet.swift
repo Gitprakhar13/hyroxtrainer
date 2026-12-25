@@ -73,7 +73,7 @@ struct RemindersSheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .closeButton { dismiss() }
         }
         .presentationDetents([.large])
         .task { await reminders.reschedule(force: true) }
@@ -127,7 +127,7 @@ struct ReminderOfferCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                IconTile("bell.badge.fill", color: Palette.tealText, tint: Palette.tealTint)
+                IconTile(symbol: "bell.badge.fill", color: Palette.tileStrength)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Get your plan each morning").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                     Text("A reminder on training days (8 AM, or any time you pick on Profile), a kind check-in if one slips, and a Sunday progress note.")

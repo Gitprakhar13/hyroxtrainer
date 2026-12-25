@@ -58,7 +58,10 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if patch.clearUsername { profile.username = nil } else if let tag = patch.username { profile.username = tag }
             if let name = patch.displayName { profile.displayName = name }
             if let source = patch.nameSource { profile.nameSource = source }
-            if let isPrivate = patch.isPrivate { profile.isPrivate = isPrivate }
+            if let isPrivate = patch.isPrivate {
+                profile.isPrivate = isPrivate
+                profile.visibilityChosen = true
+            }
             if let seed = patch.avatarSeed { profile.avatarSeed = seed }
             if let p = patch.privacy {
                 var merged = profile.privacy ?? PrivacySettings()
@@ -66,6 +69,7 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
                 merged.predictedTime = p.predictedTime ?? merged.predictedTime
                 merged.adherence = p.adherence ?? merged.adherence
                 merged.workouts = p.workouts ?? merged.workouts
+                merged.imports = p.imports ?? merged.imports
                 profile.privacy = merged
             }
             return profile
@@ -226,9 +230,29 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if let id = logKeys[idempotencyKey], let log = logsByID[id] { return log }
             let log = WorkoutLog(id: UUID(), planId: activeID, sessionId: request.sessionId, completedAt: request.completedAt,
                                  status: request.status, kind: request.kind ?? "run", durationMinutes: request.durationMinutes,
-                                 rpe: request.rpe, painFlag: request.painFlag, notes: request.notes, load: 0)
+                                 rpe: request.rpe, painFlag: request.painFlag, notes: request.notes, load: 0,
+                                 source: "manual", followersSee: true)
             logsByID[log.id] = log
             logKeys[idempotencyKey] = log.id
+            return log
+        }
+    }
+
+    public func deleteLog(_ id: UUID) async throws {
+        try locked {
+            guard logsByID.removeValue(forKey: id) != nil else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Log not found")
+            }
+        }
+    }
+
+    public func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog {
+        try locked {
+            guard var log = logsByID[id] else {
+                throw CoreAPIError.server(status: 404, code: "not_found", message: "Log not found")
+            }
+            log.followersSee = on
+            logsByID[id] = log
             return log
         }
     }
@@ -496,5 +520,24 @@ struct DemoSocial {
     var invites: [TrainInvite]
     var weeks: [UUID: PersonProfile.Week]
     var blocked: [Person] = []
+}
+
+public extension DemoCoreAPI {
+    /// A short race simulation, for the Watch app's screens.
+    static func race(on day: LocalDay) -> PlannedSession {
+        func block(_ i: Int, _ id: String?, _ label: String, reps: Int? = nil, m: Int? = nil, s: Int? = nil, kg: Double? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: i, exerciseId: id, label: label, sets: nil, reps: reps, distanceM: m,
+                      durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: nil, notes: nil)
+        }
+        return PlannedSession(
+            id: UUID(), scheduledOn: day, type: "hyrox_sim", kind: .stations, title: "Half race simulation", targetMinutes: 50,
+            targetRpe: 7, isKey: true, source: "generated", status: .planned, rationale: nil,
+            blocks: [
+                block(1, "mobility", "Warm-up", s: 300),
+                block(2, "run", "Run 1", m: 1000), block(3, "skierg", "SkiErg", m: 1000),
+                block(4, "run", "Run 2", m: 1000), block(5, "sled_push", "Sled push", m: 50, kg: 152),
+                block(6, "run", "Run 3", m: 1000), block(7, "wall_balls", "Wall balls", reps: 50, kg: 6),
+            ])
+    }
 }
 #endif

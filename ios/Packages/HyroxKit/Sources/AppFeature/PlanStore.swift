@@ -156,6 +156,52 @@ public final class PlanStore {
         }
     }
 
+    /// The workout being deleted, hidden or shown.
+    public private(set) var changingLog: UUID?
+
+    /// Delete a workout for good. It leaves the phone once the server has
+    /// deleted it. Returns false, with errorMessage set, when it couldn't.
+    @discardableResult
+    public func deleteLog(_ log: WorkoutLog) async -> Bool {
+        guard let api, changingLog == nil else { return false }
+        changingLog = log.id
+        errorMessage = nil
+        defer { changingLog = nil }
+        do {
+            try await api.deleteLog(log.id)
+        } catch CoreAPIError.server(status: 404, _, _) {
+            // Already deleted on another phone.
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+            return false
+        }
+        history.removeAll { $0.id == log.id }
+        olderHistory.removeAll { $0.id == log.id }
+        weekLogs.removeAll { $0.id == log.id }
+        today?.logs.removeAll { $0.id == log.id }
+        cache.save(history, "history")
+        cache.save(weekLogs, "week-logs")
+        if let today { cache.save(today, "today") }
+        await refresh()
+        return true
+    }
+
+    /// Show one workout to followers, or hide it from them.
+    public func shareLog(_ log: WorkoutLog, on: Bool) async {
+        guard let api, changingLog == nil else { return }
+        changingLog = log.id
+        errorMessage = nil
+        defer { changingLog = nil }
+        do {
+            let updated = try await api.shareLog(log.id, on: on)
+            if let i = history.firstIndex(where: { $0.id == log.id }) { history[i] = updated }
+            if let i = olderHistory.firstIndex(where: { $0.id == log.id }) { olderHistory[i] = updated }
+            cache.save(history, "history")
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
     /// Reload workout history from the server; keeps the cached copy offline.
     public func refreshHistory(until day: LocalDay = .today) async {
         guard let api else { return }
@@ -562,6 +608,15 @@ public struct PlanCache: Sendable {
         #else
         try? data.write(to: url, options: .atomic)
         #endif
+        // Copies of what the server has (health numbers too) stay out of
+        // iCloud backups. Workouts it doesn't have yet are the only copy, so
+        // those are backed up. Set after each write: writing replaces the file.
+        if name != "pending-logs" {
+            var file = url
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? file.setResourceValues(values)
+        }
     }
 
     public func remove(_ name: String) {

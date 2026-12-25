@@ -86,6 +86,19 @@ app stays listed under the person's Apple Account.
 4. On the Mac, from the repo root: `scripts/setup-apple-signin.sh ~/Downloads/AuthKey_<KEY ID>.p8`
 5. Redeploy with `scripts/deploy-cloudrun.sh`.
 
+## Privacy: policies, health answers and the database certificate
+
+- The API serves the policies at `/privacy` and `/health-privacy`. Put the
+  first one in App Store Connect as the privacy policy URL. To change the
+  contact address on them, edit `CONTACT_EMAIL` near the top of
+  `scripts/deploy-cloudrun.sh` and redeploy. No app update is needed.
+- Injuries, limits, age, height, weight and sex are encrypted with the
+  secret `hyrox-health-key`, which the first deploy creates. **Never delete
+  it or replace it**: the stored answers can't be read without it. Once a
+  deploy has encrypted answers, don't go back to a version from before it.
+- `scripts/setup-database-ca.sh <certificate>` (one time) makes both
+  services check the database's certificate.
+
 ## Notes
 
 - Tokens: the API checks Supabase access tokens against the project's

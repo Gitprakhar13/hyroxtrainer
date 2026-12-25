@@ -12,6 +12,12 @@ final class MotivationTests: XCTestCase {
         XCTAssertTrue(Motivation.line(context(done: true, doneCount: 5, due: 5)).contains("Every session this week"))
     }
 
+    func testPartOfASessionIsNotCalledDoneOrMissed() {
+        var c = context(today: false, past: true, doneCount: 5, due: 5)
+        c.isPartial = true
+        XCTAssertTrue(Motivation.line(c).contains("part of it"))
+    }
+
     func testAMissedDayIsForgiving() {
         XCTAssertTrue(Motivation.line(context(today: false, past: true)).contains("No stress"))
     }

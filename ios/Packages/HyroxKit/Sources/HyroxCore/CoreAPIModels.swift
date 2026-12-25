@@ -91,6 +91,9 @@ public struct Me: Decodable, Equatable, Sendable {
     /// The server can end the Sign in with Apple connection on Delete
     /// Account. Older servers leave it out.
     public var appleRevocation: Bool?
+    /// The person has picked a public or private profile. Older servers
+    /// leave it out.
+    public var visibilityChosen: Bool?
 
     public init(id: UUID, isGuest: Bool, email: String? = nil, username: String? = nil, displayName: String? = nil,
                 nameSource: String? = nil, photoUpdatedAt: Date? = nil, activePlanId: UUID? = nil,
@@ -384,6 +387,12 @@ public struct WorkoutLog: Codable, Identifiable, Equatable, Sendable {
     public var painFlag: Bool
     public var notes: String?
     public var load: Int
+    /// manual, or healthkit for an import. Missing in older saved copies.
+    public var source: String?
+    /// Whether followers can see this workout. Older servers leave it out.
+    public var followersSee: Bool?
+
+    public var isImported: Bool { source.map { $0 != "manual" } ?? false }
 }
 
 /// Older workouts, newest first, and where to continue (nil: that was all).

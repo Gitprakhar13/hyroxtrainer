@@ -138,4 +138,50 @@ final class WorkoutPlanTests: XCTestCase {
         let sets = WorkoutPlan.steps(for: afterEachStation(rounds: 2, stationSets: 3))
         XCTAssertEqual(sets.filter { $0.kind == .work }.map(\.part), [0, 1, 1, 1, 2, 3, 2, 3])
     }
+
+    // MARK: Warm-up and cool-down moves
+
+    func testAWarmUpRunsMoveByMove() throws {
+        let moves = [PrepStep(try XCTUnwrap(PrepMove.move("march"))), PrepStep(try XCTUnwrap(PrepMove.move("leg_swing"))),
+                     PrepStep(try XCTUnwrap(PrepMove.move("calf_stretch")))]
+        var warmUp = Part(label: "Dynamic warm-up", durationS: 300)
+        warmUp.moves = moves
+        let steps = WorkoutPlan.steps(for: [warmUp, Part(label: "Goblet squat", exerciseId: "goblet_squat", reps: 10)])
+        XCTAssertEqual(steps.map(\.title), ["March on the spot", "Leg swings", "Next: Calf stretch", "Calf stretch",
+                                            "Swap sides", "Calf stretch", "Breathe", "Goblet squat"])
+        XCTAssertEqual(steps.map(\.id), Array(steps.indices))
+        XCTAssertEqual(steps[0].seconds, 60)
+        XCTAssertNil(steps[1].seconds)
+        XCTAssertEqual(steps[1].amount, "10")
+        XCTAssertEqual(steps[1].amountCaption, "reps each side")
+        XCTAssertEqual(steps[1].tag, "Move 2 of 3")
+        XCTAssertEqual(steps[3].moveID, "calf_stretch")
+        XCTAssertTrue(steps.dropLast(2).allSatisfy { $0.part == 0 })
+    }
+
+    func testARepeatedMoveSaysWhichRoundItIs() throws {
+        var warmUp = Part(label: "Dynamic warm-up", durationS: 300)
+        warmUp.moves = [PrepStep(try XCTUnwrap(PrepMove.move("leg_swing"))), PrepStep(try XCTUnwrap(PrepMove.move("calf_stretch")))]
+        warmUp.moves[0].sets = 3
+        warmUp.moves[1].sets = 2
+        let work = WorkoutPlan.steps(for: [warmUp]).filter { $0.kind == .work }
+        XCTAssertEqual(work.map(\.tag), (1...3).map { "Move 1 of 2 · Round \($0) of 3" }
+                       + [(1, 1), (1, 2), (2, 1), (2, 2)].map { "Move 2 of 2 · Round \($0.0) of 2 · Side \($0.1) of 2" })
+        XCTAssertTrue(work[0].detail.contains("then swap legs"))
+        XCTAssertFalse(work[3].detail.contains("swap"), "the app swaps sides itself")
+    }
+
+    func testRestAndNoteForTheAmountsLine() {
+        var b = PlanBlock(id: UUID(), position: 1, exerciseId: "dead_bug", label: "Dead bug")
+        b.sets = 3
+        b.reps = 10
+        b.notes = "Rest 45 seconds. Press your lower back flat."
+        XCTAssertEqual(WorkoutPlan.rest(for: b), .init(title: "Rest", seconds: 45))
+        XCTAssertEqual(WorkoutPlan.note(for: b), "Press your lower back flat")
+        b.notes = nil
+        XCTAssertEqual(WorkoutPlan.rest(for: b)?.seconds, WorkoutPlan.setRestSeconds)
+        XCTAssertNil(WorkoutPlan.note(for: b))
+        b.sets = 1
+        XCTAssertNil(WorkoutPlan.rest(for: b))
+    }
 }

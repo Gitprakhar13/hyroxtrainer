@@ -478,3 +478,33 @@ def test_drain_deletes_guests_left_behind_and_old_events(conn):
         assert cur.fetchall() == [(recent,)]
         cur.execute("select event_type from ops.outbox where event_type like 'purge.%%' and aggregate_id = %s", (recent,))
         assert cur.fetchall() == [("purge.89",)]
+
+
+def test_older_plans_health_answers_get_encrypted_and_still_work(conn, monkeypatch):
+    from hyrox_engine.health_box import HealthKeyMissing, open_request, seal_stored
+    monkeypatch.delenv("HEALTH_DATA_KEY", raising=False)
+    uid, gid = make_user_and_goal(conn)
+    answers = {"constraints": {"avoid_body_areas": ["knee"]}, "athlete": {"age": 40}}
+    enqueue(conn, uid, {"goal_id": str(gid), "name": "Chicago", "request": {**REQUEST, **answers}})
+    assert run_once(conn, "test")
+
+    def stored():
+        with conn.cursor() as cur:
+            cur.execute("select request from plans.plans where user_id = %s", (uid,))
+            return cur.fetchone()[0]
+    assert stored()["athlete"] == {"age": 40}
+    assert seal_stored(conn) == 0, "no key, nothing changes"
+
+    monkeypatch.setenv("HEALTH_DATA_KEY", "cd" * 32)
+    while seal_stored(conn):
+        pass
+    sealed = stored()
+    assert "athlete" not in sealed and "constraints" not in sealed
+    assert sealed["days_per_week"] == 4
+    assert open_request(sealed, uid) == {**REQUEST, **answers}
+
+    monkeypatch.delenv("HEALTH_DATA_KEY")
+    with pytest.raises(HealthKeyMissing):
+        open_request(sealed, uid)
+    with conn.cursor() as cur:  # later tests run without the key
+        cur.execute("update plans.plans set request = null where request ? 'health_enc'")

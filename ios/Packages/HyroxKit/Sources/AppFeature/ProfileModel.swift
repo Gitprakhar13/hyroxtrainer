@@ -114,6 +114,13 @@ public final class ProfileModel {
         PrivacySettings.shows(me?.privacy?[keyPath: field])
     }
 
+    /// Whether followers see workouts imported from Apple Health. Off
+    /// unless turned on.
+    public var sharesImports: Bool { me?.privacy?.imports == PrivacySettings.value(true) }
+
+    /// Signed up without having picked a public or private profile yet.
+    public var needsVisibilityChoice: Bool { me?.isGuest == false && me?.visibilityChosen == false }
+
     /// Save social privacy. Only the fields given change.
     public func savePrivacy(isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) async -> Bool {
         await run { api in
@@ -160,6 +167,20 @@ public final class ProfileModel {
         }
         if ok { reset() }
         return ok
+    }
+
+    /// "Download My Data": everything the server has, in a file to save or
+    /// share. The caller removes the file afterwards.
+    public func exportData() async throws -> URL {
+        guard let api else { throw CoreAPIError.notConfigured }
+        let data = try await api.exportData()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("HyroxTrainer data.json")
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+        return url
     }
 
     public func reset() {

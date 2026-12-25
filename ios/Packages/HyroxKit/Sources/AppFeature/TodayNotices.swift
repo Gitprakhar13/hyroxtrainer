@@ -44,7 +44,7 @@ struct TodayNotices: View {
                     }
                     ForEach(Array(invites.enumerated()), id: \.element.id) { i, invite in
                         if i > 0 || coach.readiness != nil || suggestion != nil || coach.canOffer { divider }
-                        row("\(invite.headline): \(invite.title)", symbol: "person.2.fill", color: Palette.tealText) {
+                        row(invite.headline, symbol: "person.2.fill", color: Palette.tealText) {
                             opened = .invite(invite.id)
                         }
                     }
@@ -121,6 +121,19 @@ private struct TodayNoticeSheet: View {
     private var inviteStatus: TrainInvite.Status? {
         guard case .invite(let id) = notice else { return nil }
         return app.social.invites.first { $0.id == id }?.status
+    }
+}
+
+extension View {
+    /// The X on a sheet with a title bar whose changes save as you make
+    /// them, or that you only read. Sheets with a Save have Cancel instead.
+    func closeButton(_ action: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: action) { Image(systemName: "xmark") }
+                    .accessibilityLabel("Close")
+            }
+        }
     }
 }
 

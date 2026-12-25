@@ -16,12 +16,16 @@ final class MoveLibraryTests: XCTestCase {
         XCTAssertEqual(Set(ids).subtracting(MoveLibrary.entries.keys), [])
     }
 
-    func testEntriesHaveAboutAndThreeCues() {
+    func testEveryEntrySaysWhatToDoWithoutBeingCutOff() {
         for (id, entry) in MoveLibrary.entries {
-            XCTAssertFalse(entry.about.isEmpty, id)
-            XCTAssertEqual(entry.cues.count, 3, id)
+            XCTAssertLessThanOrEqual(entry.summary.count, MoveLibrary.summaryLimit, id)
+            XCTAssertEqual(entry.steps.count, 3, id)
+            for step in entry.steps { XCTAssertLessThanOrEqual(step.count, MoveLibrary.stepLimit, "\(id): \(step)") }
+            XCTAssertFalse(entry.why.isEmpty, id)
         }
         XCTAssertNil(MoveLibrary.entry(nil))
         XCTAssertEqual(MoveLibrary.entry("row")?.name, "Row")
+        XCTAssertEqual(MoveLibrary.entry("dead_bug")?.eachSide, true)
+        XCTAssertEqual(MoveLibrary.entry("farmers_carry")?.weightEachHand, true)
     }
 }

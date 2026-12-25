@@ -1,0 +1,190 @@
+import DesignSystem
+import HyroxCore
+import SwiftUI
+import WorkoutCore
+
+/// The workout: the step on now, with pause and end one swipe to the left.
+struct LiveView: View {
+    let live: LiveWorkout
+    @State private var page: Page
+
+    enum Page { case controls, step }
+
+    init(live: LiveWorkout, page: Page = .step) {
+        self.live = live
+        _page = State(initialValue: page)
+    }
+
+    var body: some View {
+        TabView(selection: $page) {
+            ControlsPage(live: live) { withAnimation(Motion.smooth) { page = .step } }
+                .tag(Page.controls)
+            StepPage(live: live)
+                .tag(Page.step)
+        }
+        .tabViewStyle(.page)
+        .foregroundStyle(Palette.onHero)
+        // Behind both pages. A page can't colour the whole screen itself.
+        .background {
+            TimelineView(.periodic(from: live.clock.stepStartedAt, by: 1)) { context in
+                RisingFill(progress: live.clock.progress(at: context.date), step: live.clock.current)
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
+/// One step at a time on electric blue, like the iPhone's: the track, one
+/// big number, what to do, and Next. A lighter blue rises over the step's
+/// planned time.
+private struct StepPage: View {
+    let live: LiveWorkout
+    /// Smaller than on the iPhone, but still the one thing to read mid-run.
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 46
+
+    private var clock: WorkoutClock { live.clock }
+    private var step: WorkoutPlan.Step { clock.step }
+
+    var body: some View {
+        // Ticks in time with the step, so its seconds turn over evenly.
+        TimelineView(.periodic(from: clock.stepStartedAt, by: 1)) { context in
+            VStack(alignment: .leading, spacing: Metrics.space1) {
+                TrackLine(clock.plan.track { clock.fill(ofPart: $0, at: context.date) }, current: step.part)
+                    .accessibilityHidden(true)
+
+                HStack(spacing: Metrics.space1) {
+                    if let glyph = step.isBreak ? nil : Glyph(exerciseID: step.exerciseID) { GlyphView(glyph, size: Metrics.space5) }
+                    Text(step.title).font(Typo.headline).lineLimit(1).minimumScaleFactor(0.7)
+                }
+
+                Text(WorkoutClock.text(shown(at: context.date)))
+                    .font(.system(size: numberSize, weight: .semibold)) // fixed art: read mid-run, at arm's length
+                    .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibilityLabel(step.seconds == nil ? "Time so far" : "Time left")
+                    .accessibilityValue(WorkoutClock.text(shown(at: context.date)))
+
+                // How to do a move, when it fits on the line. Half of it helps nobody.
+                ViewThatFits(in: .horizontal) {
+                    if let line, !clock.isPaused { Text(line).lineLimit(1) }
+                    Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1)
+                    Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .font(Typo.subhead)
+
+                Spacer(minLength: 0)
+
+                Button { live.next() } label: { Text(nextLabel) }
+                    .buttonStyle(.onHero)
+                    // Double tap thumb and finger, for hands on a sled.
+                    .handGestureShortcut(.primaryAction)
+                HStack {
+                    let total = WorkoutClock.text(clock.elapsed(at: context.date))
+                    ViewThatFits(in: .horizontal) {
+                        Text("Total \(total)").lineLimit(1)
+                        Text(total).lineLimit(1)
+                    }
+                    .monospacedDigit()
+                    .accessibilityElement()
+                    .accessibilityLabel("Total \(total)")
+                    Spacer(minLength: Metrics.space2)
+                    if let rate = live.recorder.heartRate {
+                        let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
+                        Label(word, systemImage: "heart.fill").fixedSize().accessibilityLabel("Heart rate says \(word)")
+                    }
+                }
+                .font(Typo.caption)
+            }
+        }
+        .padding(.horizontal, Metrics.space2)
+        .padding(.top, Metrics.space1)
+    }
+
+    /// Counts down on a timed step, up on any other.
+    private func shown(at date: Date) -> TimeInterval {
+        let spent = clock.spent(at: date)
+        return step.seconds.map { max(0, Double($0) - spent) } ?? spent
+    }
+
+    /// The dose ("1 km", "10 reps"), or what a break leads to.
+    private var line: String? {
+        // A "Get ready" pause names the next move in its title.
+        if step.isGetReady { return step.detail.isEmpty ? step.tag : step.detail }
+        if step.isBreak, !clock.isLast { return "Next: \(clock.plan.steps[clock.current + 1].title)" }
+        guard step.seconds == nil, let amount = step.amount else { return step.detail.isEmpty ? nil : step.detail }
+        return [amount, step.amountCaption].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var nextLabel: String {
+        if clock.isLast { return "Finish" }
+        if step.kind == .changeover { return "Go" }
+        // "Get ready" and "Swap sides" are a pause, not a rest.
+        if step.isBreak { return step.kind == .rest && !step.isGetReady ? "Skip Rest" : "Skip" }
+        return step.seconds == nil ? "Done" : "Next"
+    }
+}
+
+/// The lighter blue that rises behind a step as its time goes by.
+private struct RisingFill: View {
+    let progress: Double
+    /// A new step starts from the bottom again.
+    let step: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            Palette.heroDeep
+                .overlay(alignment: .bottom) {
+                    Palette.heroRise.frame(height: geo.size.height * progress).id(step)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+extension WorkoutPlan {
+    /// The session as a track: runs are thin, everything else is thick.
+    func track(_ fill: (Int) -> Double) -> [TrackPart] {
+        parts.indices.map { i in
+            TrackPart(isRun: steps.contains { $0.part == i && $0.exerciseID == "run" }, fill: fill(i))
+        }
+    }
+}
+
+private struct ControlsPage: View {
+    let live: LiveWorkout
+    var onResume: () -> Void
+    @State private var confirmEnd = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Metrics.space2) {
+                Button {
+                    live.togglePause()
+                    if !live.clock.isPaused { onResume() }
+                } label: {
+                    Label(live.clock.isPaused ? "Resume" : "Pause", systemImage: live.clock.isPaused ? "play.fill" : "pause.fill")
+                }
+                .buttonStyle(.onHero)
+                Button {
+                    live.goBack()
+                    onResume()
+                } label: { Label("Previous Step", systemImage: "arrow.left") }
+                    .buttonStyle(.onHeroSecondary)
+                    .disabled(!live.clock.canGoBack)
+                    .opacity(live.clock.canGoBack ? 1 : 0.4)
+                Button { confirmEnd = true } label: { Label("End", systemImage: "xmark") }
+                    .buttonStyle(.onHeroSecondary)
+                if !live.recorder.isRecording {
+                    Text("Not saving to Apple Health. The timer still works, and your workout still goes to your plan.")
+                        .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+                }
+            }
+            .padding(.horizontal, Metrics.space2)
+        }
+        .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            Button("Finish and Log It") { live.finish(completed: live.clock.isLast) }
+            Button("Discard Workout", role: .destructive) { live.discard() }
+            Button("Keep Going", role: .cancel) {}
+        }
+    }
+}

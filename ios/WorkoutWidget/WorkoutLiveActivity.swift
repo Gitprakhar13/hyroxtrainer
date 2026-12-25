@@ -44,7 +44,7 @@ struct WorkoutLiveActivity: Widget {
                     .padding(.horizontal, Metrics.space1)
                 }
             } compactLeading: {
-                Image(systemName: WorkoutColors.symbol(state))
+                WorkoutColors.icon(state)
                     .foregroundStyle(WorkoutColors.island)
             } compactTrailing: {
                 StepClock(state: state, isStale: stale, compact: true)
@@ -52,7 +52,7 @@ struct WorkoutLiveActivity: Widget {
                     .foregroundStyle(WorkoutColors.island)
                     .frame(maxWidth: 48)
             } minimal: {
-                Image(systemName: WorkoutColors.symbol(state))
+                WorkoutColors.icon(state)
                     .foregroundStyle(WorkoutColors.island)
             }
             .keylineTint(WorkoutColors.island)
@@ -117,7 +117,7 @@ private struct LockScreenView: View {
     private var caption: String {
         if state.isPaused { return "paused" }
         if state.seconds != nil { return isStale ? "time's up" : "left" }
-        return state.amountCaption ?? "at your pace"
+        return state.amountCaption ?? (state.amount == nil ? "at your pace" : "")
     }
 }
 
@@ -242,11 +242,17 @@ enum WorkoutColors {
         look == .rest ? Palette.heroDeep : Palette.hero
     }
 
-    static func symbol(_ state: WorkoutActivityAttributes.ContentState) -> String {
-        if state.isFinished { return "checkmark.circle.fill" }
-        if state.isPaused { return "pause.circle.fill" }
-        if state.look == .rest { return "wind" }
-        return state.seconds != nil ? "timer" : "figure.strengthtraining.traditional"
+    @ViewBuilder
+    static func icon(_ state: WorkoutActivityAttributes.ContentState) -> some View {
+        if state.isFinished {
+            Image(systemName: "checkmark.circle.fill")
+        } else if state.isPaused {
+            Image(systemName: "pause.circle.fill")
+        } else if state.look == .rest || state.seconds != nil {
+            Image(systemName: "timer")
+        } else {
+            GlyphView(.strength, size: 20)
+        }
     }
 }
 

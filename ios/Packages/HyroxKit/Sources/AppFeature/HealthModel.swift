@@ -150,7 +150,9 @@ public final class HealthModel {
         let open = week.sessions.filter { $0.status == .planned && $0.scheduledOn <= today && !plans.isLogged($0.id) }
         let from = week.startDate.date(calendar: calendar)
         let to = today.adding(days: 1, calendar: calendar).date(calendar: calendar)
-        guard let fetched = try? await source.workouts(from: from, to: to) else { return }
+        guard let all = try? await source.workouts(from: from, to: to) else { return }
+        // Our Watch app sends its own workouts, with splits (WatchBridge).
+        let fetched = all.filter { $0.isFromWatchApp != true }
         defaults.set(now(), forKey: Self.workoutsCheckedKey)
         var handled = handledWorkouts
         let workouts = fetched.filter { $0.id.map { !handled.contains($0) } ?? true }
@@ -307,12 +309,15 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
         let bpm = HKUnit.count().unitDivided(by: .minute())
         let found = try await query.result(for: store)
         lock.withLock { for w in found { recent[w.uuid.uuidString.lowercased()] = w } }
+        let watchApp = Bundle.main.bundleIdentifier.map { "\($0).watchkitapp" }
         return found.map { w in
-            HealthWorkout(
+            var workout = HealthWorkout(
                 start: w.startDate, end: w.endDate, kind: Self.kind(w.workoutActivityType),
                 distanceMeters: w.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()),
                 averageHeartRate: w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: bpm),
                 id: w.uuid.uuidString.lowercased())
+            workout.isFromWatchApp = w.sourceRevision.source.bundleIdentifier == watchApp
+            return workout
         }
     }
 

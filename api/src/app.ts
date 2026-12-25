@@ -3,6 +3,8 @@ import type { RevokeApple } from "./apple.js";
 import { requireUser, type Verifier } from "./auth.js";
 import type { Db } from "./db.js";
 import { ApiError, toResponse } from "./errors.js";
+import { policyRoutes } from "./policies.js";
+import { exportRoutes } from "./routes/export.js";
 import { feedbackRoutes } from "./routes/feedback.js";
 import { logsRoutes } from "./routes/logs.js";
 import { meRoutes } from "./routes/me.js";
@@ -26,6 +28,9 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
   app.get("/health", health);
   app.get("/healthz", health);
 
+  // Public pages: the app and the App Store link to them.
+  app.route("/", policyRoutes(process.env.CONTACT_EMAIL));
+
   const v1 = new Hono();
   v1.use("*", requireUser(deps.db, deps.verify));
   // Bodies must be JSON.
@@ -44,7 +49,7 @@ export function createApp(deps: { db: Db; verify: Verifier; wakeWorker?: WakeWor
   v1.route("/", plansRoutes(deps.db, wake));
   v1.route("/", logsRoutes(deps.db, wake));
   v1.route("/", feedbackRoutes(deps.db, wake));
-  for (const routes of [sessionsRoutes, todayRoutes, notifyRoutes, socialRoutes]) {
+  for (const routes of [exportRoutes, sessionsRoutes, todayRoutes, notifyRoutes, socialRoutes]) {
     v1.route("/", routes(deps.db));
   }
   app.route("/v1", v1);

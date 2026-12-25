@@ -33,7 +33,7 @@ public struct HeroCard<Content: View>: View {
     private let padding: CGFloat
     private let content: Content
 
-    public init(padding: CGFloat = Metrics.space5, @ViewBuilder content: () -> Content) {
+    public init(padding: CGFloat = Metrics.space4, @ViewBuilder content: () -> Content) {
         self.padding = padding
         self.content = content()
     }
@@ -137,11 +137,11 @@ public struct RollingNumber: View {
     }
 }
 
-/// The one big number on a screen: 48 pt semibold at the standard width,
+/// The one big number on a screen: 40 pt semibold at the standard width,
 /// scaling with Dynamic Type, rolling in.
 public struct HeroNumber: View {
     private let text: String
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 48
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
 
     public init(_ text: String) {
         self.text = text
@@ -220,42 +220,77 @@ public struct MetricTile: View {
 
 // MARK: - Icon tiles and pills
 
-/// Rounded square holding a colored SF Symbol on a tinted background.
+/// The solid tile: a white icon that fills most of a rounded square in one
+/// strong colour. A training icon brings its own colour.
 public struct IconTile: View {
-    private let symbol: String
-    private let color: Color
-    private let tint: Color
-    private let size: CGFloat
+    private enum Icon {
+        case glyph(Glyph)
+        case symbol(String)
+    }
 
-    public init(_ symbol: String, color: Color, tint: Color, size: CGFloat = Metrics.iconTile) {
-        self.symbol = symbol
-        self.color = color
-        self.tint = tint
+    private let icon: Icon
+    private let color: Color
+    private let size: CGFloat
+    private let quiet: Bool
+
+    /// A training icon. `quiet` is a grey icon on grey, for rest days.
+    public init(_ glyph: Glyph, color: Color? = nil, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
+        icon = .glyph(glyph)
+        self.color = color ?? glyph.tile
         self.size = size
+        self.quiet = quiet
+    }
+
+    /// Anything that isn't training: a bell, a heart, a check.
+    public init(symbol: String, color: Color, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
+        icon = .symbol(symbol)
+        self.color = color
+        self.size = size
+        self.quiet = quiet
     }
 
     public var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.45, weight: .semibold)) // fixed art: scales with the tile
-            .foregroundStyle(color)
-            .frame(width: size, height: size)
-            .background(tint, in: RoundedRectangle(cornerRadius: size >= 48 ? Metrics.tileRadius : Metrics.iconRadius, style: .continuous))
-            .accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous) // fixed art: scales with the tile
+        Group {
+            switch icon {
+            case .glyph(let glyph): GlyphView(glyph, size: size * 0.74)
+            case .symbol(let symbol):
+                Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)) // fixed art: scales with the tile
+            }
+        }
+        .foregroundStyle(quiet ? Palette.rest : .white)
+        .frame(width: size, height: size)
+        .background {
+            if quiet {
+                shape.fill(Palette.restTint)
+            } else {
+                shape.fill(color)
+                shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
-/// Icon tile for a kind of training.
+/// Icon tile for a kind of training: solid, or grey for rest. Done is a
+/// green tile with a check.
 public struct KindBadge: View {
     private let kind: TrainingKind
     private let size: CGFloat
+    private let done: Bool
 
-    public init(_ kind: TrainingKind, size: CGFloat = Metrics.iconTile) {
+    public init(_ kind: TrainingKind, size: CGFloat = Metrics.iconTile, done: Bool = false) {
         self.kind = kind
         self.size = size
+        self.done = done
     }
 
     public var body: some View {
-        IconTile(kind.symbol, color: kind.color, tint: kind.tint, size: size)
+        if done {
+            IconTile(symbol: "checkmark", color: Palette.tileDone, size: size)
+        } else {
+            IconTile(kind.glyph, size: size, quiet: kind == .rest)
+        }
     }
 }
 
@@ -305,16 +340,17 @@ public struct ScreenHeader<Trailing: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let eyebrow {
-                    Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 0) {
+            if let eyebrow {
+                Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer(minLength: 8)
-            trailing.padding(.bottom, 6)
+            HStack {
+                Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                // Level with the title; the 44-point tap area doesn't make the row taller.
+                trailing.padding(.vertical, -Metrics.space2)
+            }
         }
         .padding(.top, Metrics.space2)
     }
@@ -535,6 +571,8 @@ public struct SecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: small ? Metrics.smallButtonHeight : Metrics.buttonHeight)
             .foregroundStyle(Palette.accentText)
             .background(Palette.blueTint.opacity(isEnabled ? 1 : 0.5), in: Capsule())
+            // The capsule is smaller than a fingertip; the touch area isn't.
+            .contentShape(Rectangle().inset(by: small ? -(Metrics.hitTarget - Metrics.smallButtonHeight) / 2 : 0))
             .modifier(Pressable(pressed: configuration.isPressed))
     }
 }

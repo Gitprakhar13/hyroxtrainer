@@ -18,8 +18,14 @@ export function createPool(url: string): Db {
  * DATABASE_URL works for both: require = encrypted, certificate not
  * checked; verify-full = encrypted and checked. node-pg would otherwise
  * treat require as verify-full and refuse Supabase's pooler certificate.
+ * With that certificate's issuer in DATABASE_CA_CERT it is always checked.
  */
-export function connectionOptions(url: string): pg.PoolConfig {
+export function connectionOptions(url: string, ca = process.env.DATABASE_CA_CERT): pg.PoolConfig {
+  if (ca) {
+    const checked = new URL(url);
+    checked.searchParams.delete("sslmode");
+    return { connectionString: checked.toString(), ssl: { ca, rejectUnauthorized: true } };
+  }
   if (!/[?&]sslmode=/.test(url)) return { connectionString: url };
   const parsed = new URL(url);
   const mode = parsed.searchParams.get("sslmode");

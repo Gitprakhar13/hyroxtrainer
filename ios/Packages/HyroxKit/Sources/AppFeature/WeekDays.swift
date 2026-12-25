@@ -32,7 +32,7 @@ enum WeekDays {
             let first = sessions.first
             let context = Motivation.Context(
                 kind: first?.kind ?? .rest, isKey: first?.isKey ?? false, isToday: isToday, isPast: isPast,
-                isDone: !items.isEmpty && items.allSatisfy { $0.status != nil && !$0.isSkipped },
+                isDone: !items.isEmpty && items.allSatisfy(\.isDone), isPartial: items.contains(where: \.isPartial),
                 doneThisWeek: doneCount, dueThisWeek: due.count, weekNumber: week.number, totalWeeks: plan.weeks.count,
                 isLighterWeek: week.isDeload, daysToRace: app.plans.today?.plan?.daysToRace,
                 seed: week.number + week.startDate.days(until: d))
@@ -45,9 +45,12 @@ enum WeekDays {
     /// What was logged, waiting to sync, done or skipped; nil while still to do.
     static func status(of session: PlannedSession, app: AppModel) -> String? {
         if let log = app.plans.today?.log(for: session) {
-            return "\(log.status.label)\(log.durationMinutes.map { " · \($0) minutes" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
+            return "\(log.status.label)\(log.durationMinutes.map { " · \(counted($0, "minute"))" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
-        if app.plans.pendingLogs.contains(where: { $0.request.sessionId == session.id }) { return "Done · syncs when you're online" }
+        if let pending = app.plans.pendingLogs.first(where: { $0.request.sessionId == session.id }) {
+            return "\(pending.request.status.label) · syncs when you're online"
+        }
+        if let log = app.plans.weekLogs.first(where: { $0.sessionId == session.id }) { return log.status.label }
         if app.plans.isLogged(session.id) { return "Done" }
         return session.status == .skipped ? "Skipped" : nil
     }

@@ -1,28 +1,21 @@
 # HyroxTrainer
 
-**A coach in your pocket: calm screens, clear numbers, plain words.**
+**A coach in your pocket: clear pictures, small calm screens, plain words.**
 
-This is the design system for the HyroxTrainer iOS app. It keeps the Harbor palette (blue, teal, green), adds one electric blue hero card per screen (Prakhar's pick from the Pixlpin step-counter share card), and adds the rules that make every screen feel like the same app: one type scale, one family of curves, colour that always means something, and one way to move. It follows Apple's Human Interface Guidelines and iOS 26 conventions.
+This is the design language of the HyroxTrainer iOS app. One answer for each part, so two screens can't solve the same thing in two ways. `scripts/design-lint.sh` checks what a script can check, on every pull request.
 
-Inspiration came from the fitness section of Pixlpin (Apple Fitness, Bevel, Strava, Nike Run Club and others). We took patterns, not looks:
-- A saturated electric blue card with one huge white number that rolls in digit by digit, and a white sheet below it with the detail (the step-counter share card Prakhar picked).
-- Big numbers with a small plain label under them, coloured by what they measure (Apple Fitness, Bevel).
-- A quiet neutral ground where only meaningful things carry colour (Bevel).
-- One bold question or answer per screen, one capsule action pinned at the bottom (Strava onboarding).
-- Content first, chrome last: generous space, few lines, no boxes inside boxes (Pixlpin's own layout).
-
-Status: **draft for Prakhar's approval.** Nothing in the app changes until it is approved. The issues found in today's code, and the PRs that would fix them, are in the "Issues and fixes" section.
+Prakhar's picks: electric blue hero (2026-12-07), Quiet type (2026-12-24), Solid icons, Timeline workout day and electric blue workout screens (2026-12-25), and smaller sizes with sharper icons (2026-12-25).
 
 ## The eight principles
 
-1. **One screen, one job.** Every screen answers one question (What do I do today? Am I on track?) and has at most one primary action. Everything else is secondary or text buttons.
-2. **Numbers are the hero.** The thing a user came for is a number: give the one that matters most `number-hero`, and keep the rest quiet, beside a plain-word unit. Never bury a number in a sentence when it can stand alone.
-3. **Colour means something.** The ground is neutral (`bg`, `surface`, `ink`). Colour is spent only on: the action (`accent`), the kind of work (`run`, `strength`, `stations`, `recovery`), and state (`success` with a check, `danger` with an icon). No decorative colour, no orange, no particles or sparkles.
-4. **One hero per screen.** Each screen gets at most one electric blue `hero` card: white text, one huge rolling number, one white button. Today's session, the live workout, the finish and milestone cards, the Progress headline. Everything else sits on neutral cards. The old blue-to-teal gradient stays only on the splash and app icon.
-5. **Curves nest.** Corners are continuous and concentric: an inner corner = outer corner − the padding between them. Five radii cover the app (`radius-card` 28, `radius-row` 20, `radius-tile` 12, `radius-icon` 10, `radius-capsule`). Anything pressable that is not a card is a capsule.
-6. **Show it all, in order.** Full information stays on the surface (the whole workout on Today), grouped by what you do first: what, how much, how. Use headers and space to group, not lines and boxes.
-7. **Plain words, coach's voice.** Short, warm, second person, one sentence of why. No abbreviations: write "easy effort (4 of 10)", "beats a minute", "per km", "seconds", never RPE, HR, HRV, bpm, /km or "s".
-8. **Motion explains, then gets out of the way.** Three springs only. Things move to show where they came from or that something happened. Every animation becomes a 200 ms fade with Reduce Motion on.
+1. **The track is our signature.** A race is 16 parts: eight thin runs and eight thick stations. The ring or line of those parts is what people recognise us by. Use it for race progress only.
+2. **One bold thing on each screen.** Everything else is quiet. Start is easy to reach, but it never shouts over the workout.
+3. **Icons show the real thing.** The sled, the ball, the move. Never a symbol that needs explaining, such as a bolt or a leaf.
+4. **Colour always means the same.** Blue is running and action, teal is strength, indigo is race prep, sky is recovery, green with a tick is done. No orange.
+5. **Small and close.** A screen shows as much of the workout as it can while staying easy to read. Nothing is bigger than its job needs. Touch areas stay at least 44 points even when the thing you see is smaller.
+6. **Loud when you act, calm when you plan.** The workout and finish screens are full electric blue. Today, Plan and Progress are neutral.
+7. **Big moments build, then land.** One movement, one tap of the phone, done. No sparkles or confetti, and nothing makes you wait.
+8. **Plain words.** Say what to do first and why last, behind a tap. No slogans, and no short forms: "easy effort (4 of 10)", "per km", "seconds".
 
 ## Typography
 
@@ -34,19 +27,19 @@ Every style maps to a Dynamic Type text style, so it scales. Fixed `size:` fonts
 
 | Style | SwiftUI | Use |
 |---|---|---|
-| `number-hero` 48 semibold | `HeroNumber` | One per screen, on the hero card |
-| `number-lg` 34 semibold | `Typo.numberLarge` | A number inside a ring or a tile |
-| `large-title` 34 bold | `Typo.largeTitle` | The screen's title |
+| `number-hero` 40 semibold | `HeroNumber` | One per screen, on the hero card |
+| `number-lg` 28 semibold | `Typo.numberLarge` | A number inside a ring or a tile |
+| `large-title` 28 bold | `Typo.largeTitle` | The screen's title |
 | `title` 20 semibold | `Typo.title` | Session names, card and section titles |
-| `headline` 17 semibold | `Typo.headline` | Exercise names, row titles, buttons |
-| `body` 17 | `Typo.body` | Coach notes, how-to, the unit beside the big number |
+| `headline` 16 semibold | `Typo.headline` | Exercise names, row titles, buttons |
+| `body` 16 | `Typo.body` | Coach notes, how-to, the unit beside the big number |
 | `subheadline` 15 | `Typo.subhead` | Exercise numbers, row details, the line above a screen title |
 | `subheadline-strong` 15 semibold | `Typo.subheadStrong` | Small buttons, names in compact rows |
 | `footnote` 13 | `Typo.caption` | Labels, chips, week letters, timestamps. The smallest size |
 
 Rules:
 
-- One 48 point number per screen. Any other number takes the style of the words around it, with monospaced digits.
+- One 40 point number per screen. The live workout and the finish are the exception: one larger number, because you read it from the floor. Any other number takes the style of the words around it, with monospaced digits.
 - Exercise numbers read as one line, "4 sets · 8 reps · 40 kg weight": numbers in `ink`, units in `ink-2`.
 - Whole sentences are never semibold.
 - Do not add a size between two of these. If something needs to stand out, give it space or move it up.
@@ -69,9 +62,9 @@ Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` re
 
 ## Curves and layout
 
-- Screen margin `space-5` (20). Cards are separated by `space-4` (16), sections by `space-8` (32).
-- Card padding `space-4`; hero cards `space-6`.
-- Concentric corners: card 28 → tile 12 (16 padding); row 20 → icon well 10 (10 inset). Always `RoundedRectangle(cornerRadius:, style: .continuous)`.
+- Screen margin 16. Cards are separated by 12, sections by 24.
+- Card padding 12; hero cards 16.
+- Concentric corners: card 22 → tile 10 (12 padding); row 16 → icon well 9 (8 inset). Always `RoundedRectangle(cornerRadius:, style: .continuous)`.
 - No hairline dividers between cards. Inside a card, a 0.5 pt `separator` only between repeating items.
 - Shadows: `shadow-card` in light mode only; dark mode relies on `surface` against black.
 
@@ -79,13 +72,21 @@ Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` re
 
 The Components tab has a live preview of each. In SwiftUI they live in `DesignSystem/Components.swift`.
 
-- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit beside them, and one white capsule button. Keep it under 170 points tall.
-- **Button:** Primary (accent capsule, 52 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
+- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit, and one white capsule button. For Progress, sharing and milestones; Today plans, so it has none.
+- **Button:** Primary (accent capsule, 44 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
-- **List row:** a small card (`radius-row`) with a 40 pt icon well, title, detail and a trailing value or chevron.
-- **Exercise row:** one design everywhere (Today, Plan, session sheet): 40 pt figure, name, its numbers on one 15 point line ("4 sets · 8 reps · 40 kg"), a one-line note. A tap opens the full note, the effort and how-to.
-- **Chip:** 32 pt capsule; neutral, tinted (kind), or state with icon.
+- **List row:** a small card (`radius-row`) with a 34 pt icon tile, title, detail and a trailing value or chevron.
+- **Header button:** one 32 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
+- **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
+- **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
+- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
+- **Start Workout** (`PinnedStart`): a pale capsule pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
+- **Moving figure** (`MoveFigure`): thick rounded people in two tones of one colour, one for each move, with the kit in ink. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
+- **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.
+- **Live workout:** deep electric blue, with a lighter blue rising up the whole screen as the step's time goes by. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
+- **Finish** (`FinishPoster`): electric blue in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
+- **Chip:** 28 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
 - **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.
 
@@ -101,8 +102,8 @@ From the share card:
 - **Rolling numbers.** Hero numbers roll in digit by digit like an odometer, right to left, over 700 ms (`.contentTransition(.numericText(value:))` inside `withAnimation(.smooth)`, counting from 0 on first appear). Every other number uses the same transition when it changes.
 - **Bars rise.** Charts on hero grow from the baseline with a 30 ms stagger per bar.
 - **Hero to sheet.** Tapping a hero card expands it into its full screen with the zoom transition (`.navigationTransition(.zoom)`), and the white detail sheet slides up under the number.
-- **Outline words.** Share and milestone cards carry one huge outlined word (DONE, ON A ROLL) behind the number, sliding up 12 pt as the card settles. Texture, never information.
-- **Swipe cards.** After a workout, the finish summary and milestones are a horizontal stack of hero cards (scroll-snapping, the side cards scaled to 0.92) with Share under them. Haptics: light impact on Start, success notification on Finish. With Reduce Motion: a 200 ms fade, no bounce, figures pause. No confetti, sparkles or particles.
+- **Outline words.** The finish poster carries one outlined word (DONE) above the ring.
+- **Haptics:** light on Start, medium on each step, heavy when the finish lands. With Reduce Motion: a 200 ms fade, no bounce, figures pause. No confetti, sparkles or particles.
 
 ## Voice and copy
 
@@ -123,7 +124,15 @@ The coach speaks in second person, gives the why in one sentence, and suggests r
 
 ## Iconography
 
-SF Symbols only, in the weight of the text beside them (semibold next to headlines). Icons sit in a tinted well (`radius-icon`) in rows, and bare in chips and buttons. The logo (eight station segments around a chevron) is the only custom mark; exercise figures are the only illustrations.
+Our own set, in one style: a white drawing that fills about three quarters of a solid tile, with a slight shade towards the bottom of the tile.
+
+- **Drawings** are SVGs in `design/system/icons`, on a 48 by 48 grid. White is the main shape, white at 55% is the quiet part, black is cut out. `scripts/build-icons.py` turns them into `GlyphPaths.swift`; the lint fails when the two differ.
+- **What each shows:** the eight stations (each with its own step of the station ramp), run, strength, race prep, recovery, rest, bike, coach, and the five tabs.
+- **In SwiftUI:** `IconTile(.sledPush)`, `KindBadge(kind)` for a session (`done:` gives the green tick), `GlyphView` for a bare icon. Rest days are the only quiet grey tile.
+- **Tile sizes:** 34 in lists, 40 in headers, 30 in settings. The corner is always 27% of the size.
+- **A new icon** needs one clear object or move, no more than three shapes that matter, gaps of at least 2 units, and it must read at 24 points.
+- **SF Symbols** are for small controls only (back, close, share, more, play, a tick) and for things that aren't training (bell, heart, lock).
+
 # Issues and fixes
 
 What the code on main (19aaf62) does today against this system, and how the fixes would ship. Counts come from a scan of `ios/Packages/HyroxKit/Sources`.

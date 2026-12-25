@@ -1,236 +1,279 @@
 import SwiftUI
 
-/// A looping stick figure doing one Hyrox move (V4Moves board). Limbs are
-/// drawn from joint angles at a few keyframes (design/v4/move-figures/
-/// figure_poses.py), on a 100 x 100 canvas. The far side is light blue, the
-/// near side brand blue. Stops on the first pose with Reduce Motion.
+/// A person doing the move, in two tones of one colour: the near side solid,
+/// the far side lighter, the kit in ink. One figure for each move (see
+/// `FigureMotions.swift`), looping, and still with Reduce Motion on.
 public struct MoveFigure: View {
-    public enum Move: String, CaseIterable, Sendable {
-        case run, skierg, sledPush, row, wallBall, lunge, burpee, carry
+    enum Mode {
+        /// Between two moments and back.
+        case swing
+        /// Round through every moment at an even speed (arm circles, pedals).
+        case loop
+        /// Through every moment, easing into each one (a burpee).
+        case keys
+    }
 
-        /// The figure for an exercise in the catalog, if there is a close one.
-        public init?(exerciseID: String?) {
-            switch exerciseID {
-            case "run": self = .run
-            case "skierg", "lat_pulldown": self = .skierg
-            case "sled_push", "sled_pull", "leg_press": self = .sledPush
-            case "row", "cable_row", "bent_over_row": self = .row
-            case "wall_balls", "goblet_squat", "back_squat", "db_thruster", "wall_sit", "push_press": self = .wallBall
-            case "sandbag_lunges", "walking_lunge", "split_squat", "bulgarian_split_squat", "step_up": self = .lunge
-            case "burpee_broad_jump", "burpee", "box_jump": self = .burpee
-            case "farmers_carry", "farmer_hold", "suitcase_hold", "plate_pinch": self = .carry
-            default: return nil
+    enum Prop {
+        case none, wall, sideWall, backWall, backWallNear, post
+        case weights, oneWeight, plates, plate, plateBack, weight, bell, bag, ball
+        case skierg, sled, sledRope, rower, bike
+        case bench, benchBack, benchLow, box, boxFront, bar, cable, cableBack, pulldown, press
+    }
+
+    struct Motion {
+        let seconds: Double
+        let mode: Mode
+        let prop: Prop
+        /// Twelve points each: see `Joint`.
+        let frames: [[CGPoint]]
+
+        init(_ seconds: Double, _ mode: Mode, _ prop: Prop, _ frames: String...) {
+            self.seconds = seconds
+            self.mode = mode
+            self.prop = prop
+            self.frames = frames.map { frame in
+                frame.split(separator: " ").map { pair in
+                    let xy = pair.split(separator: ",").compactMap { Double($0) }
+                    return xy.count == 2 ? CGPoint(x: xy[0], y: xy[1]) : .zero
+                }
             }
         }
 
-        public var label: String {
-            switch self {
-            case .run: "Running"
-            case .skierg: "SkiErg: arms pull down as you hinge"
-            case .sledPush: "Sled push: lean in, drive with the legs"
-            case .row: "Rowing: legs, then lean back, then arms"
-            case .wallBall: "Wall balls: squat, then drive the ball up"
-            case .lunge: "Lunges: step and lower the back knee"
-            case .burpee: "Burpee broad jumps: drop, then jump forward"
-            case .carry: "Farmers carry: tall chest, quick steps"
+        /// The joints `phase` (0 to 1) of the way through one repeat.
+        func pose(at phase: Double) -> Pose {
+            switch mode {
+            case .swing:
+                let wave = (1 - cos(phase * 2 * .pi)) / 2
+                return Pose(frames[0], frames[1], wave * wave * (3 - 2 * wave))
+            case .loop, .keys:
+                let place = phase * Double(frames.count)
+                let i = min(Int(place), frames.count - 1)
+                let t = place - Double(i)
+                return Pose(frames[i], frames[(i + 1) % frames.count], mode == .loop ? t : t * t * (3 - 2 * t))
             }
         }
     }
 
-    let move: Move
-    var size: CGFloat
+    enum Joint: Int {
+        case head, neck, hip, farElbow, farHand, elbow, hand, farKnee, farFoot, knee, foot, back
+    }
+
+    struct Pose {
+        private let points: [CGPoint]
+
+        init(_ a: [CGPoint], _ b: [CGPoint], _ t: Double) {
+            points = zip(a, b).map { CGPoint(x: $0.x + ($1.x - $0.x) * t, y: $0.y + ($1.y - $0.y) * t) }
+        }
+
+        subscript(_ joint: Joint) -> CGPoint { points[joint.rawValue] }
+        /// Where the arms join the back.
+        var shoulder: CGPoint { CGPoint(x: self[.neck].x, y: self[.neck].y + 2) }
+    }
+
+    private let motion: Motion
+    private let size: CGFloat
+    private let color: Color
+    private let ground: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ move: Move, size: CGFloat = 116) {
-        self.move = move
+    /// Nil when there is no figure for the move. `ground` is the colour behind it.
+    public init?(_ moveID: String?, size: CGFloat, color: Color, ground: Color = Palette.card) {
+        guard let motion = Self.motion(moveID) else { return nil }
+        self.motion = motion
         self.size = size
+        self.color = color
+        self.ground = ground
     }
 
+    /// The figure for an exercise in the catalog or a warm-up move.
+    static func motion(_ moveID: String?) -> Motion? {
+        guard let moveID else { return nil }
+        return motions[moveID == "mobility" ? "cat_cow" : moveID]
+    }
+
+    public static func exists(for moveID: String?) -> Bool { motion(moveID) != nil }
+
     public var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let seconds = context.date.timeIntervalSinceReferenceDate
-            let spec = Self.spec(move)
-            let phase = reduceMotion ? 0 : (seconds.truncatingRemainder(dividingBy: spec.duration)) / spec.duration
-            Canvas { ctx, canvasSize in
-                ctx.scaleBy(x: canvasSize.width / 100, y: canvasSize.height / 100)
-                Self.draw(move, pose: spec.pose(at: phase), phase: phase, in: &ctx)
+            let phase = reduceMotion ? 0 : seconds.truncatingRemainder(dividingBy: motion.seconds) / motion.seconds
+            Canvas { ctx, canvas in
+                // A little smaller than the frame, so a ball overhead fits.
+                ctx.scaleBy(x: canvas.width / 108, y: canvas.height / 108)
+                ctx.translateBy(x: 4, y: 9)
+                FigureDrawing(ctx: ctx, pose: motion.pose(at: phase), color: color, ground: ground).draw(motion.prop)
             }
         }
         .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(move.label)
+        // The row beside it says the name and the steps.
+        .accessibilityHidden(true)
+    }
+}
+
+/// Draws one moment: the kit behind, the far side, the body, the near side,
+/// and the kit in hand.
+private struct FigureDrawing {
+    let ctx: GraphicsContext
+    let pose: MoveFigure.Pose
+    let color: Color
+    let ground: Color
+
+    private var far: Color { color.opacity(0.42) }
+    private var ink: Color { Palette.textPrimary }
+    private var kit: Color { Palette.figureKit }
+    private var kitDark: Color { Palette.figureKitDark }
+
+    func draw(_ prop: MoveFigure.Prop) {
+        line([p(6, 95), p(94, 95)], 2, Palette.separator.opacity(0.6))
+        behind(prop)
+        line([pose[.hip], pose[.farKnee], pose[.farFoot]], 8.5, far)
+        line([pose.shoulder, pose[.farElbow], pose[.farHand]], 6.5, far)
+        if prop == .weights { handWeight(pose[.farHand]) }
+        if prop == .plates { pinchedPlate(pose[.farHand]) }
+
+        var back = Path()
+        let a = pose.shoulder, b = pose[.hip], bend = pose[.back]
+        back.move(to: a)
+        back.addQuadCurve(to: b, control: p((a.x + b.x) / 2 + 2 * bend.x, (a.y + b.y) / 2 + 2 * bend.y))
+        ctx.stroke(back, with: .color(color), style: StrokeStyle(lineWidth: 12.5, lineCap: .round))
+        dot(pose[.head], 7.6, color)
+        line([pose[.hip], pose[.knee], pose[.foot]], 9, color)
+
+        let underArm: Set<MoveFigure.Prop> = [.bag, .plateBack, .weight, .bench]
+        if underArm.contains(prop) { inHand(prop) }
+        let arm = [pose.shoulder, pose[.elbow], pose[.hand]]
+        line(arm, 9.5, ground)
+        line(arm, 6.8, color)
+        if !underArm.contains(prop) { inHand(prop) }
     }
 
-    // MARK: Poses
-
-    struct Pose {
-        var bx = 0.0, by = 0.0, t = 0.0
-        var ua1 = 0.0, fa1 = 0.0, ua2 = 0.0, fa2 = 0.0
-        var th1 = 0.0, sh1 = 0.0, th2 = 0.0, sh2 = 0.0
-
-        func mixed(_ o: Pose, _ f: Double) -> Pose {
-            func m(_ a: Double, _ b: Double) -> Double { a + (b - a) * f }
-            return Pose(bx: m(bx, o.bx), by: m(by, o.by), t: m(t, o.t), ua1: m(ua1, o.ua1), fa1: m(fa1, o.fa1),
-                        ua2: m(ua2, o.ua2), fa2: m(fa2, o.fa2), th1: m(th1, o.th1), sh1: m(sh1, o.sh1),
-                        th2: m(th2, o.th2), sh2: m(sh2, o.sh2))
-        }
-    }
-
-    struct Spec {
-        var duration: Double
-        var frames: [(Double, Pose)]
-
-        /// Ease in and out between keyframes, like the CSS original.
-        func pose(at phase: Double) -> Pose {
-            let p = phase * 100
-            for i in 0..<(frames.count - 1) {
-                let (a, pa) = frames[i], (b, pb) = frames[i + 1]
-                if p >= a && p <= b {
-                    let f = b > a ? (p - a) / (b - a) : 0
-                    let eased = f * f * (3 - 2 * f)
-                    return pa.mixed(pb, eased)
-                }
+    private func behind(_ prop: MoveFigure.Prop) {
+        let hand = pose[.hand]
+        switch prop {
+        case .wall: box(85, 6, 6, 89, 2, kit)
+        // Standing sideways to it, so the wall is the surface behind the figure.
+        case .sideWall:
+            box(12, 3, 76, 92, 3, kit.opacity(0.38))
+            // A few bricks, so it reads as a wall and not a background.
+            for (row, y) in [18.0, 34, 50, 66, 82].enumerated() {
+                line([p(12, y), p(88, y)], 1.4, ground)
+                for x in row % 2 == 0 ? [31.0, 69] : [50] { line([p(x, y), p(x, y + (row == 4 ? 13 : 16))], 1.4, ground) }
             }
-            return frames.last?.1 ?? Pose()
-        }
-    }
-
-    static func spec(_ move: Move) -> Spec {
-        switch move {
-        case .run:
-            let a = Pose(t: -10, ua1: 35, fa1: -80, ua2: -40, fa2: -80, th1: -35, sh1: 15, th2: 30, sh2: 70)
-            let b = Pose(t: -10, ua1: -40, fa1: -80, ua2: 35, fa2: -80, th1: 30, sh1: 70, th2: -35, sh2: 15)
-            var a2 = a; a2.by = -2.5
-            var b2 = b; b2.by = -2.5
-            return Spec(duration: 0.7, frames: [(0, a), (25, a2), (50, b), (75, b2), (100, a)])
+        case .backWall: box(36, 2, 6, 93, 2, kit)
+        case .backWallNear: box(22, 14, 6, 81, 2, kit)
+        case .post: box(33, 2, 6, 93, 2, kit)
         case .skierg:
-            let up = Pose(ua1: -165, fa1: -10, ua2: -165, fa2: -10)
-            let pull = Pose(bx: -3, by: 4, t: -50, ua1: -15, fa1: -15, ua2: -15, fa2: -15, th1: -35, sh1: 55, th2: -35, sh2: 55)
-            return Spec(duration: 1.4, frames: [(0, up), (45, pull), (60, pull), (100, up)])
-        case .sledPush:
-            let a = Pose(by: 4, t: -55, ua1: -35, ua2: -35, th1: -55, sh1: 55, th2: 15, sh2: 25)
-            let b = Pose(by: 4, t: -55, ua1: -35, ua2: -35, th1: 15, sh1: 25, th2: -55, sh2: 55)
-            return Spec(duration: 1.0, frames: [(0, a), (50, b), (100, a)])
-        case .row:
-            let c = Pose(bx: 4, by: 18, t: -25, ua1: -80, ua2: -80, th1: -125, sh1: 115, th2: -125, sh2: 115)
-            let f = Pose(bx: -10, by: 18, t: 25, ua1: 25, fa1: -120, ua2: 25, fa2: -120, th1: -92, sh1: 4, th2: -92, sh2: 4)
-            return Spec(duration: 1.6, frames: [(0, c), (40, f), (55, f), (100, c)])
-        case .wallBall:
-            let sq = Pose(by: 13, t: -20, ua1: -35, fa1: -110, ua2: -35, fa2: -110, th1: -60, sh1: 120, th2: -60, sh2: 120)
-            let st = Pose(ua1: -170, fa1: -5, ua2: -170, fa2: -5)
-            return Spec(duration: 1.4, frames: [(0, sq), (40, st), (55, st), (100, sq)])
-        case .lunge:
-            let s = Pose(ua1: -150, fa1: -70, ua2: -150, fa2: -70)
-            let l = Pose(by: 9, ua1: -150, fa1: -70, ua2: -150, fa2: -70, th1: 20, sh1: 50, th2: -70, sh2: 70)
-            return Spec(duration: 1.6, frames: [(0, s), (45, l), (60, l), (100, s)])
-        case .burpee:
-            let cr = Pose(by: 13, t: -65, ua1: -25, fa1: -5, ua2: -25, fa2: -5, th1: -60, sh1: 120, th2: -60, sh2: 120)
-            let air = Pose(bx: 4, by: -12, t: -5, ua1: -160, ua2: -160, th1: -20, sh1: 30, th2: -20, sh2: 30)
-            return Spec(duration: 1.4, frames: [(0, cr), (30, cr), (55, air), (80, cr), (100, cr)])
-        case .carry:
-            let a = Pose(ua1: 4, ua2: -4, th1: -20, sh1: 10, th2: 18, sh2: 30)
-            let b = Pose(ua1: -4, ua2: 4, th1: 18, sh1: 30, th2: -20, sh2: 10)
-            var a2 = a; a2.by = -1.5
-            var b2 = b; b2.by = -1.5
-            return Spec(duration: 1.1, frames: [(0, a), (25, a2), (50, b), (75, b2), (100, a)])
+            box(82, 8, 9, 87, 3, kit)
+            line([p(84, 12), hand], 1.5, kitDark)
+            box(76, 5, 18, 9, 4, kitDark)
+        case .sled:
+            box(74, 40, 4.5, 50, 2, kitDark)
+            box(80, 62, 14, 10, 2, kit)
+            box(80, 74, 14, 10, 2, kit)
+            box(70, 87, 27, 7, 3, kitDark)
+        case .sledRope:
+            line([hand, p(80, 84)], 1.6, kitDark)
+            box(80, 64, 13, 9, 2, kit)
+            box(80, 75, 13, 9, 2, kit)
+            box(76, 87, 21, 7, 3, kitDark)
+        case .rower:
+            line([p(12, 87), p(94, 87)], 4, kit)
+            dot(p(88, 72), 10, kit)
+            dot(p(88, 72), 4, ground)
+            line([hand, p(84, 68)], 1.6, kitDark)
+            box(pose[.hip].x - 8, 82, 16, 4, 2, kitDark)
+        case .bike:
+            for x in [24.0, 80] { ctx.stroke(circle(p(x, 80), 12), with: .color(kit), lineWidth: 4) }
+            line([p(24, 80), p(38, 58), p(52, 78), p(71, 52)], 3, kitDark)
+            line([p(38, 58), p(71, 56)], 3, kitDark)
+            line([p(71, 47), p(80, 80)], 3, kitDark)
+            line([p(33, 56), p(43, 56)], 4, kitDark)
+        case .bench:
+            box(8, 68, 26, 7, 3, kit)
+            line([p(13, 75), p(13, 93)], 3, kit)
+            line([p(29, 75), p(29, 93)], 3, kit)
+        case .benchBack:
+            box(8, 75, 24, 6, 3, kit)
+            line([p(13, 80), p(13, 93)], 3, kit)
+            line([p(27, 80), p(27, 93)], 3, kit)
+        case .benchLow:
+            box(2, 77, 20, 6, 3, kit)
+            line([p(6, 82), p(6, 93)], 3, kit)
+            line([p(18, 82), p(18, 93)], 3, kit)
+        case .boxFront: box(56, 81, 30, 14, 3, kit)
+        case .box: box(56, 80, 34, 15, 3, kit)
+        case .bar: line([p(34, 14), p(80, 14)], 4, kitDark)
+        case .cable:
+            line([hand, p(92, 63)], 1.6, kitDark)
+            box(90, 44, 6, 51, 2, kit)
+            line([p(74, 74), p(74, 92)], 4, kit)
+        case .cableBack:
+            line([hand, p(14, 37)], 1.6, kitDark)
+            box(8, 12, 6, 83, 2, kit)
+        case .pulldown:
+            line([hand, p(56, 2)], 1.6, kitDark)
+            box(32, 78, 22, 5, 2.5, kit)
+            line([p(43, 83), p(43, 93)], 4, kit)
+        case .press:
+            line([p(30, 86), p(8, 56)], 6, kit)
+            let foot = pose[.foot]
+            line([p(foot.x + 9, foot.y - 14), p(foot.x + 3, foot.y + 15)], 5, kitDark)
+        case .none, .weights, .oneWeight, .plates, .plate, .plateBack, .weight, .bell, .bag, .ball: break
         }
     }
 
-    // MARK: Drawing
-
-    private static let near = Color(hex: 0x0A66D8)
-    private static let far = Color(hex: 0x7FB2F0)
-    private static let prop = Color(hex: 0xC9D3E0)
-    private static let propDark = Color(hex: 0xB8C3D2)
-    private static let teal = Color(hex: 0x0B8478)
-    private static let ball = Color(hex: 0x0FAE9C)
-
-    private static func rotated(_ ctx: GraphicsContext, _ degrees: Double, about x: Double, _ y: Double) -> GraphicsContext {
-        var c = ctx
-        c.translateBy(x: x, y: y)
-        c.rotate(by: .degrees(degrees))
-        c.translateBy(x: -x, y: -y)
-        return c
-    }
-
-    private static func line(_ ctx: GraphicsContext, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double,
-                             _ color: Color, _ width: Double) {
-        var p = Path()
-        p.move(to: CGPoint(x: x1, y: y1))
-        p.addLine(to: CGPoint(x: x2, y: y2))
-        ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
-    }
-
-    private static func rect(_ ctx: GraphicsContext, _ x: Double, _ y: Double, _ w: Double, _ h: Double, r: Double, _ color: Color) {
-        ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), with: .color(color))
-    }
-
-    static func draw(_ move: Move, pose: Pose, phase: Double, in ctx: inout GraphicsContext) {
-        line(ctx, 8, 89, 92, 89, Color(hex: 0xD5DCE6), 2)
-        switch move {
-        case .skierg:
-            rect(ctx, 76, 12, 9, 77, r: 3, prop)
-            rect(ctx, 70, 10, 21, 8, r: 4, propDark)
-        case .sledPush:
-            var sled = Path()
-            sled.move(to: CGPoint(x: 76, y: 66)); sled.addLine(to: CGPoint(x: 90, y: 66))
-            sled.addLine(to: CGPoint(x: 94, y: 88)); sled.addLine(to: CGPoint(x: 72, y: 88)); sled.closeSubpath()
-            ctx.fill(sled, with: .color(prop))
-            rect(ctx, 74, 62, 18, 6, r: 3, propDark)
-            rect(ctx, 87, 46, 5, 18, r: 2, propDark)
-        case .row:
-            line(ctx, 22, 82, 88, 82, prop, 4)
-            let fly = rotated(ctx, phase * 360, about: 88, 70)
-            fly.stroke(Path(ellipseIn: CGRect(x: 78, y: 60, width: 20, height: 20)), with: .color(propDark), lineWidth: 4)
-            line(fly, 88, 60, 88, 80, propDark, 3)
-        case .wallBall:
-            ctx.stroke(Path(ellipseIn: CGRect(x: 64, y: -18, width: 12, height: 12)), with: .color(ball), lineWidth: 3)
-        default:
-            break
-        }
-
-        var body = ctx
-        body.translateBy(x: pose.bx, y: pose.by)
-        leg(body, pose.th1, pose.sh1, far)
-        let torso = rotated(body, pose.t, about: 50, 60)
-        arm(torso, pose.ua1, pose.fa1, far, weight: move == .carry)
-        line(torso, 50, 60, 50, 36, near, 8)
-        torso.fill(Path(ellipseIn: CGRect(x: 43, y: 19, width: 14, height: 14)), with: .color(near))
-        if move == .lunge { rect(torso, 38, 31, 24, 9, r: 4, teal) }
-        arm(torso, pose.ua2, pose.fa2, near, weight: move == .carry)
-        leg(body, pose.th2, pose.sh2, near)
-        if move == .wallBall {
-            // The ball rides up with the throw (CSS wb-ball keyframes).
-            let keys: [(Double, Double, Double)] = [(0, 9, -2), (40, 2, -46), (55, 2, -60), (70, 2, -46), (100, 9, -2)]
-            let p = phase * 100
-            var dx = 9.0, dy = -2.0
-            for i in 0..<(keys.count - 1) where p >= keys[i].0 && p <= keys[i + 1].0 {
-                let f = (p - keys[i].0) / (keys[i + 1].0 - keys[i].0), e = f * f * (3 - 2 * f)
-                dx = keys[i].1 + (keys[i + 1].1 - keys[i].1) * e
-                dy = keys[i].2 + (keys[i + 1].2 - keys[i].2) * e
-            }
-            body.fill(Path(ellipseIn: CGRect(x: 44 + dx, y: 34 + dy, width: 12, height: 12)), with: .color(ball))
+    private func inHand(_ prop: MoveFigure.Prop) {
+        let hand = pose[.hand], neck = pose[.neck], hip = pose[.hip]
+        switch prop {
+        case .weights, .oneWeight: handWeight(hand)
+        case .plates: pinchedPlate(hand)
+        case .plate: plate(hand, 9)
+        case .plateBack: plate(p(neck.x - 4, neck.y + 3), 9)
+        case .bench: plate(p(hip.x + 1, hip.y - 9), 8)
+        case .weight: dot(p(hand.x + 4, hand.y), 6.5, ink)
+        case .bell: dot(p(hand.x + 3, hand.y + 6), 6.5, ink)
+        case .ball: dot(p(hand.x + 3, hand.y - 3), 8, ink)
+        case .bag: line([p(neck.x - 13, neck.y + 1), p(neck.x + 11, neck.y - 1)], 10, ink)
+        default: break
         }
     }
 
-    private static func arm(_ ctx: GraphicsContext, _ upper: Double, _ fore: Double, _ color: Color, weight: Bool) {
-        let u = rotated(ctx, upper, about: 50, 36)
-        line(u, 50, 36, 50, 47, color, 5.5)
-        let f = rotated(u, fore, about: 50, 47)
-        line(f, 50, 47, 50, 57, color, 5)
-        if weight { rect(f, 45, 56, 10, 9, r: 2, teal) }
+    private func handWeight(_ hand: CGPoint) { box(hand.x - 6, hand.y - 1, 12, 8, 3, ink) }
+    private func pinchedPlate(_ hand: CGPoint) { box(hand.x - 2.5, hand.y, 5, 14, 2, ink) }
+
+    private func plate(_ center: CGPoint, _ radius: Double) {
+        dot(center, radius, ink)
+        dot(center, 2, ground)
     }
 
-    private static func leg(_ ctx: GraphicsContext, _ thigh: Double, _ shin: Double, _ color: Color) {
-        let t = rotated(ctx, thigh, about: 50, 60)
-        line(t, 50, 60, 50, 73, color, 6.5)
-        let s = rotated(t, shin, about: 50, 73)
-        line(s, 50, 73, 50, 86, color, 6)
+    private func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+
+    private func circle(_ c: CGPoint, _ r: Double) -> Path {
+        Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+    }
+
+    private func dot(_ c: CGPoint, _ r: Double, _ fill: Color) { ctx.fill(circle(c, r), with: .color(fill)) }
+
+    private func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double, _ fill: Color) {
+        ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), with: .color(fill))
+    }
+
+    private func line(_ points: [CGPoint], _ width: Double, _ stroke: Color) {
+        var path = Path()
+        path.addLines(points)
+        ctx.stroke(path, with: .color(stroke), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 }
 
 #Preview {
-    LazyVGrid(columns: [GridItem(), GridItem()]) {
-        ForEach(MoveFigure.Move.allCases, id: \.self) { MoveFigure($0, size: 120) }
+    ScrollView {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))]) {
+            ForEach(MoveFigure.motions.keys.sorted(), id: \.self) { id in
+                VStack {
+                    MoveFigure(id, size: 90, color: Palette.strength)
+                    Text(id).font(Typo.caption)
+                }
+            }
+        }
     }
 }

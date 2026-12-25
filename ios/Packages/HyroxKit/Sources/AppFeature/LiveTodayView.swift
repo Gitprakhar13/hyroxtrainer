@@ -10,14 +10,14 @@ struct LiveTodayView: View {
     @State private var logging: LogTarget?
     @State private var workout: WorkoutPlan?
     @State private var open: OpenSession?
-    /// The hero's Start Workout has scrolled away, so one stays at the bottom.
-    @State private var startScrolledAway = false
+    /// The chosen day's workout still to do: what the pinned button starts.
+    @State private var toStart: String?
 
     var body: some View {
         let today = app.plans.today
         let day = today?.date ?? .today
         let week = plan.week(for: day)
-        Screen(title: "Today", eyebrow: eyebrow(day: day, week: week, daysToRace: today?.plan?.daysToRace)) {
+        Screen(title: "Today", compact: true, eyebrow: eyebrow(day: day, week: week, daysToRace: today?.plan?.daysToRace)) {
             ProfileAvatarButton()
         } content: {
             TodayNotices(invites: app.social.forToday(day))
@@ -50,7 +50,7 @@ struct LiveTodayView: View {
                     if let session = week.sessions.first(where: { $0.id.uuidString == id }) {
                         Task { await app.plans.skip(session) }
                     }
-                }, onStartScrolledAway: { startScrolledAway = $0 })
+                }, toStart: $toStart)
                 .riseIn()
                 if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.1) }
             } else if let next = today?.nextSession {
@@ -68,25 +68,13 @@ struct LiveTodayView: View {
             await app.plans.refreshHistory()
             await app.coach.refresh()
         }
-        .safeAreaInset(edge: .bottom) {
-            if startScrolledAway, let session = todayToStart {
-                StartWorkoutButton { workout = WorkoutPlan(session: session) }
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.vertical, Metrics.space2)
-                    .background(.bar)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let session = plan.weeks.flatMap(\.sessions).first(where: { $0.id.uuidString == toStart }) {
+                PinnedStart { workout = WorkoutPlan(session: session) }
             }
         }
-        .animation(Motion.snappy, value: startScrolledAway)
+        .animation(Motion.snappy, value: toStart)
         .sessionHost(plan: plan, open: $open, workout: $workout, logging: $logging)
-    }
-
-    /// Today's first session still to do, the one on the hero card.
-    private var todayToStart: PlannedSession? {
-        let day = app.plans.today?.date ?? .today
-        return plan.week(for: day)?.sessions.first {
-            $0.scheduledOn == day && $0.status == .planned && $0.kind != .rest && WeekDays.status(of: $0, app: app) == nil
-        }
     }
 
     private func eyebrow(day: LocalDay, week: PlanWeek?, daysToRace: Int?) -> String {
@@ -148,7 +136,7 @@ struct PrePlanCard: View {
 
             if warmups.isEmpty {
                 HStack(spacing: Metrics.space3) {
-                    IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
+                    KindBadge(.rest)
                     Text("Rest day").font(Typo.headline)
                 }
             }
@@ -161,7 +149,7 @@ struct PrePlanCard: View {
                 } else {
                     StartWorkoutButton { onStart(warmup) }
                 }
-                SessionSteps(steps: DayStep.steps(for: warmup))
+                WorkoutTimeline(steps: DayStep.steps(for: warmup), minutes: warmup.targetMinutes, kind: warmup.kind)
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
                         Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
@@ -177,9 +165,9 @@ struct PrePlanCard: View {
                 Text("Week 1 starts with · \(session.scheduledOn.date().formatted(.dateTime.weekday(.wide)))")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
-                              exercises: session.blocks.count)
-                SessionSteps(steps: DayStep.steps(for: session))
-                SessionActions(canInvite: canInvite(session)) { onAction(session, $0) }
+                              exercises: session.blocks.count,
+                              menu: SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
+                WorkoutTimeline(steps: DayStep.steps(for: session), minutes: session.targetMinutes, kind: session.kind)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

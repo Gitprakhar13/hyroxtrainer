@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
 
+# A newer push to a pull request replaces the run before it, so old ones
+# don't hold up the few Mac runners.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   database:
     name: Database migrations
@@ -104,6 +110,17 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 16' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
+      # The first launch on a cold simulator can take over a minute, which the
+      # tests report as "does not have a process ID". Do it before they start.
+      - name: Warm up the simulator
+        working-directory: ios
+        run: |
+          xcrun simctl boot 'iPhone 16' || true
+          xcrun simctl bootstatus 'iPhone 16' -b
+          xcrun simctl install 'iPhone 16' build/Build/Products/Debug-iphonesimulator/HyroxTrainer.app
+          xcrun simctl launch 'iPhone 16' com.hyroxtrainer.app
+          sleep 20
+          xcrun simctl terminate 'iPhone 16' com.hyroxtrainer.app || true
       # Fails when a screen needs more taps or swipes than its target.
       - name: Usability KPIs
         working-directory: ios
@@ -115,3 +132,31 @@ jobs:
             -derivedDataPath build \
             -only-testing:HyroxTrainerUITests/UsabilityKPIUITests \
             CODE_SIGNING_ALLOWED=NO
+
+  # Opens every Watch screen on a simulator, so a crash at launch fails the
+  # check, and keeps the pictures for review.
+  watch:
+    name: Watch app screens
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build the Watch app
+        working-directory: ios
+        run: |
+          xcodegen
+          xcodebuild build \
+            -project HyroxTrainer.xcodeproj \
+            -scheme WatchApp \
+            -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Take a picture of every screen
+        working-directory: ios
+        run: ../scripts/watch-screens.sh build/Build/Products/Debug-watchsimulator/WatchApp.app screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: watch-screens
+          path: ios/screens

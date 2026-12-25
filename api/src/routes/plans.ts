@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { tx, type Db, type Tx } from "../db.js";
 import { ApiError, notFound } from "../errors.js";
+import { sealRequest } from "../healthBox.js";
 import { loadPlanTree, ownPlan, PLAN_COLUMNS } from "../planTree.js";
 
 const isoDate = z.iso.date();
@@ -123,6 +124,16 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
       if ((body.constraints || body.athlete) && !(await hasConsent(q, userId, "health_data"))) {
         throw new ApiError(403, "consent_required", "Injuries, limits and body details need the health data consent");
       }
+      if (body.athlete?.age !== undefined && body.athlete.age < 18) {
+        // Under 18: private from the first time we know. Once only, so a
+        // later change by the person stays.
+        await q.query(
+          `insert into profile.profiles (user_id, is_private, minor_private_at) values ($1, true, now())
+           on conflict (user_id) do update set is_private = true, minor_private_at = now()
+            where profile.profiles.minor_private_at is null`,
+          [userId],
+        );
+      }
       if (body.goal.team_id) {
         const { rows } = await q.query(
           "select 1 from plans.team_members where team_id = $1 and user_id = $2",
@@ -161,7 +172,7 @@ export function plansRoutes(db: Db, wakeWorker: () => Promise<void> = async () =
       const { rows: job } = await q.query(
         `insert into ops.jobs (kind, user_id, payload, idempotency_key)
          values ('plan.generate', $1, $2, $3) returning id`,
-        [userId, { goal_id: goalId, name, request }, jobKey],
+        [userId, { goal_id: goalId, name, request: sealRequest(request, userId) }, jobKey],
       );
       return { job_id: job[0].id as string, goal_id: goalId };
     });

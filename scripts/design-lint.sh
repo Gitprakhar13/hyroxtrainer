@@ -5,7 +5,7 @@
 # artwork with a "fixed art" comment on the same line.
 set -euo pipefail
 cd "$(dirname "$0")/../ios"
-files=(Packages/HyroxKit/Sources/AppFeature/*.swift WorkoutWidget/*.swift)
+files=(Packages/HyroxKit/Sources/AppFeature/*.swift WorkoutWidget/*.swift WatchApp/*.swift)
 fail=0
 check() {
   local label=$1 pattern=$2
@@ -27,4 +27,8 @@ check "Ad hoc spring or ease" '\.(spring|easeInOut|easeOut|easeIn)\('
 check "Raw colour" 'Color\((red|hue|white):|#[0-9A-Fa-f]{6}'
 check "Off-grid spacing" '(spacing: |\.padding\((\.[a-zA-Z]+, )?)([3-9]|1[0-9]|2[0-9]|3[0-9])\)'
 check "Abbreviation in copy" '"[^"]*\b(RPE|HRV|bpm|BPM|/km|mins?)\b[^"]*"'
+check "Training icon from SF Symbols (use Glyph)" '"(figure\.|dumbbell|bolt|leaf|flag\.checkered|moon|sportscourt|bicycle)[a-z0-9.]*"'
+check "Sparkles" '"(sparkles?|wand\.and\.[a-z.]+|party\.popper)[a-z0-9.]*"'
+
+python3 ../scripts/build-icons.py --check || fail=1
 exit $fail
