@@ -18,8 +18,8 @@ final class SessionSheetTests: XCTestCase {
         plan.phases[0].weeks[0].sessions[0].scheduledOn = LocalDay(iso: "2026-12-05")! // Saturday
         let session = plan.weeks[0].sessions[0]
         let options = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-03")!)
-        // Sunday first (later in the week), then the earlier free days from today on.
-        XCTAssertEqual(options.map(\.day.iso), ["2026-12-06", "2026-12-03", "2026-12-04"])
+        // Every free day from today on, in order.
+        XCTAssertEqual(options.map(\.day.iso), ["2026-12-03", "2026-12-04", "2026-12-06"])
         XCTAssertFalse(options.contains { $0.note == "next week" })
         let sunday = SessionSheetModel.moveOptions(for: session, plan: plan, today: LocalDay(iso: "2026-12-06")!)
         XCTAssertEqual(sunday.map(\.day.iso), ["2026-12-06"])
@@ -108,6 +108,14 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(session("Done").summary, "30 minutes · done")
         XCTAssertEqual(session("Done · 28 minutes").summary, "Done · 28 minutes")
         XCTAssertEqual(session("Skipped").summary, "Skipped")
+        XCTAssertTrue(session("Done · 28 minutes").isDone)
+        XCTAssertFalse(session("Part of it · 3 minutes").isDone, "part of a session gets no tick")
+    }
+
+    func testOnlyWallBallsThrowABall() {
+        for id in MoveLibrary.entries.keys where id != "wall_balls" {
+            XCTAssertNotEqual(MoveFigure.Move(exerciseID: id), .wallBall, id)
+        }
     }
 
     func testEveryStationHasAFigure() {

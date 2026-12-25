@@ -114,16 +114,6 @@ struct FeedCard: View {
     let item: FeedItem
     var showsAuthor = true
 
-    private var style: (String, Color, Color) {
-        switch item.trainingKind {
-        case .run: (TrainingKind.run.symbol, Palette.accent, Palette.blueTint)
-        case .strength: (TrainingKind.strength.symbol, Palette.teal, Palette.tealTint)
-        case .stations: (TrainingKind.stations.symbol, Palette.sim, Palette.simTint)
-        case .recovery: (TrainingKind.recovery.symbol, Palette.recovery, Palette.recoveryTint)
-        default: ("figure.mixed.cardio", Palette.recovery, Palette.recoveryTint)
-        }
-    }
-
     var body: some View {
         let mine = item.user.id == app.profile.me?.id
         HStack(spacing: Metrics.space3) {
@@ -131,16 +121,22 @@ struct FeedCard: View {
                 NavigationLink(value: item.user) {
                     ZStack(alignment: .bottomTrailing) {
                         PersonAvatar(person: item.user, size: 44)
-                        Image(systemName: style.0).font(Typo.caption).foregroundStyle(style.1)
-                            .frame(width: 20, height: 20).background(style.2, in: Circle())
-                            .overlay(Circle().stroke(Palette.card, lineWidth: 2))
-                            .offset(x: 4, y: 4)
+                        if let glyph = item.trainingKind?.glyph {
+                            GlyphView(glyph, size: 14).foregroundStyle(.white)
+                                .frame(width: 20, height: 20).background(glyph.tile, in: Circle())
+                                .overlay(Circle().stroke(Palette.card, lineWidth: 2))
+                                .offset(x: 4, y: 4)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(item.user.name)'s profile")
             } else {
-                IconTile(style.0, color: style.1, tint: style.2, size: 42)
+                if let kind = item.trainingKind {
+                    KindBadge(kind)
+                } else {
+                    IconTile(symbol: "heart.fill", color: Palette.tileRecovery)
+                }
             }
             VStack(alignment: .leading, spacing: Metrics.space2) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -273,9 +269,9 @@ struct ReactButton: View {
         Button { picking = true } label: {
             ZStack {
                 if let mine = state.myReaction {
-                    Text(mine.emoji).font(.system(size: 22)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
+                    Text(mine.emoji).font(.system(size: 17)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
-                    Image(systemName: "face.smiling").font(Typo.title)
+                    Image(systemName: "face.smiling").font(Typo.headline)
                         .foregroundStyle(Palette.accentText)
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: "plus").font(Typo.caption)
@@ -285,9 +281,10 @@ struct ReactButton: View {
                         }
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 32, height: 32)
             .background(state.myReaction == nil ? Palette.blueTint : Palette.accent.opacity(0.16), in: Circle())
-            .contentShape(Circle())
+            .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .animation(Motion.snappy, value: state.myReaction)

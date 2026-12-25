@@ -13,19 +13,19 @@ struct MainTabView: View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
             NavigationStack { TodayView() }
-                .tabItem { Label("Today", systemImage: "clock.fill") }
+                .tabItem { Label { Text("Today") } icon: { Glyph.today.tabImage } }
                 .tag(AppTab.today)
             NavigationStack { PlanView() }
-                .tabItem { Label("Plan", systemImage: "calendar") }
+                .tabItem { Label { Text("Plan") } icon: { Glyph.plan.tabImage } }
                 .tag(AppTab.plan)
             NavigationStack { ProgressTabView() }
-                .tabItem { Label("Progress", systemImage: "chart.bar.fill") }
+                .tabItem { Label { Text("Progress") } icon: { Glyph.progress.tabImage } }
                 .tag(AppTab.progress)
             NavigationStack { FriendsView() }
-                .tabItem { Label("Friends", systemImage: "person.2.fill") }
+                .tabItem { Label { Text("Friends") } icon: { Glyph.friends.tabImage } }
                 .tag(AppTab.friends)
             NavigationStack { ProfileView() }
-                .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
+                .tabItem { Label { Text("Profile") } icon: { Glyph.profile.tabImage } }
                 .tag(AppTab.profile)
         }
         .tint(Palette.accent)
@@ -111,9 +111,30 @@ struct Screen<Content: View, Trailing: View>: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.bottom, Metrics.space8)
         }
+        // Scrolled content passes under the page color, not the clock.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Palette.background, ignoresSafeAreaEdges: .top)
+        }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .toolbarHiddenIfAvailable()
+    }
+}
+
+/// The round button at the end of a tab's title. Every tab uses this one.
+struct HeaderIcon: View {
+    let symbol: String
+
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(Typo.subheadStrong)
+            .frame(width: 32, height: 32)
+            .foregroundStyle(Palette.accentText)
+            .background(Palette.blueTint, in: Circle())
+            .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+            .contentShape(Rectangle())
     }
 }
 
@@ -140,7 +161,6 @@ struct SectionTitle: View {
             Spacer()
             if let detail { Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
         }
-        .padding(.horizontal, Metrics.space1)
         .padding(.top, Metrics.space1)
     }
 }

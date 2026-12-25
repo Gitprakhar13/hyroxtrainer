@@ -31,7 +31,7 @@ struct CoachCard: View {
     private var offer: some View {
         Button { app.coach.showConsent = true } label: {
             HStack(spacing: Metrics.space3) {
-                IconTile("figure.run.circle.fill", color: Palette.accent, tint: Palette.blueTint)
+                IconTile(.coach)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Let your coach adapt your plan").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                     Text("Share a daily summary of sleep, heart rate variability and resting heart rate.")
@@ -224,7 +224,7 @@ struct SuggestionCard: View {
     private var symbol: String {
         switch suggestion.group {
         case .safety: "cross.case.fill"
-        case .goal: "flag.checkered"
+        case .goal: "stopwatch"
         case .adherence: "calendar.badge.clock"
         case .progress: "chart.line.uptrend.xyaxis"
         }
@@ -251,7 +251,7 @@ struct CoachConsentSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.space4) {
-                    IconTile("heart.text.square.fill", color: .white, tint: Palette.accent, size: 56)
+                    IconTile(symbol: "heart.fill", color: Palette.health, size: 48)
                     Text("Share health data with your coach").font(Typo.largeTitle)
                     Text(app.coach.termsChanged
                          ? "The terms changed since you agreed, so sharing is paused. Read what's new and choose again."
@@ -311,7 +311,7 @@ struct CoachConsentSheet: View {
                     }
                     .navigationTitle("Health Data Terms")
                     .navigationBarTitleDisplayModeInlineIfAvailable()
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showFull = false } } }
+                    .closeButton { showFull = false }
                 }
             }
         }

@@ -14,17 +14,6 @@ struct MoveCard: Identifiable, Equatable {
     /// How to do it in this session: "Conversational pace", "2 min easy jog between".
     var notes: String? = nil
     var metrics: [StepMetric] = []
-
-    /// A symbol for moves without a figure.
-    var symbol: String {
-        switch exerciseID {
-        case "bike": "figure.outdoor.cycle"
-        case "row": "figure.rower"
-        case "skierg": "figure.skiing.crosscountry"
-        case "mobility": "figure.flexibility"
-        default: kind.symbol
-        }
-    }
 }
 
 /// A day the session can move to, with a note for the tile.
@@ -59,9 +48,9 @@ struct SessionSheetModel: Identifiable, Equatable {
 
     var headerLine: String {
         var parts = [dayLabel]
-        if minutes > 0 { parts.append("\(minutes) minutes") }
+        if minutes > 0 { parts.append(counted(minutes, "minute")) }
         if let rpe { parts.append(Effort.label(rpe)) }
-        if !moves.isEmpty { parts.append("\(moves.count) move\(moves.count == 1 ? "" : "s")") }
+        if !moves.isEmpty { parts.append(counted(moves.count, "exercise")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -85,7 +74,7 @@ struct SessionSheet: View {
     /// Train Together, which invites them to it.
     var trainTogether: PlannedSession? = nil
     /// Where the sheet opens: Move and Skip on the Today card open it
-    /// straight to their picker; With a Friend straight to the invite.
+    /// straight to their picker; Invite straight to the invite.
     var initialMode: Mode = .actions
 
     enum Mode { case actions, move, skip, invite }
@@ -139,7 +128,7 @@ struct SessionSheet: View {
 
     private var header: some View {
         HStack(spacing: Metrics.space3) {
-            IconTile(model.kind.symbol, color: model.kind.color, tint: model.kind.tint, size: 48).popIn()
+            KindBadge(model.kind, size: 40).popIn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.headerLine).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 Text(model.title).font(Typo.title).lineLimit(2).minimumScaleFactor(0.85)
@@ -191,9 +180,9 @@ struct SessionSheet: View {
                     Button { mode = .skip } label: { Label("Skip", systemImage: "forward.fill") }
                         .buttonStyle(.outline)
                     if trainTogether != nil {
-                        Button { inviting = true } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
+                        Button { inviting = true } label: { Label("Invite", systemImage: "person.2.fill") }
                             .buttonStyle(.secondary)
-                            .accessibilityLabel("Train together")
+                            .accessibilityLabel("Invite a friend")
                             .accessibilityHint("Invite a training partner to this session")
                     }
                 }
@@ -317,7 +306,7 @@ extension SessionSheetModel {
     }
 
     /// Up to three free days in the session's own week, from today on and
-    /// before race day: later days first, then earlier ones. The server only
+    /// before race day, in order: later days first when there are more. The server only
     /// accepts moves inside the week, so the sheet never offers next week.
     static func moveOptions(for session: PlannedSession, plan: PlanTree, today: LocalDay = .today) -> [MoveOption] {
         guard let week = plan.week(for: session.scheduledOn),
@@ -328,7 +317,7 @@ extension SessionSheetModel {
             day != session.scheduledOn && day >= today && !taken.contains(day) && (race.map { day < $0 } ?? true)
         }
         let ordered = days.filter { $0 > session.scheduledOn } + days.filter { $0 < session.scheduledOn }
-        return ordered.prefix(3).map { day in
+        return ordered.prefix(3).sorted().map { day in
             MoveOption(day: day, note: taken.contains(day.adding(days: -1)) ? "rest day now" : "after rest")
         }
     }

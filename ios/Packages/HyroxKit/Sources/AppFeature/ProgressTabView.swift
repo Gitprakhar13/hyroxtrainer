@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Progress (B + C revamp, Prakhar 2026-12-06). Each card leads with what it
 /// means and what to do: race readiness (three pillars), this week in three
-/// lines, easy running, stations, fitness signal, streak, predicted finish,
-/// then badges, training partners and history. Pull down to refresh.
+/// lines, the latest workouts, easy running, stations, fitness signal,
+/// streak, then badges and training partners. Pull down to refresh.
 struct ProgressTabView: View {
     @Environment(AppModel.self) private var app
 
@@ -39,9 +39,9 @@ struct ProgressTabView: View {
         return Screen(title: "Progress", eyebrow: plan.name) {
             EmptyView()
         } content: {
-            ProgressCards(summary: summary, insights: insights)
+            ProgressCards(summary: summary, insights: insights,
+                          history: HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs))
             PartnersCard()
-            HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs)
         }
         .refreshable {
             await app.plans.refresh()
@@ -62,6 +62,7 @@ struct ProgressCards: View {
     let summary: ProgressSummary
     let insights: ProgressInsights
     var sample = false
+    var history: HistoryCard?
 
     var body: some View {
         // The hero is the answer: predicted finish (or this week) rolling in,
@@ -69,6 +70,7 @@ struct ProgressCards: View {
         ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
         ReadinessCard(summary: summary, insights: insights).riseIn(1)
         ThisWeekCard(lines: insights.lines).riseIn(2)
+        history
         EasyRunningCard(insights: insights, sample: sample).riseIn(3)
         StationsInsightCard(summary: summary, insights: insights).riseIn(4)
         FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
@@ -123,10 +125,13 @@ struct StationRadar: View {
 
     static let short = ["SkiErg", "Sled push", "Sled pull", "Burpees", "Row", "Carry", "Lunges", "Wall balls"]
     private let size = CGSize(width: 330, height: 290)
-    private let radius: CGFloat = 100
+    private let radius: CGFloat = 92
     /// Score 0.5 (twice as slow as goal) sits at the middle, 1.15 at the rim.
     private static let low = 0.5, high = 1.15
     static var goalLevel: Double { (1 - low) / (high - low) }
+
+    /// The labels beside the chart are wide, so they sit further out.
+    static func labelGap(_ i: Int) -> CGFloat { i == 2 || i == 6 ? 40 : i % 2 == 0 ? 20 : 30 }
 
     static func level(_ score: Double?) -> Double {
         guard let score else { return 0.04 }
@@ -168,7 +173,7 @@ struct StationRadar: View {
                     .opacity(shown ? 1 : 0)
                     .accessibilityHidden(true)
 
-                let l = RadarPolygon.point(s.index, count: 8, radius: radius + (s.index % 2 == 0 ? 20 : 30), center: center)
+                let l = RadarPolygon.point(s.index, count: 8, radius: radius + Self.labelGap(s.index), center: center)
                 Button { onSelect(s.index) } label: {
                     Text(Self.short[safe: s.index] ?? s.name)
                         .font(Typo.caption)
@@ -238,9 +243,7 @@ struct StationDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                Text("\(station.index + 1)").font(Typo.headline).foregroundStyle(Palette.onAccent)
-                    .frame(width: 40, height: 40)
-                    .background(Palette.stations[station.index], in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+                IconTile(Glyph.stations[station.index], size: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
                         Text("Biggest gap").font(Typo.caption).foregroundStyle(Palette.sim)
@@ -329,30 +332,37 @@ struct FlowLayout: Layout {
 
 // MARK: - Badges
 
+private struct BadgeTile: View {
+    let badge: ProgressSummary.Badge
+
+    var body: some View {
+        if !badge.earned {
+            IconTile(symbol: "lock.fill", color: Palette.rest, size: 40, quiet: true)
+        } else {
+            switch badge.id {
+            case "first": IconTile(.run, size: 40)
+            case "stations": IconTile(.racePrep, size: 40)
+            case "streak": IconTile(.plan, size: 40)
+            case "phase": IconTile(symbol: "star.fill", color: Palette.tileRecovery, size: 40)
+            default: IconTile(symbol: "trophy.fill", color: Palette.tileStrength, size: 40)
+            }
+        }
+    }
+}
+
 struct BadgesCard: View {
     let badges: [ProgressSummary.Badge]
-    private let colors: [(Color, Color)] = [
-        (Palette.accent, Palette.blueTint), (Palette.teal, Palette.tealTint), (Palette.sim, Palette.simTint),
-        (Palette.green, Palette.greenTint), (Palette.recovery, Palette.recoveryTint),
-    ]
-
     var body: some View {
         SectionCard(title: "Badges", detail: "\(badges.filter(\.earned).count) of \(badges.count)") {
             HStack(alignment: .top, spacing: Metrics.space1) {
                 ForEach(Array(badges.enumerated()), id: \.element.id) { i, badge in
-                    let (color, tint) = colors[i % colors.count]
                     VStack(spacing: Metrics.space2) {
-                        Image(systemName: badge.earned ? badge.symbol : "lock.fill")
-                            .font(Typo.title)
-                            .foregroundStyle(badge.earned ? color : Palette.rest)
-                            .frame(width: 46, height: 46)
-                            .background(badge.earned ? tint : Palette.restTint, in: Circle())
+                        BadgeTile(badge: badge)
                         Text(badge.title)
                             .font(Typo.caption)
                             .foregroundStyle(badge.earned ? Palette.textPrimary : Palette.textSecondary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity)
                     .popIn(delay: 0.3 + Double(i) * 0.05)
@@ -396,34 +406,36 @@ struct PartnersCard: View {
 
 // MARK: - History
 
-/// Every logged workout, newest first. Shows the latest few until expanded.
+/// Every logged workout, newest first. Shows the latest three until
+/// expanded. A tap opens one in place.
 struct HistoryCard: View {
     let plan: PlanTree?
     let logs: [WorkoutLog]
     var pending: [PlanStore.PendingLog] = []
     @Environment(AppModel.self) private var app
     @State private var expanded = false
+    @State private var opened: UUID?
 
     var body: some View {
         SectionCard(title: "History",
-                    detail: logs.isEmpty ? nil : "\(logs.filter { $0.status != .skipped }.count) workouts") {
+                    detail: logs.isEmpty ? nil : counted(logs.filter { $0.status != .skipped }.count, "workout")) {
             if waiting > 0 {
                 Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
             ForEach(pending.filter { $0.problem != nil }, id: \.key) { refused($0) }
             if logs.isEmpty {
                 HStack(spacing: Metrics.space3) {
-                    IconTile("clock.arrow.circlepath", color: Palette.accent, tint: Palette.blueTint)
+                    IconTile(symbol: "clock.arrow.circlepath", color: Palette.tileRun)
                     Text("Workouts you log show up here. Start today's session from Today.")
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
             } else {
                 LazyVStack(spacing: Metrics.space3) {
-                    ForEach(Array(logs.prefix(expanded ? logs.count : 5).enumerated()), id: \.element.id) { i, log in
+                    ForEach(Array(logs.prefix(expanded ? logs.count : Self.latest).enumerated()), id: \.element.id) { i, log in
                         row(log).riseIn(min(i, 10))
                     }
                 }
-                if expanded || logs.count <= 5, !app.plans.reachedFirstWorkout {
+                if expanded || logs.count <= Self.latest, !app.plans.reachedFirstWorkout {
                     Button(app.plans.isLoadingOlder ? "Loading" : "Show Older Workouts") {
                         expanded = true
                         Task { await app.plans.loadOlderHistory() }
@@ -432,7 +444,7 @@ struct HistoryCard: View {
                     .foregroundStyle(Palette.accentText)
                     .disabled(app.plans.isLoadingOlder)
                 }
-                if logs.count > 5 {
+                if logs.count > Self.latest {
                     Button(expanded ? "Show Less" : "Show All") {
                         withAnimation(Motion.smooth) { expanded.toggle() }
                     }
@@ -441,8 +453,10 @@ struct HistoryCard: View {
                 }
             }
         }
-        .riseIn(delay: 0.3)
+        .riseIn(delay: 0.12)
     }
+
+    private static let latest = 3
 
     private var waiting: Int { pending.filter { $0.problem == nil }.count }
 
@@ -460,27 +474,68 @@ struct HistoryCard: View {
     private func row(_ log: WorkoutLog) -> some View {
         let session = plan?.weeks.flatMap(\.sessions).first { $0.id == log.sessionId }
         let kind = session?.kind ?? TrainingKind(rawValue: log.kind) ?? .run
-        return HStack(spacing: Metrics.space3) {
-            KindBadge(kind)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session?.title ?? kind.label).font(Typo.headline)
-                Text(subtitle(log)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+        let isOpen = opened == log.id
+        return VStack(alignment: .leading, spacing: Metrics.space3) {
+            Button {
+                withAnimation(Motion.smooth) { opened = isOpen ? nil : log.id }
+            } label: {
+                HStack(spacing: Metrics.space3) {
+                    KindBadge(kind)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session?.title ?? kind.label).font(Typo.headline)
+                        Text(subtitle(log)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                    Spacer(minLength: 4)
+                    if log.status == .completed {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
+                            .accessibilityLabel("Done")
+                    }
+                    Image(systemName: "chevron.down").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 4)
-            if log.status == .completed {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
-                    .accessibilityLabel("Done")
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(isOpen ? "Closes the details" : "Shows the details")
+            .accessibilityIdentifier("historyRow")
+            if isOpen { details(log, session: session).transition(.opacity) }
+        }
+    }
+
+    private func details(_ log: WorkoutLog, session: PlannedSession?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            fact("Finished", log.completedAt.formatted(date: .complete, time: .shortened))
+            if let minutes = log.durationMinutes {
+                fact("Time", session.map { "\(counted(minutes, "minute")), \($0.targetMinutes) planned" } ?? counted(minutes, "minute"))
+            }
+            if let level = log.rpe { fact("Effort", "\(Effort.word(level)), \(level) of 10") }
+            if log.painFlag { fact("Pain", "You noted pain or an injury") }
+            if let notes = log.notes, !notes.isEmpty { fact("Note", notes) }
+            if let blocks = session?.blocks, !blocks.isEmpty {
+                fact("Planned", blocks.map(\.label).joined(separator: ", "))
             }
         }
+        .padding(Metrics.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tileBackground()
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.space3) {
+            Text(name).foregroundStyle(Palette.textSecondary).frame(width: 64, alignment: .leading)
+            Text(value)
+        }
+        .font(Typo.caption)
         .accessibilityElement(children: .combine)
     }
 
+    /// "Thu, Dec 24 · 45 minutes": the rest opens on tap.
     private func subtitle(_ log: WorkoutLog) -> String {
         var parts = [log.completedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())]
         if log.status != .completed { parts.append(log.status.label) }
-        if let m = log.durationMinutes { parts.append("\(m) minutes") }
-        if let rpe = log.rpe { parts.append(Effort.short(rpe)) }
-        if log.painFlag { parts.append("pain noted") }
+        if let m = log.durationMinutes { parts.append(counted(m, "minute")) }
         return parts.joined(separator: " · ")
     }
 }

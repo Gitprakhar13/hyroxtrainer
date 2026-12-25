@@ -46,7 +46,6 @@ public struct ProgressSummary: Equatable, Sendable {
     public struct Badge: Equatable, Sendable, Identifiable {
         public var id: String
         public var title: String
-        public var symbol: String
         public var earned: Bool
     }
 
@@ -277,11 +276,11 @@ public extension ProgressSummary {
     static func makeBadges(anyWorkout: Bool, anyStations: Bool, streak: Int, phaseName: String,
                            phaseDone: Bool, allStations: Bool) -> [Badge] {
         [
-            Badge(id: "first", title: "First workout", symbol: "figure.run", earned: anyWorkout),
-            Badge(id: "stations", title: "First station day", symbol: "flag.checkered", earned: anyStations),
-            Badge(id: "streak", title: "4-week streak", symbol: "calendar", earned: streak >= 4),
-            Badge(id: "phase", title: "\(phaseName) complete", symbol: "star.fill", earned: phaseDone),
-            Badge(id: "allStations", title: "All 8 on pace", symbol: "trophy.fill", earned: allStations),
+            Badge(id: "first", title: "First workout", earned: anyWorkout),
+            Badge(id: "stations", title: "Station day", earned: anyStations),
+            Badge(id: "streak", title: "4-week streak", earned: streak >= 4),
+            Badge(id: "phase", title: "\(phaseName) complete", earned: phaseDone),
+            Badge(id: "allStations", title: "All 8 on pace", earned: allStations),
         ]
     }
 

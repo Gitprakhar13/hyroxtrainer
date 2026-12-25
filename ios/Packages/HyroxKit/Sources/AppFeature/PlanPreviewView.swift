@@ -83,7 +83,7 @@ struct PlanPreviewView: View {
                     ForEach(weeks) { week in
                         VStack(spacing: Metrics.rowSpacing) {
                             if week.isDeload {
-                                Label("Lighter week to absorb the training", systemImage: "leaf.fill")
+                                Label("Lighter week to absorb the training", systemImage: "arrow.down.right")
                                     .font(Typo.caption).foregroundStyle(Palette.tealText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -223,12 +223,7 @@ struct WeekBars: View {
                 Capsule()
                     .fill(Palette.phase(phase?.type ?? "base"))
                     .opacity(past ? 1 : 0.28)
-                    .frame(height: 10)
-                    .overlay {
-                        if week == shown {
-                            Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
-                        }
-                    }
+                    .frame(height: week == shown ? 16 : 8)
                     .animation(Motion.snappy, value: shown)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -359,10 +354,41 @@ struct SessionRowView: View {
         HStack(alignment: lines.isEmpty ? .center : .top, spacing: Metrics.space3) {
             KindBadge(kind)
             VStack(alignment: .leading, spacing: Metrics.space1) {
-                Text(title).font(Typo.headline)
-                    .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
-                    .strikethrough(isSkipped)
-                    .fixedSize(horizontal: false, vertical: true)
+                // The badge shares the title's line only, so the text below
+                // has the whole width.
+                HStack(alignment: .top, spacing: Metrics.space2) {
+                    Text(title).font(Typo.headline)
+                        .foregroundStyle(kind == .rest || isSkipped ? Palette.textSecondary : Palette.textPrimary)
+                        .strikethrough(isSkipped)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: Metrics.space2) {
+                        if badge != nil || (isKey && (isDone || isToday)) {
+                            // Top-right corner: the star sits just left of the day badge.
+                            HStack(spacing: Metrics.space2) {
+                                if isKey { star }
+                                if let badge {
+                                    Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
+                                         background: isDone ? Palette.greenTint : Palette.blueTint)
+                                        .fixedSize()
+                                        .accessibilitySortPriority(1)  // read before the title
+                                }
+                            }
+                        }
+                        if isDone {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(Typo.title)
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Palette.green)
+                                .popIn(delay: 0.3)
+                                .accessibilityLabel("Done")
+                        } else if isToday {
+                            Pill("Today", foreground: Palette.onAccent, background: Palette.accent)
+                        } else if isKey, badge == nil {
+                            star
+                        }
+                    }
+                }
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !lines.isEmpty {
@@ -371,40 +397,13 @@ struct SessionRowView: View {
                             HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
                                 Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                                Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : "  \(line.detail)").foregroundStyle(Palette.textSecondary))")
+                                Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : " · \(line.detail)").foregroundStyle(Palette.textSecondary))")
                                     .font(Typo.subhead)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
                     .padding(.top, Metrics.space2)
-                }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: Metrics.space2) {
-                if badge != nil || (isKey && (isDone || isToday)) {
-                    // Top-right corner: the star sits just left of the day badge.
-                    HStack(spacing: Metrics.space2) {
-                        if isKey { star }
-                        if let badge {
-                            Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
-                                 background: isDone ? Palette.greenTint : Palette.blueTint)
-                                .fixedSize()
-                                .accessibilitySortPriority(1)  // read before the title
-                        }
-                    }
-                }
-                if isDone {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(Typo.title)
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Palette.green)
-                        .popIn(delay: 0.3)
-                        .accessibilityLabel("Done")
-                } else if isToday {
-                    Pill("Today", foreground: Palette.onAccent, background: Palette.accent)
-                } else if isKey, badge == nil {
-                    star
                 }
             }
         }

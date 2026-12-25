@@ -17,7 +17,7 @@ struct AIAgreementView: View {
     var body: some View {
         VStack(spacing: Metrics.space4) {
             Spacer(minLength: 0)
-            IconTile("sparkles", color: .white, tint: Palette.accent, size: 56)
+            IconTile(.coach, size: 48)
             Text("Meet your AI coach").font(Typo.title)
             Text(AITerms.line)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary)
@@ -58,7 +58,7 @@ struct AIAgreementView: View {
                 }
                 .navigationTitle("AI Terms")
                 .navigationBarTitleDisplayModeInlineIfAvailable()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showTerms = false } } }
+                .closeButton { showTerms = false }
             }
         }
     }
@@ -78,7 +78,10 @@ struct AIConsentSheet: View {
             dismiss()
             onAnswer()
         }
-        .presentationDetents([.medium, .large])
+        // Room for the grab handle above the icon.
+        .padding(.top, Metrics.space4)
+        .presentationDetents([.fraction(0.65), .large])
+        .presentationBackground(Palette.background)
         .presentationDragIndicator(.visible)
     }
 }

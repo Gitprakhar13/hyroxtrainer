@@ -50,7 +50,7 @@ struct ReadinessCard: View {
         Card {
             VStack(alignment: .leading, spacing: Metrics.space4) {
                 HStack(spacing: Metrics.space4) {
-                    ring.frame(width: 88, height: 88)
+                    ring.frame(width: 80, height: 80)
                     VStack(alignment: .leading, spacing: Metrics.space1) {
                         Text(caption).font(Typo.caption).foregroundStyle(Palette.accentText)
                         Text(insights.headline).font(Typo.title).fixedSize(horizontal: false, vertical: true)
@@ -93,13 +93,16 @@ struct ReadinessCard: View {
         return "Race readiness"
     }
 
+    private let ringLine: CGFloat = 9
+
     private var ring: some View {
         ZStack {
-            Circle().stroke(Palette.fill, lineWidth: 11)
+            Circle().stroke(Palette.fill, lineWidth: ringLine).padding(ringLine / 2)
             Circle()
                 .trim(from: 0, to: drawn ? max(0.02, planFraction) : 0)
-                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 11, lineCap: .round))
+                .stroke(Palette.accent, style: StrokeStyle(lineWidth: ringLine, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .padding(ringLine / 2)
             VStack(spacing: 0) {
                 if let n = summary.planWeek, summary.planWeeks > 0 {
                     Text("\(n)/\(summary.planWeeks)").font(Typo.headline).monospacedDigit()
@@ -227,7 +230,7 @@ struct ConnectHealthRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                IconTile("heart.fill", color: Palette.recovery, tint: Palette.recoveryTint)
+                IconTile(symbol: "heart.fill", color: Palette.health)
                 Text("Connect Apple Health to see how easy your runs are and how your engine is changing.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -325,9 +328,15 @@ struct StationsInsightCard: View {
             }
             if current == .practice {
                 Text(insights.practiceCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
-                PracticeRadar(practice: insights.practice).frame(maxWidth: .infinity)
+                // A chart of nothing is just a big empty shape, so the eight
+                // stations stand in a row until one is practised.
+                if insights.practice.contains(where: { $0.sessions > 0 }) {
+                    PracticeRadar(practice: insights.practice).frame(maxWidth: .infinity)
+                } else {
+                    StationRow()
+                }
                 if !summary.hasStationData {
-                    Text("Add a 5 km time below and this card can also show estimated time per station against your goal.")
+                    Text("Add your 5 km time at the top of this page and this card can also show estimated time per station against your goal.")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -350,6 +359,20 @@ struct StationsInsightCard: View {
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
         }
+    }
+}
+
+/// The eight stations in race order, before any has been practised.
+private struct StationRow: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Glyph.stations, id: \.self) { glyph in
+                IconTile(glyph, size: 32, quiet: true).frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Station practice")
+        .accessibilityValue("None of the eight stations yet")
     }
 }
 
@@ -382,7 +405,7 @@ struct PracticeRadar: View {
             .position(center)
 
             ForEach(practice) { p in
-                let l = RadarPolygon.point(p.index, count: 8, radius: radius + (p.index % 2 == 0 ? 18 : 28), center: center)
+                let l = RadarPolygon.point(p.index, count: 8, radius: radius + StationRadar.labelGap(p.index), center: center)
                 Text(p.sessions > 0 ? "\(StationRadar.short[p.index]) · \(p.sessions)" : StationRadar.short[p.index])
                     .font(Typo.caption)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -441,7 +464,7 @@ struct ProgressHeroCard: View {
         HeroCard {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 if let predicted = summary.predictedSeconds {
-                    HeroChip("Predicted finish", symbol: "flag.checkered")
+                    HeroChip("Predicted finish", symbol: "stopwatch")
                     HeroNumber(RaceTime.format(predicted))
                     if let goal = summary.goalSeconds {
                         Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
@@ -464,7 +487,7 @@ struct ProgressHeroCard: View {
                         .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !insights.bars.isEmpty { bars }
+                if insights.bars.contains(where: { $0.done > 0 }) { bars }
                 if !sample {
                     Button(summary.predictedSeconds == nil ? "Enter 5 km Time" : "Update 5 km Time") { entering = true }
                         .buttonStyle(summary.predictedSeconds == nil ? OnHeroButtonStyle() : OnHeroButtonStyle(secondary: true))
@@ -478,6 +501,8 @@ struct ProgressHeroCard: View {
         .sheet(isPresented: $entering) { FiveKSheet(current: insights.fiveKmSeconds) }
     }
 
+    private let barHeight: CGFloat = 32
+
     /// One bar per week: white for sessions done, the deep blue track for the
     /// week's plan. Bars rise one after another.
     private var bars: some View {
@@ -489,10 +514,10 @@ struct ProgressHeroCard: View {
                             .fill(Palette.heroDeep)
                         RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
                             .fill(Palette.onHero)
-                            .frame(height: 72 * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
+                            .frame(height: barHeight * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
                             .animation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2 + Double(i) * 0.03), value: drawn)
                     }
-                    .frame(height: 72)
+                    .frame(height: barHeight)
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Week \(bar.number)")

@@ -9,6 +9,8 @@ public enum Motivation {
         public var isToday: Bool
         public var isPast: Bool
         public var isDone: Bool
+        /// Logged as part of the session.
+        public var isPartial: Bool
         public var doneThisWeek: Int
         public var dueThisWeek: Int
         public var weekNumber: Int
@@ -18,7 +20,7 @@ public enum Motivation {
         /// Picks between phrasings so the same day reads the same each time.
         public var seed: Int
 
-        public init(kind: TrainingKind, isKey: Bool = false, isToday: Bool, isPast: Bool, isDone: Bool,
+        public init(kind: TrainingKind, isKey: Bool = false, isToday: Bool, isPast: Bool, isDone: Bool, isPartial: Bool = false,
                     doneThisWeek: Int, dueThisWeek: Int, weekNumber: Int, totalWeeks: Int,
                     isLighterWeek: Bool = false, daysToRace: Int? = nil, seed: Int = 0) {
             self.kind = kind
@@ -26,6 +28,7 @@ public enum Motivation {
             self.isToday = isToday
             self.isPast = isPast
             self.isDone = isDone
+            self.isPartial = isPartial
             self.doneThisWeek = doneThisWeek
             self.dueThisWeek = dueThisWeek
             self.weekNumber = weekNumber
@@ -46,6 +49,7 @@ public enum Motivation {
                 "That one counts. Consistency beats any single big day.",
             ])
         }
+        if c.isPartial { return "You did part of it, and that still helps. Pick it up again next session." }
         if c.isPast {
             return c.kind == .rest
                 ? "Rest taken. Your legs thank you."

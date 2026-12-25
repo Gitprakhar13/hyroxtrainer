@@ -31,7 +31,7 @@ struct WorkoutView: View {
     var body: some View {
         ZStack {
             if let minutes = finishedMinutes {
-                WorkoutSummary(plan: plan, minutes: minutes, results: run.clock.results, onClose: onClose)
+                WorkoutSummary(plan: plan, minutes: minutes, results: run.clock.results, partsDone: partsDone, onClose: onClose)
                     .transition(.opacity)
             } else {
                 live.transition(.opacity)
@@ -203,6 +203,15 @@ struct WorkoutView: View {
         run.togglePause()
     }
 
+    /// Exercises seen through to their last step, or all of them once the
+    /// workout ran to its end.
+    private var partsDone: Int {
+        guard run.clock.splits.last?.completed == false else { return plan.parts.count }
+        return plan.parts.indices.filter { part in
+            plan.steps.last { $0.part == part && $0.isPartOfExercise }.map { $0.id < current } ?? false
+        }.count
+    }
+
     private func finish(completed: Bool = true) {
         guard finishedMinutes == nil else { return }
         run.finish(completed: completed)
@@ -292,17 +301,17 @@ private struct WorkoutSummary: View {
     let plan: WorkoutPlan
     let minutes: Int
     let results: [BlockResult]
+    /// How many exercises were finished. Fewer than planned when ended early.
+    let partsDone: Int
     var onClose: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var feel = 1
+    @State private var feel = Feel.justRight
     @State private var pain = false
     @State private var saving = false
     @State private var shown = false
     @State private var saved = 0
-
-    private let feels = [("Easy", 4), ("Just right", 6), ("Hard", 8)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -328,17 +337,7 @@ private struct WorkoutSummary: View {
             Card {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
                     Text("How did it feel?").font(Typo.headline)
-                    HStack(spacing: Metrics.space2) {
-                        ForEach(feels.indices, id: \.self) { i in
-                            Button(feels[i].0) { withAnimation(Motion.snappy) { feel = i } }
-                                .font(Typo.subheadStrong)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(feel == i ? Palette.accentText : Palette.textPrimary)
-                                .background(feel == i ? Palette.blueTint : Palette.card, in: Capsule())
-                                .overlay(Capsule().stroke(feel == i ? Palette.accent : Palette.fill, lineWidth: 2))
-                                .accessibilityAddTraits(feel == i ? .isSelected : [])
-                        }
-                    }
+                    FeelPicker(feel: $feel)
                     Button(pain ? "Pain noted. Your check-in will suggest easing off." : "Something hurt? Tell us") {
                         pain.toggle()
                     }
@@ -378,15 +377,20 @@ private struct WorkoutSummary: View {
         .onAppear { shown = true }
     }
 
+    /// Ended before the last exercise: said so, and saved as part of it.
+    private var isPartial: Bool { partsDone < plan.parts.count }
+
     /// The cards to swipe through.
     private var cards: [ShareCard.Model] {
-        let onPlan = minutes <= plan.targetMinutes + 5
+        let onPlan = !isPartial && minutes <= plan.targetMinutes + 5
+        let over = minutes > plan.targetMinutes + 5
         var out = [ShareCard.Model(
-            id: "workout", chip: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)), word: "DONE",
+            id: "workout", chip: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)), word: isPartial ? "PART DONE" : "DONE",
             number: "\(minutes)", unit: minutes == 1 ? "minute" : "minutes", detail: plan.title,
-            stats: [("\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises"),
-                    (onPlan ? "On plan" : "+\(minutes - plan.targetMinutes)",
-                     onPlan ? "\(plan.targetMinutes) minutes planned" : "minutes over plan")])]
+            stats: [(isPartial ? "\(partsDone) of \(plan.parts.count)" : "\(plan.parts.count)",
+                     plan.parts.count == 1 ? "exercise" : "exercises"),
+                    over ? ("+\(minutes - plan.targetMinutes)", "minutes over plan")
+                         : (onPlan ? "On plan" : "\(plan.targetMinutes)", onPlan ? "\(plan.targetMinutes) minutes planned" : "minutes planned")])]
         if let week = weekLine {
             out.append(ShareCard.Model(id: "week", chip: "This week", word: week.done >= week.due ? "WEEK DONE" : "KEEP GOING",
                                        number: "\(week.done)", unit: "of \(week.due) sessions",
@@ -417,14 +421,14 @@ private struct WorkoutSummary: View {
         let renderer = ImageRenderer(content: ShareCard(card: cards[0], animated: false).frame(width: 360))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
-        return Image(systemName: "figure.run")
+        return Image(systemName: "photo")
     }
 
     private func save() {
         guard let session = plan.session else { onClose(); return }
         saving = true
-        let request = CreateLogRequest(sessionId: session.id, status: .completed, durationMinutes: minutes,
-                                       rpe: feels[feel].1, painFlag: pain, notes: "", blockResults: results)
+        let request = CreateLogRequest(sessionId: session.id, status: isPartial ? .partial : .completed, durationMinutes: minutes,
+                                       rpe: feel.effort, painFlag: pain, notes: "", blockResults: results)
         Task {
             let ok = await app.plans.log(request)
             saving = false

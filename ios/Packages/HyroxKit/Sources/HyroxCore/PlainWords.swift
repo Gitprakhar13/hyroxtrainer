@@ -37,6 +37,11 @@ public enum Effort {
     }
 }
 
+/// "1 minute", "45 minutes".
+public func counted(_ n: Int, _ noun: String) -> String {
+    "\(n) \(noun)\(n == 1 ? "" : "s")"
+}
+
 /// Rewrites short forms in text the server or the coach wrote ("RPE 4",
 /// "resting HR", "HRV", "90 s", "5:30/km") into plain words for display.
 /// Only for showing text: the workout timer still reads the raw notes.

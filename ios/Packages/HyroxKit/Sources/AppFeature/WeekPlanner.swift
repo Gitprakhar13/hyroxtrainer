@@ -18,7 +18,7 @@ struct DayPlan: Identifiable, Equatable {
     var motivation: String
 
     var kind: TrainingKind { sessions.first?.kind ?? .rest }
-    var done: Bool { !sessions.isEmpty && sessions.allSatisfy { $0.status != nil && !$0.isSkipped } }
+    var done: Bool { !sessions.isEmpty && sessions.allSatisfy(\.isDone) }
     var title: String { sessions.first?.title ?? "Rest" }
 }
 
@@ -43,10 +43,14 @@ struct DaySession: Identifiable, Equatable {
 
     var isSkipped: Bool { status?.hasPrefix("Skipped") ?? false }
 
+    /// Ended early or logged as part of it: counted, but not ticked off.
+    var isPartial: Bool { status?.hasPrefix(LogStatus.partial.label) ?? false }
+    var isDone: Bool { status != nil && !isSkipped && !isPartial }
+
     /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
     var summary: String {
         if isSkipped { return "Skipped" }
-        var parts = minutes > 0 ? ["\(minutes) minutes"] : []
+        var parts = minutes > 0 ? [counted(minutes, "minute")] : []
         if let status {
             // What was logged already has its own minutes.
             guard status == "Done" else { return status }
@@ -257,13 +261,7 @@ struct SessionSteps: View {
                 MoveFigure(move, size: size)
                     .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
             } else {
-                Image(systemName: MoveCard(id: step.id, name: step.name, amount: step.amount,
-                                           exerciseID: step.exerciseID, kind: step.kind).symbol)
-                    .font(Typo.title)
-                    .foregroundStyle(step.kind.color)
-                    .frame(width: size, height: size)
-                    .background(step.kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
-                    .accessibilityHidden(true)
+                IconTile(Glyph(exerciseID: step.exerciseID) ?? step.kind.glyph, size: size)
             }
         }
     }
@@ -274,7 +272,7 @@ struct SessionSteps: View {
     }
 }
 
-/// Move, Skip and With a Friend under a session: small secondary capsules.
+/// Move, Skip and Invite under a session: small secondary capsules.
 struct SessionActions: View {
     var canInvite = false
     var onAction: (SessionSheet.Mode) -> Void
@@ -284,7 +282,8 @@ struct SessionActions: View {
             Button { onAction(.move) } label: { Label("Move", systemImage: "calendar") }
             Button { onAction(.skip) } label: { Label("Skip", systemImage: "forward.fill") }
             if canInvite {
-                Button { onAction(.invite) } label: { Label("With a Friend", systemImage: "figure.2.arms.open") }
+                Button { onAction(.invite) } label: { Label("Invite", systemImage: "person.2.fill") }
+                    .accessibilityLabel("Invite a friend")
                     .accessibilityHint("Invite a training partner to this session")
             }
         }
@@ -333,7 +332,7 @@ struct WeekPlanner: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
     var onLog: ((String) -> Void)? = nil
-    /// Move, Skip or With a Friend for a session.
+    /// Move, Skip or Invite for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
     /// Start Workout on the hero scrolled off the top, or came back.
@@ -387,22 +386,13 @@ struct WeekPlanner: View {
             VStack(spacing: Metrics.space2) {
                 Text(day.letter).font(Typo.caption)
                     .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-                Image(systemName: day.done ? "checkmark" : day.kind.symbol)
-                    .font(Typo.subheadStrong)
-                    .foregroundStyle(day.done ? Palette.onAccent : day.kind.color)
-                    .frame(width: 36, height: 36)
-                    .background {
-                        // A finished day is a solid green tile with a check, so
-                        // the week reads like a progress bar.
-                        if day.done {
-                            RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(Celebrate.gradient)
-                        } else {
-                            RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(day.kind.tint)
-                        }
-                    }
-                    .overlay(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous)
+                // A finished day is a green tile with a check, so the week
+                // reads like a progress bar.
+                KindBadge(day.kind, done: day.done)
+                    .overlay(RoundedRectangle(cornerRadius: Metrics.tileRadius + 2, style: .continuous)
                         .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
-                                lineWidth: isSelected ? 2.5 : 1.5))
+                                lineWidth: 2)
+                        .padding(-3))
                     .scaleEffect(isSelected ? 1.06 : 1)
                     .popIn(delay: Double(i) * Motion.stagger)
             }
@@ -466,7 +456,7 @@ struct WeekPlanner: View {
     }
 
     /// Under the hero: every exercise in full, why it's in the plan, log and
-    /// Move, Skip, With a Friend.
+    /// Move, Skip, Invite.
     private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
         Card(padding: 0) {
             VStack(alignment: .leading, spacing: Metrics.space3) {
@@ -512,7 +502,7 @@ struct WeekPlanner: View {
 
                 if day.sessions.isEmpty {
                     HStack(spacing: Metrics.space3) {
-                        IconTile(TrainingKind.rest.symbol, color: TrainingKind.rest.color, tint: TrainingKind.rest.tint)
+                        KindBadge(.rest)
                         Text("Rest day").font(Typo.headline)
                     }
                 }
@@ -559,12 +549,7 @@ struct SessionHeader: View {
 
     var body: some View {
         HStack(spacing: Metrics.space3) {
-            Image(systemName: kind.symbol)
-                .font(Typo.title)
-                .foregroundStyle(kind.color)
-                .frame(width: 44, height: 44)
-                .background(kind.tint, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
-                .accessibilityHidden(true)
+            KindBadge(kind, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Typo.title)
                     .fixedSize(horizontal: false, vertical: true)
@@ -577,17 +562,10 @@ struct SessionHeader: View {
 
     private var meta: String {
         var parts = [kind.label]
-        if minutes > 0 { parts.append("\(minutes) minutes") }
+        if minutes > 0 { parts.append(counted(minutes, "minute")) }
         if exercises > 1 { parts.append("\(exercises) exercises") }
         return parts.joined(separator: " · ")
     }
-}
-
-// MARK: - Celebrating done work
-
-enum Celebrate {
-    /// Finished work is solid green (success), always with a check.
-    static let gradient = Palette.success
 }
 
 /// What was logged, right under the session title: "Done · 30 min ·
@@ -597,13 +575,14 @@ struct DoneBanner: View {
     let status: String
 
     private var skipped: Bool { status.hasPrefix("Skipped") }
+    private var partial: Bool { status.hasPrefix(LogStatus.partial.label) }
 
     var body: some View {
-        Label(status, systemImage: skipped ? "forward.fill" : "checkmark.circle.fill")
+        Label(status, systemImage: skipped ? "forward.fill" : partial ? "circle.lefthalf.filled" : "checkmark.circle.fill")
             .font(Typo.subhead)
-            .foregroundStyle(skipped ? Palette.textSecondary : Palette.greenText)
+            .foregroundStyle(skipped || partial ? Palette.textSecondary : Palette.greenText)
             .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
-            .background(skipped ? Palette.fill : Palette.greenTint, in: Capsule())
+            .background(skipped || partial ? Palette.fill : Palette.greenTint, in: Capsule())
     }
 }
 

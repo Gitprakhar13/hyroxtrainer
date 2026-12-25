@@ -149,7 +149,7 @@ private struct AIAvatarButton: View {
     var body: some View {
         if supported {
             Button { showing = true } label: {
-                Label("Create with Apple Intelligence", systemImage: "sparkles").font(Typo.headline)
+                Label("Create with Apple Intelligence", systemImage: "photo.badge.plus").font(Typo.headline)
             }
             .buttonStyle(.borderless)
             .sheet(isPresented: $showing) { AIAvatarSheet(art: art, onPick: onPick) }

@@ -183,7 +183,7 @@ final class UserStoryUITests: XCTestCase {
         row.tap()
         button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
-        XCTAssertFalse(buttonContaining("next week").waitForExistence(timeout: 2), "never offers a next-week day")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "next week")).firstMatch.waitForExistence(timeout: 2), "never offers a next-week day")
     }
 
     // MARK: TODAY: the week strip and its drop card
@@ -218,7 +218,7 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 8))
         line.tap()
         button("I'm In").tap()
-        XCTAssertTrue(button("I'm In").waitForNonExistence(timeout: 5), "answering closes the sheet")
+        XCTAssertTrue(app.buttons["I'm In"].waitForNonExistence(timeout: 5), "answering closes the sheet")
     }
 
     func testStartAndFinishAWorkoutLogsIt() {
@@ -227,10 +227,20 @@ final class UserStoryUITests: XCTestCase {
         buttonContaining("Start Workout").tap()
         button("End workout").tap()
         button("Finish and Log It").tap()
-        XCTAssertTrue(text("Workout done!").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("PART DONE").waitForExistence(timeout: 5), "ended on the first exercise, so it says so")
         button("Save Workout").tap()
-        XCTAssertTrue(text("Done").waitForExistence(timeout: 8), "today's session shows as done")
+        XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8), "today's session shows what was logged")
         XCTAssertFalse(buttonContaining("Start Workout").exists, "a done session can't be started again")
+    }
+
+    func testLoggingByHandUsesTheSameThreeAnswers() {
+        launch("signedInWithPlan")
+        button("Already Done? Log It", timeout: 8).tap()
+        XCTAssertTrue(button("Just right").isSelected)
+        button("Hard").tap()
+        XCTAssertTrue(button("Hard").isSelected)
+        button("Save").tap()
+        XCTAssertTrue(text("Done").waitForExistence(timeout: 8))
     }
 
     // MARK: PLN-3: switch plans
@@ -274,8 +284,11 @@ final class UserStoryUITests: XCTestCase {
         tab("Profile")
         let signOut = app.buttons["Sign Out"]
         XCTAssertTrue(signOut.waitForExistence(timeout: 5))
-        app.swipeUp()
+        while !signOut.isHittable { app.swipeUp() }
         signOut.tap()
+        XCTAssertTrue(text("Your plans and workouts stay").waitForExistence(timeout: 3), "asks before signing out")
+        let confirm = app.buttons.matching(identifier: "Sign Out").allElementsBoundByIndex.last(where: \.isHittable)
+        confirm?.tap()
         XCTAssertTrue(text("Train smarter for race day").waitForExistence(timeout: 6), "sign out goes back to Welcome")
         XCTAssertTrue(button("Sign In").exists)
         // The fake server has one person's data, so a new guest would see the

@@ -45,7 +45,7 @@ struct PrivacySheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .closeButton { dismiss() }
         }
         .presentationDetents([.medium, .large])
         .task { if profile.me == nil { await profile.load() } }
