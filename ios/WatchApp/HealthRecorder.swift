@@ -52,6 +52,13 @@ final class HealthRecorder: NSObject {
         super.init()
     }
 
+    #if DEBUG
+    func showDemo(heartRate: Double) {
+        self.heartRate = heartRate
+        isRecording = true
+    }
+    #endif
+
     /// Asks once. watchOS doesn't show the question again after an answer.
     static func askPermission() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }

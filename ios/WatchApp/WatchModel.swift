@@ -39,6 +39,13 @@ final class WatchModel {
     func launch() {
         guard !launched else { return }
         launched = true
+        #if DEBUG
+        if let demo = WatchDemo.fromLaunchArguments() {
+            schedule = demo.schedule
+            live = demo.live
+            return
+        }
+        #endif
         phone.activate()
         live = LiveWorkout.restore()
         if live == nil { Task { await HealthRecorder.discardLeftovers() } }

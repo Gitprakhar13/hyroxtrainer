@@ -114,7 +114,25 @@ final class WatchLinkTests: XCTestCase {
         XCTAssertEqual(r.avgHr, 152)
         XCTAssertNil(r.distanceM)
         XCTAssertTrue(r.painFlag)
+        XCTAssertEqual(r.status, .completed)
+        XCTAssertNil(r.source, "followers see it like any workout done in the app")
         XCTAssertEqual(r.blockResults?.map(\.durationS), [1790])
+    }
+
+    func testEndingEarlyIsPartDone() {
+        let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var plan = WorkoutPlan(session: session(day))
+        plan.parts = ["Run 1", "Row"]
+        plan.steps = WorkoutPlan.steps(for: [
+            .init(label: "Run 1", exerciseId: "run", distanceM: 1000),
+            .init(label: "Row", exerciseId: "row", distanceM: 1000)], raceLike: true)
+        var c = WorkoutClock(plan: plan, now: t0)
+        c.advance(now: t0 + 300)
+        XCTAssertEqual(c.fill(ofPart: 0, at: t0 + 300), 1)
+        c.advance(now: t0 + 320)
+        c.finish(now: t0 + 400, completed: false)
+        XCTAssertEqual(c.partsDone, 1)
+        XCTAssertEqual(WatchWorkout(id: UUID(), accountId: account, clock: c, rpe: 6, hurt: false).request.status, .partial)
     }
 
     func testClockText() {

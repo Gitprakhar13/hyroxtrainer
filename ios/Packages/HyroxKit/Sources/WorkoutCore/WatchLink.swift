@@ -67,11 +67,15 @@ public struct WatchWorkout: Codable, Equatable, Sendable, Identifiable {
                 averageHeartRate: Double? = nil, distanceMeters: Double? = nil) {
         let end = clock.pausedAt ?? .now
         self.init(id: id, accountId: accountId, request: CreateLogRequest(
-            sessionId: clock.plan.session?.id, completedAt: end, kind: clock.plan.kind.rawValue, status: .completed,
+            sessionId: clock.plan.session?.id, completedAt: end, kind: clock.plan.kind.rawValue, 
+            // Ended early, it counts as part done, as on the iPhone.
+            status: clock.partsDone < clock.plan.parts.count ? .partial : .completed,
             durationMinutes: min(600, max(1, Int((clock.elapsed(at: end) / 60).rounded()))), rpe: rpe, painFlag: hurt,
             avgHr: averageHeartRate.map { Int($0.rounded()) },
             distanceM: distanceMeters.flatMap { $0 > 0 ? Int($0.rounded()) : nil },
-            source: "healthkit", blockResults: clock.results))
+            // No source: like a workout timed on the iPhone, it is one the
+            // person did in the app, not an import from Apple Health.
+            blockResults: clock.results))
     }
 
     /// The same key the iPhone uses for workouts read from Apple Health.

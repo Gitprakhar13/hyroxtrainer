@@ -170,6 +170,30 @@ public struct WorkoutClock: Codable, Sendable {
                          : String(format: "%d:%02d", s / 60, s % 60)
     }
 
+    /// How far through an exercise's own steps the workout is (0 to 1).
+    public func fill(ofPart part: Int, at date: Date) -> Double {
+        let mine = plan.steps.filter { $0.part == part && $0.isPartOfExercise }
+        guard !mine.isEmpty else { return 0 }
+        var done = Double(mine.filter { $0.id < current }.count)
+        if step.part == part, step.isPartOfExercise { done += progress(at: date) }
+        return min(1, done / Double(mine.count))
+    }
+
+    /// How much of the step's planned time is gone (0 to 1).
+    public func progress(at date: Date) -> Double {
+        guard let seconds = step.seconds, seconds > 0 else { return 0 }
+        return min(1, spent(at: date) / Double(seconds))
+    }
+
+    /// Exercises seen through to their last step, or all of them once the
+    /// workout ran to its end.
+    public var partsDone: Int {
+        guard splits.last?.completed == false else { return isFinished ? plan.parts.count : step.part }
+        return plan.parts.indices.filter { part in
+            plan.steps.last { $0.part == part && $0.isPartOfExercise }.map { $0.id < current } ?? false
+        }.count
+    }
+
     // MARK: Saving
 
     /// Quicker than this and a step was skipped, not done.

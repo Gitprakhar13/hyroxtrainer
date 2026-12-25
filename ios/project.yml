@@ -195,3 +195,9 @@ schemes:
         - HyroxTrainerUITests
     archive:
       config: Release
+  WatchApp:
+    build:
+      targets:
+        WatchApp: all
+    run:
+      config: Debug

@@ -1,6 +1,6 @@
 import HyroxCore
 import SwiftUI
-#if canImport(UIKit)
+#if canImport(UIKit) && !os(watchOS)
 import UIKit
 #endif
 
@@ -73,7 +73,7 @@ public enum Glyph: String, CaseIterable, Sendable {
 
     /// A tab bar picture, which takes the bar's own colours.
     @MainActor public var tabImage: Image {
-        #if canImport(UIKit)
+        #if canImport(UIKit) && !os(watchOS)
         let side: CGFloat = 26
         let picture = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
             let cg = context.cgContext

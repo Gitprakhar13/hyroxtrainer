@@ -2,61 +2,80 @@ import DesignSystem
 import SwiftUI
 import WorkoutCore
 
-/// After the last step: the time and where it went, how it felt, and Save.
+/// Done, on electric blue like the iPhone's: the track closes around the
+/// time, then where the time went, how it felt, and Save.
 struct FinishView: View {
     let live: LiveWorkout
     @State private var feel = 1
     @State private var hurt = false
     @State private var isSaving = false
+    @State private var drawn = false
 
-    /// The same three as on the iPhone.
+    /// The same three as on the iPhone (Feel).
     private let feels = [("Easy", 4), ("Just right", 6), ("Hard", 8)]
 
     var body: some View {
-        let total = live.clock.elapsed(at: .now)
-        let totals = live.clock.totals
+        let clock = live.clock
+        let isPartial = clock.partsDone < clock.plan.parts.count
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                Label("Done", systemImage: "checkmark.circle.fill")
-                    .font(Typo.subheadStrong).foregroundStyle(Palette.success)
-                HeroNumber(WorkoutClock.text(total))
-                row("Runs", totals.runs)
-                row("Exercises", totals.exercises)
-                row("Changeovers", totals.changeovers)
-                row("Rests", totals.rests)
-
-                Text("How did it feel?").font(Typo.headline).padding(.top, Metrics.space2)
-                ForEach(feels.indices, id: \.self) { i in
-                    Button { withAnimation(Motion.snappy) { feel = i } } label: {
-                        HStack {
-                            Text(feels[i].0)
-                            Spacer()
-                            if feel == i { Image(systemName: "checkmark") }
-                        }
+            VStack(spacing: Metrics.space3) {
+                TrackRing(clock.plan.track { $0 < clock.partsDone ? 1 : 0 }, drawn: drawn) {
+                    VStack(spacing: 0) {
+                        Text(isPartial ? "Part done" : "Done").font(Typo.subheadStrong)
+                        Text(WorkoutClock.text(clock.elapsed(at: .now)))
+                            .font(Typo.numberLarge).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .buttonStyle(.secondarySmall)
-                    .accessibilityAddTraits(feel == i ? .isSelected : [])
+                    .padding(.horizontal, Metrics.space6)
+                    .accessibilityElement(children: .combine)
                 }
-                Toggle("Something hurt", isOn: $hurt).font(Typo.subhead)
+                .containerRelativeFrame(.horizontal) { width, _ in width * 0.86 }
+                .aspectRatio(1, contentMode: .fit)
+                .onAppear { drawn = true }
+
+                VStack(spacing: Metrics.space1) {
+                    row("Runs", clock.totals.runs)
+                    row("Exercises", clock.totals.exercises)
+                    row("Changeovers", clock.totals.changeovers)
+                    row("Rests", clock.totals.rests)
+                }
+
+                VStack(alignment: .leading, spacing: Metrics.space2) {
+                    Text("How did it feel?").font(Typo.headline)
+                    ForEach(feels.indices, id: \.self) { i in
+                        Button { withAnimation(Motion.snappy) { feel = i } } label: {
+                            HStack {
+                                Text(feels[i].0)
+                                Spacer()
+                                if feel == i { Image(systemName: "checkmark") }
+                            }
+                            .padding(.horizontal, Metrics.space4)
+                        }
+                        .buttonStyle(OnHeroButtonStyle(secondary: feel != i))
+                        .accessibilityAddTraits(feel == i ? .isSelected : [])
+                    }
+                    Toggle("Something hurt", isOn: $hurt).font(Typo.subhead)
+                }
 
                 Button {
                     isSaving = true
                     Task { await live.save(rpe: feels[feel].1, hurt: hurt) }
                 } label: {
-                    if isSaving { ProgressView() } else { Text("Save") }
+                    if isSaving { ProgressView().tint(Palette.hero) } else { Text("Save Workout") }
                 }
-                .buttonStyle(.primary)
+                .buttonStyle(.onHero)
                 .handGestureShortcut(.primaryAction)
                 .disabled(isSaving)
             }
         }
+        .foregroundStyle(Palette.onHero)
+        .background(Palette.hero.ignoresSafeArea())
     }
 
     @ViewBuilder
     private func row(_ name: String, _ seconds: TimeInterval) -> some View {
         if seconds >= 1 {
             HStack {
-                Text(name).foregroundStyle(Palette.textSecondary)
+                Text(name).foregroundStyle(Palette.onHeroSecondary)
                 Spacer()
                 Text(WorkoutClock.text(seconds)).monospacedDigit()
             }

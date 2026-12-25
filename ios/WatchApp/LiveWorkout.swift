@@ -70,6 +70,19 @@ final class LiveWorkout {
         }
     }
 
+    #if DEBUG
+    /// A workout for screenshots: no Health, no Action button.
+    init(demo clock: WorkoutClock) {
+        id = UUID()
+        accountId = UUID()
+        outdoors = false
+        self.clock = clock
+        recorder = HealthRecorder(kind: clock.plan.kind, outdoors: false)
+        recorder.showDemo(heartRate: 150)
+        healthDone = true
+    }
+    #endif
+
     /// The workout the app was closed in, if there is one.
     static func restore() -> LiveWorkout? {
         UserDefaults.standard.value(Saved.self, key).map(LiveWorkout.init)
@@ -97,6 +110,16 @@ final class LiveWorkout {
         movedAt = now
         recorder.setPaused(false)
         tap(clock.step.isBreak ? .stop : .start)
+        changed()
+    }
+
+    /// Back to the step before, for a Next pressed by mistake.
+    func goBack(now: Date = .now) {
+        guard clock.canGoBack else { return }
+        clock.goBack(now: now)
+        movedAt = now
+        recorder.setPaused(false)
+        tap(.click)
         changed()
     }
 

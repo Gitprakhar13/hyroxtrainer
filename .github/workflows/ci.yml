@@ -126,3 +126,31 @@ jobs:
             -derivedDataPath build \
             -only-testing:HyroxTrainerUITests/UsabilityKPIUITests \
             CODE_SIGNING_ALLOWED=NO
+
+  # Opens every Watch screen on a simulator, so a crash at launch fails the
+  # check, and keeps the pictures for review.
+  watch:
+    name: Watch app screens
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build the Watch app
+        working-directory: ios
+        run: |
+          xcodegen
+          xcodebuild build \
+            -project HyroxTrainer.xcodeproj \
+            -scheme WatchApp \
+            -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Take a picture of every screen
+        working-directory: ios
+        run: ../scripts/watch-screens.sh build/Build/Products/Debug-watchsimulator/WatchApp.app screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: watch-screens
+          path: ios/screens

@@ -31,7 +31,7 @@ struct TodayView: View {
                 case .done(let next):
                     Message(symbol: "checkmark.circle.fill", color: Palette.success, title: "Done for today", detail: Self.line(next))
                 case .rest(let next):
-                    Message(symbol: TrainingKind.rest.symbol, title: "Rest day", detail: Self.line(next))
+                    Message(glyph: .rest, title: "Rest day", detail: Self.line(next))
                 }
                 if !model.unsent.isEmpty {
                     Label("Saved here. It goes to your iPhone when it's nearby.", systemImage: "arrow.triangle.2.circlepath")
@@ -58,34 +58,34 @@ private struct SessionCard: View {
     @AppStorage(RunPlace.key) private var outdoors = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
-            Label("Today", systemImage: session.kind.symbol)
-                .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-            Text(session.title).font(Typo.title).fixedSize(horizontal: false, vertical: true)
-            Text("\(session.targetMinutes) \(session.targetMinutes == 1 ? "minute" : "minutes")")
-                .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-            Button {
-                Task { await model.startToday(outdoors: session.kind == .run && outdoors) }
-            } label: {
-                if model.isStarting { ProgressView() } else { Text("Start") }
+        HStack(spacing: Metrics.space2) {
+            IconTile(session.kind.glyph)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.title).font(Typo.headline).fixedSize(horizontal: false, vertical: true)
+                Text("\(session.targetMinutes) \(session.targetMinutes == 1 ? "minute" : "minutes")")
+                    .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
             }
-            .buttonStyle(.onHero)
-            .handGestureShortcut(.primaryAction)
-            .disabled(model.isStarting)
         }
-        .padding(Metrics.space3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(Palette.onHero)
-        .background(Palette.hero, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        Button {
+            Task { await model.startToday(outdoors: session.kind == .run && outdoors) }
+        } label: {
+            if model.isStarting { ProgressView() } else { Label("Start Workout", systemImage: "play.fill") }
+        }
+        .buttonStyle(PrimaryButtonStyle(background: Palette.hero, foreground: Palette.onHero))
+        .handGestureShortcut(.primaryAction)
+        .disabled(model.isStarting)
 
         if session.kind == .run {
             Toggle("Outdoors", isOn: $outdoors).font(Typo.subhead)
         }
         ForEach(session.blocks.sorted { $0.position < $1.position }) { block in
-            VStack(alignment: .leading, spacing: 0) {
-                Text(block.label).font(Typo.subheadStrong)
-                if !block.detail.isEmpty {
-                    Text(PlainWords.clean(block.detail)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            HStack(alignment: .top, spacing: Metrics.space2) {
+                IconTile(Glyph(exerciseID: block.exerciseId) ?? session.kind.glyph, size: Metrics.chipHeight)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(block.label).font(Typo.subheadStrong)
+                    if !block.detail.isEmpty {
+                        Text(PlainWords.clean(block.detail)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
                 }
             }
         }
@@ -93,14 +93,16 @@ private struct SessionCard: View {
 }
 
 private struct Message: View {
-    let symbol: String
-    var color = Palette.accent
+    var symbol: String?
+    var glyph: Glyph?
+    var color = Palette.hero
     let title: String
     let detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space2) {
-            Image(systemName: symbol).font(Typo.title).foregroundStyle(color).accessibilityHidden(true)
+            if let symbol { IconTile(symbol: symbol, color: color) }
+            if let glyph { IconTile(glyph, quiet: glyph == .rest) }
             Text(title).font(Typo.title)
             Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
         }

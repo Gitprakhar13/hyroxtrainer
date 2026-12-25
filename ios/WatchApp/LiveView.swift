@@ -21,10 +21,13 @@ struct LiveView: View {
     }
 }
 
-/// One step at a time: how long is left (or how long it's been), what to
-/// do, and Next. A break is the deeper blue.
+/// One step at a time on electric blue, like the iPhone's: the track, one
+/// big number, what to do, and Next. A lighter blue rises over the step's
+/// planned time.
 private struct StepPage: View {
     let live: LiveWorkout
+    /// Smaller than on the iPhone, but still the one thing to read mid-run.
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 46
 
     private var clock: WorkoutClock { live.clock }
     private var step: WorkoutPlan.Step { clock.step }
@@ -33,27 +36,22 @@ private struct StepPage: View {
         // Ticks in time with the step, so its seconds turn over evenly.
         TimelineView(.periodic(from: clock.stepStartedAt, by: 1)) { context in
             VStack(alignment: .leading, spacing: Metrics.space1) {
-                HStack {
-                    Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1)
-                    Spacer(minLength: Metrics.space2)
-                    if let rate = live.recorder.heartRate {
-                        let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
-                        Label(word, systemImage: "heart.fill")
-                            .lineLimit(1)
-                            .accessibilityLabel("Heart rate says \(word)")
-                    }
+                TrackLine(clock.plan.track { clock.fill(ofPart: $0, at: context.date) }, current: step.part)
+                    .accessibilityHidden(true)
+
+                HStack(spacing: Metrics.space1) {
+                    if let glyph = step.isBreak ? nil : Glyph(exerciseID: step.exerciseID) { GlyphView(glyph, size: Metrics.space5) }
+                    Text(step.title).font(Typo.headline).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                .font(Typo.caption)
-                .foregroundStyle(Palette.onHeroSecondary)
 
                 Text(WorkoutClock.text(shown(at: context.date)))
-                    .font(Typo.numberLarge).monospacedDigit()
+                    .font(.system(size: numberSize, weight: .semibold)) // fixed art: read mid-run, at arm's length
+                    .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .accessibilityLabel(step.seconds == nil ? "Time so far" : "Time left")
                     .accessibilityValue(WorkoutClock.text(shown(at: context.date)))
 
-                Text(step.title).font(Typo.headline).lineLimit(2).minimumScaleFactor(0.8)
-                if let line { Text(line).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary).lineLimit(2) }
+                Text(clock.isPaused ? "Paused" : line ?? step.tag).font(Typo.subhead).lineLimit(1).minimumScaleFactor(0.8)
 
                 Spacer(minLength: 0)
 
@@ -61,15 +59,22 @@ private struct StepPage: View {
                     .buttonStyle(.onHero)
                     // Double tap thumb and finger, for hands on a sled.
                     .handGestureShortcut(.primaryAction)
-                Text("Total \(WorkoutClock.text(clock.elapsed(at: context.date)))")
-                    .font(Typo.caption).monospacedDigit()
-                    .foregroundStyle(Palette.onHeroSecondary)
-                    .frame(maxWidth: .infinity)
+                HStack {
+                    Text("Total \(WorkoutClock.text(clock.elapsed(at: context.date)))").monospacedDigit()
+                    Spacer(minLength: Metrics.space2)
+                    if let rate = live.recorder.heartRate {
+                        let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
+                        Label(word, systemImage: "heart.fill").accessibilityLabel("Heart rate says \(word)")
+                    }
+                }
+                .font(Typo.caption)
+                .foregroundStyle(Palette.onHeroSecondary)
+                .lineLimit(1).minimumScaleFactor(0.8)
             }
+            .containerBackground(for: .tabView) { RisingFill(progress: clock.progress(at: context.date), step: step.id) }
         }
         .padding(.horizontal, Metrics.space2)
         .foregroundStyle(Palette.onHero)
-        .containerBackground(step.isBreak ? Palette.heroDeep : Palette.hero, for: .tabView)
     }
 
     /// Counts down on a timed step, up on any other.
@@ -93,6 +98,32 @@ private struct StepPage: View {
     }
 }
 
+/// The lighter blue that rises behind a step as its time goes by.
+private struct RisingFill: View {
+    let progress: Double
+    /// A new step starts from the bottom again.
+    let step: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            Palette.heroDeep
+                .overlay(alignment: .bottom) {
+                    Palette.heroRise.frame(height: geo.size.height * progress).id(step)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+extension WorkoutPlan {
+    /// The session as a track: runs are thin, everything else is thick.
+    func track(_ fill: (Int) -> Double) -> [TrackPart] {
+        parts.indices.map { i in
+            TrackPart(isRun: steps.contains { $0.part == i && $0.exerciseID == "run" }, fill: fill(i))
+        }
+    }
+}
+
 private struct ControlsPage: View {
     let live: LiveWorkout
     var onResume: () -> Void
@@ -108,6 +139,12 @@ private struct ControlsPage: View {
                     Label(live.clock.isPaused ? "Resume" : "Pause", systemImage: live.clock.isPaused ? "play.fill" : "pause.fill")
                 }
                 .buttonStyle(.primary)
+                Button {
+                    live.goBack()
+                    onResume()
+                } label: { Label("Previous Step", systemImage: "arrow.left") }
+                    .buttonStyle(.secondary)
+                    .disabled(!live.clock.canGoBack)
                 Button { confirmEnd = true } label: { Label("End", systemImage: "xmark") }
                     .buttonStyle(.destructive)
                 if !live.recorder.isRecording {
