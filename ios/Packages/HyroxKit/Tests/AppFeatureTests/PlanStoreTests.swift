@@ -277,6 +277,65 @@ final class PlanStoreTests: XCTestCase {
         XCTAssertNil(store.activePlan)
     }
 
+    func testADroppedConnectionDoesNotEndABuild() async throws {
+        let api = FakeAPI()
+        api.jobsUntilDone = 3
+        let store = PlanStore(api: api, cache: .none)
+        let building = Task { await store.build(IntakeAnswers(), pollEvery: .milliseconds(10)) }
+        for _ in 0..<500 where !api.calls.contains("job") { try await Task.sleep(for: .milliseconds(1)) }
+        api.offline = true // iOS cuts the connection when the app goes to the background
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(store.generation, .building)
+        XCTAssertEqual(store.buildStage, .writing)
+        api.offline = false
+        await building.value
+        XCTAssertEqual(store.generation, .ready(api.draft))
+    }
+
+    func testABuildThatStaysOfflineFailsAndTryAgainKeepsTheJob() async throws {
+        let api = FakeAPI()
+        api.jobsUntilDone = 1_000
+        let store = PlanStore(api: api, cache: .none)
+        let building = Task { await store.build(IntakeAnswers(), pollEvery: .milliseconds(1)) }
+        for _ in 0..<500 where !api.calls.contains("job") { try await Task.sleep(for: .milliseconds(1)) }
+        api.offline = true
+        await building.value
+        XCTAssertEqual(store.generation, .failed(CoreAPIError.offline.message))
+        XCTAssertTrue(store.isBuildUnderWay, "the bar still offers Try Again")
+        api.offline = false
+        api.jobsUntilDone = 1
+        await store.retryBuild(pollEvery: .milliseconds(1))
+        XCTAssertEqual(store.generation, .ready(api.draft))
+        XCTAssertEqual(api.calls.filter { $0 == "create" }.count, 1)
+    }
+
+    func testABuildIsPickedUpAgainAfterTheAppWasClosed() async throws {
+        let api = FakeAPI()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        await PlanStore(api: api, cache: PlanCache(directory: dir)).build(IntakeAnswers(), pollEvery: .milliseconds(1))
+
+        let reopened = PlanStore(api: api, cache: PlanCache(directory: dir))
+        XCTAssertEqual(reopened.generation, .idle)
+        await reopened.resumeBuild(pollEvery: .milliseconds(1))?.value
+        XCTAssertEqual(reopened.generation, .ready(api.draft))
+        XCTAssertEqual(api.calls.filter { $0 == "create" }.count, 1)
+        let accepted = await reopened.acceptDraft()
+        XCTAssertTrue(accepted)
+        XCTAssertNil(PlanStore(api: api, cache: PlanCache(directory: dir)).resumeBuild(), "a started plan is not offered again")
+    }
+
+    func testABuildStartedElsewhereIsNotOfferedAgain() async throws {
+        let api = FakeAPI()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        await PlanStore(api: api, cache: PlanCache(directory: dir)).build(IntakeAnswers(), pollEvery: .milliseconds(1))
+        api.activePlanId = api.draft.id
+        let reopened = PlanStore(api: api, cache: PlanCache(directory: dir))
+        await reopened.resumeBuild(pollEvery: .milliseconds(1))?.value
+        XCTAssertEqual(reopened.generation, .idle)
+    }
+
     func testGoingBackFromThePreviewArchivesTheDraft() async throws {
         let api = FakeAPI()
         let store = PlanStore(api: api, cache: .none)

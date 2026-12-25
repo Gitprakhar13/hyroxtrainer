@@ -7,6 +7,7 @@ import HyroxCore
 ///
 ///     -uiTest firstLaunch        guest, nothing seen yet: Splash, Intro, Welcome
 ///     -uiTest signedIn           signed in with Google, no plan yet
+///     -uiTest slowBuild          the same, and a plan takes 40 seconds to build
 ///     -uiTest signedInWithPlan   signed in, an active plan and a paused one
 ///     -uiTest usability          the same with a five-exercise workout today
 ///     -uiTest usabilityInvite    usability plus a friend's invite to answer
@@ -23,7 +24,7 @@ public extension AppModel {
         let user: AuthUser?
         let plans: Int
         switch scenario {
-        case "signedIn": user = person; plans = 0
+        case "signedIn", "slowBuild": user = person; plans = 0
         case "signedInWithPlan", "usability", "usabilityInvite": user = person; plans = 2
         default: user = nil; plans = 0
         }
@@ -34,7 +35,8 @@ public extension AppModel {
             configProblem: nil,
             store: LocalStore(inMemory: true),
             backend: PreviewBackend(user: user),
-            api: DemoCoreAPI(plans: plans, fullWorkout: scenario.hasPrefix("usability"), invites: scenario != "usability"),
+            api: DemoCoreAPI(plans: plans, fullWorkout: scenario.hasPrefix("usability"), invites: scenario != "usability",
+                             buildSeconds: scenario == "slowBuild" ? 40 : 0),
             planCache: .none
         )
     }

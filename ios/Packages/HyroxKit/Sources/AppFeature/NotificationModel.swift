@@ -30,6 +30,8 @@ public final class NotificationModel {
     private let defaults: UserDefaults
     private let environment: String
     private static let tokenKey = "pushToken"
+    /// The server's "Your plan is ready" (engine notify.py).
+    nonisolated static let planReadyKind = "plan_ready"
 
     public init(api: (any CoreAPI)?, permission: (any PushPermission)?, defaults: UserDefaults = .standard,
                 environment: String = NotificationModel.defaultEnvironment) {
@@ -52,7 +54,8 @@ public final class NotificationModel {
     /// The token this phone last registered, if any.
     public var token: String? { defaults.string(forKey: Self.tokenKey) }
 
-    /// Right after the athlete turns on coach sharing: Apple's prompt, once.
+    /// Right after the athlete turns on coach sharing, or while their first
+    /// plan is being built: Apple's prompt, once.
     public func requestPermission() async {
         guard let permission, api != nil else { return }
         let allowed: Bool
@@ -152,6 +155,9 @@ public final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
         async -> UNNotificationPresentationOptions {
         // Step cues are for a locked phone; the workout screen shows its own.
         if notification.request.content.userInfo["kind"] as? String == WorkoutCues.kind { return [] }
+        // The plan is on screen already, or about to be.
+        if notification.request.content.userInfo["kind"] as? String == NotificationModel.planReadyKind,
+           await app?.showIntake == true { return [] }
         return [.banner, .sound, .list]
     }
 
@@ -162,12 +168,14 @@ public final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
     }
 
     /// Coach suggestions and notes live on Today; follows, kudos and
-    /// train-together invites on Friends.
+    /// train-together invites on Friends; a new plan in its preview.
     private func open(kind: String?) async {
         guard let app else { return }
         if kind == "social" {
             app.tab = .friends
             await app.social.refresh()
+        } else if kind == NotificationModel.planReadyKind {
+            app.openBuiltPlan()
         } else {
             app.tab = .today
             await app.coach.refresh()
