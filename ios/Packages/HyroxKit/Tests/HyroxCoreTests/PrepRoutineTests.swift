@@ -22,12 +22,12 @@ final class PrepRoutineTests: XCTestCase {
 
     func testAWarmUpNamesRealMovesForWhatTheCoachAsked() {
         XCTAssertEqual(moves(0, thursday).map { "\($0.id) \($0.amount)" },
-                       ["march 1 minute", "leg_swing 2 × 10 each side", "slow_squat 10", "lunge_reach 5 each side", "arm_circle 10 each way"])
+                       ["march 1 minute", "leg_swing 10 reps each side, 2 rounds", "slow_squat 10 reps", "lunge_reach 5 reps each side", "arm_circle 10 reps each way"])
     }
 
     func testACoolDownStretchesWhatTheCoachAsked() {
         XCTAssertEqual(moves(4, thursday).map { "\($0.id) \($0.amount)" },
-                       ["slow_walk 1 minute", "hamstring_stretch 30 seconds each side, twice", "childs_pose 1 minute", "self_hug 30 seconds"])
+                       ["slow_walk 1 minute", "hamstring_stretch 30 seconds each side, 2 rounds", "childs_pose 1 minute", "self_hug 30 seconds"])
     }
 
     func testMovesFitTheTimeAndAreAlwaysTheSame() {
@@ -54,8 +54,8 @@ final class PrepRoutineTests: XCTestCase {
     func testAmountsThePlanWroteAreKept() {
         let day = [block("Glute bridge", "mobility", sets: 2, reps: 12),
                    block("Hip flexor stretch", "mobility", seconds: 45, sets: 2)]
-        XCTAssertEqual(moves(0, day).map(\.amount), ["2 × 12"])
-        XCTAssertEqual(moves(1, day).map(\.amount), ["45 seconds each side, twice"])
+        XCTAssertEqual(moves(0, day).map(\.amount), ["12 reps, 2 rounds"])
+        XCTAssertEqual(moves(1, day).map(\.amount), ["45 seconds each side, 2 rounds"])
     }
 
     func testAWalkInTheNoteComesFirst() {
