@@ -83,10 +83,11 @@ public struct MoveFigure: View {
         self.init(moveID, size: size, color: color, optionalGround: ground, isStill: false)
     }
 
-    /// White, or ink on a light theme, on the live workout's blend. `isStill` is one telling moment,
-    /// for the lock screen, where iOS plays no animation.
-    public init?(onHero moveID: String?, size: CGFloat, isStill: Bool = false) {
-        self.init(moveID, size: size, color: Palette.onHero, optionalGround: nil, isStill: isStill)
+    /// White, or ink on a light theme, on the live workout's blend.
+    /// `isStill` is one telling moment, for the lock screen, where iOS plays
+    /// no animation.
+    public init?(onHero moveID: String?, size: CGFloat, color: Color = Palette.onHero, isStill: Bool = false) {
+        self.init(moveID, size: size, color: color, optionalGround: nil, isStill: isStill)
     }
 
     private init?(_ moveID: String?, size: CGFloat, color: Color, optionalGround: Color?, isStill: Bool) {
@@ -167,12 +168,17 @@ private struct FigureDrawing {
         let underArm: Set<MoveFigure.Prop> = [.bag, .plateBack, .weight, .bench]
         if underArm.contains(prop) { inHand(prop) }
         let arm = [pose.shoulder, pose[.elbow], pose[.hand]]
-        line(arm, 9.5, ground)
-        // The arm joins the body here. Without this, a thin slice of the back
-        // is left standing on the far side of the gap.
-        if ground == nil { dot(pose.shoulder, 6.25, color) }
+        line(ground == nil ? [belowShoulder] + arm.dropFirst() : arm, 9.5, ground)
         line(arm, 6.8, color)
         if !underArm.contains(prop) { inHand(prop) }
+    }
+
+    /// Where the gap round the near arm starts when it is cut out: just past
+    /// the shoulder, so the arm grows out of the body in one piece.
+    private var belowShoulder: CGPoint {
+        let a = pose.shoulder, b = pose[.elbow]
+        let t = min(1, 11 / max(hypot(b.x - a.x, b.y - a.y), 1))
+        return p(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     }
 
     private func behind(_ prop: MoveFigure.Prop) {

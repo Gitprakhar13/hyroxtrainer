@@ -61,6 +61,9 @@ final class UsabilityKPIUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        // iOS is still zooming the app in for a moment.
+        let deadline = Date.now.addingTimeInterval(1)
+        while !app.buttons["End workout"].isHittable, Date.now < deadline { usleep(50_000) }
         report("Workout controls usable on returning to the app", app.buttons["End workout"].isHittable ? 1 : 0, atLeast: 1)
     }
 

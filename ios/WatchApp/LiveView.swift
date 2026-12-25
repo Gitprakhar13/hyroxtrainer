@@ -216,12 +216,23 @@ private struct RisingFill: View {
     let progress: Double
     /// A new step starts from the bottom again.
     let step: Int
+    private let soft: CGFloat = 80
 
     var body: some View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
-                    ScreenColor.main.top.frame(height: geo.size.height * progress).id(step)
+                    // Soft at the top, so no line runs through the words.
+                    ScreenColor.main.top
+                        .frame(height: geo.size.height + soft)
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: soft)
+                                Color.black
+                            }
+                        }
+                        .offset(y: (geo.size.height + soft) * (1 - progress))
+                        .id(step)
                 }
         }
         .accessibilityHidden(true)

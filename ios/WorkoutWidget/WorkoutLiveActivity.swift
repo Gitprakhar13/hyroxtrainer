@@ -25,18 +25,27 @@ struct WorkoutLiveActivity: Widget {
                 // The figure and the number sit beside the camera. Below it there
                 // is room for the words, the bar and the button, and no more.
                 DynamicIslandExpandedRegion(.leading) {
-                    if !state.isFinished, let figure = MoveFigure(onHero: state.figure, size: Metrics.hitTarget, isStill: true) { figure }
+                    if !state.isFinished, let figure = MoveFigure(onHero: state.figure, size: Metrics.hitTarget, color: Ink.onBlack.words, isStill: true) { figure }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if !state.isFinished { StepNumber(state: state, isStale: stale).font(Typo.largeTitle).foregroundStyle(Palette.onHero) }
+                    if !state.isFinished { StepNumber(state: state, isStale: stale).font(Typo.largeTitle).foregroundStyle(Ink.onBlack.words) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if state.isFinished { FinishedCard() } else { IslandCard(state: state, isStale: stale) }
+                    Group {
+                        if state.isFinished { FinishedCard() } else { IslandCard(state: state, isStale: stale).padding(.horizontal, Metrics.space2) }
+                    }
+                    .environment(\.ink, .onBlack)
                 }
             } compactLeading: {
-                Text(state.isFinished ? "Done" : state.shortName).font(Typo.caption).lineLimit(1)
-                    .foregroundStyle(Palette.island)
-                    .frame(maxWidth: 72)
+                // A long name gives way to its set: half a name says nothing.
+                ViewThatFits(in: .horizontal) {
+                    Text(state.isFinished ? "Done" : state.shortName).fixedSize()
+                    Text(state.tag.components(separatedBy: " · ").first ?? "").fixedSize()
+                    Text(state.shortName).minimumScaleFactor(0.7)
+                }
+                .font(Typo.caption).lineLimit(1)
+                .foregroundStyle(Palette.island)
+                .frame(maxWidth: 80)
             } compactTrailing: {
                 if state.isFinished {
                     Image(systemName: "checkmark").font(Typo.caption)
@@ -68,12 +77,36 @@ private struct LockScreenView: View {
         }
         .padding(.horizontal, Metrics.space4)
         .padding(.vertical, Metrics.space3)
+        // iOS cuts the card off at 160 points, so larger text can't grow it.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         // On an always-on screen the card goes dark and the words stay.
         .background { if isDimmed { Color.black } else { ScreenColor.main.top } }
+        .environment(\.ink, isDimmed ? .onBlack : .onHero)
     }
 }
 
 // MARK: - Pieces
+
+/// Words and the button. The Dynamic Island and a dimmed lock screen are black
+/// in every theme, so words there are white, also when the theme's are ink.
+private struct Ink {
+    let words: Color
+    let label: Color
+
+    static var onHero: Ink { Ink(words: Palette.onHero, label: Palette.onHeroLabel) }
+    static var onBlack: Ink { Ink(words: .white, label: ScreenColor.main.isDeep ? Palette.onHeroLabel : .black) }
+}
+
+private struct InkKey: EnvironmentKey {
+    static var defaultValue: Ink { .onHero }
+}
+
+private extension EnvironmentValues {
+    var ink: Ink {
+        get { self[InkKey.self] }
+        set { self[InkKey.self] = newValue }
+    }
+}
 
 /// What it's called, with the clock's end shown once the app was asleep and
 /// couldn't move on by itself.
@@ -85,6 +118,7 @@ private extension WorkoutActivityAttributes.ContentState {
 }
 
 private struct StepCard: View {
+    @Environment(\.ink) private var ink
     let state: WorkoutActivityAttributes.ContentState
     let isStale: Bool
 
@@ -95,9 +129,9 @@ private struct StepCard: View {
     private var long: String { state.isRest ? state.detail : state.cue }
 
     var body: some View {
-        VStack(spacing: Metrics.space2) {
+        VStack(spacing: state.seconds == nil ? Metrics.space2 : Metrics.space1) {
             HStack(spacing: Metrics.space2) {
-                if let figure = MoveFigure(onHero: state.figure, size: Metrics.figureLock, isStill: true) { figure }
+                if let figure = MoveFigure(onHero: state.figure, size: Metrics.figureLock, color: ink.words, isStill: true) { figure }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(isTimeUp ? "Time’s up" : state.title).font(Typo.headline)
                     let second = isTimeUp ? state.title : state.second
@@ -128,12 +162,13 @@ private struct StepCard: View {
                 StepButton(state: state, isTimeUp: isTimeUp)
             }
         }
-        .foregroundStyle(Palette.onHero)
+        .foregroundStyle(ink.words)
     }
 }
 
 /// Under the camera, in the expanded Dynamic Island.
 private struct IslandCard: View {
+    @Environment(\.ink) private var ink
     let state: WorkoutActivityAttributes.ContentState
     let isStale: Bool
 
@@ -151,13 +186,14 @@ private struct IslandCard: View {
                 StepButton(state: state, isTimeUp: isTimeUp)
             }
         }
-        .foregroundStyle(Palette.onHero)
+        .foregroundStyle(ink.words)
     }
 }
 
 /// The one thing worth pressing: Resume while paused, Pause while a clock
 /// does the rest, and otherwise what moves on.
 private struct StepButton: View {
+    @Environment(\.ink) private var ink
     let state: WorkoutActivityAttributes.ContentState
     let isTimeUp: Bool
 
@@ -177,13 +213,14 @@ private struct StepButton: View {
 
     private func label(_ text: String) -> some View {
         Text(text).font(Typo.headline).lineLimit(1)
-            .foregroundStyle(Palette.onHeroLabel)
+            .foregroundStyle(ink.label)
             .frame(width: 124, height: Metrics.buttonHeight)
-            .background(Palette.onHero, in: Capsule())
+            .background(ink.words, in: Capsule())
     }
 }
 
 private struct FinishedCard: View {
+    @Environment(\.ink) private var ink
     var body: some View {
         HStack(spacing: Metrics.space3) {
             Image(systemName: "checkmark.circle.fill").font(Typo.largeTitle)
@@ -193,7 +230,7 @@ private struct FinishedCard: View {
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(Palette.onHero)
+        .foregroundStyle(ink.words)
     }
 }
 
@@ -207,7 +244,8 @@ private struct StepNumber: View {
     var body: some View {
         Group {
             if let range = state.runningRange, !isStale {
-                Text(timerInterval: range, countsDown: true)
+                // Without room kept for hours, which would make it smaller.
+                Text(timerInterval: range, countsDown: true, showsHours: (state.seconds ?? 0) >= 3600)
             } else if let left = state.remaining(at: .now) {
                 Text(WorkoutActivityAttributes.clock(isStale && !state.isPaused ? 0 : left))
             } else if let amount = state.amount {
@@ -227,6 +265,7 @@ private struct StepNumber: View {
 
 /// The step's clock as a bar. It moves by itself, without the app.
 private struct StepBar: View {
+    @Environment(\.ink) private var ink
     let state: WorkoutActivityAttributes.ContentState
     let isStale: Bool
 
@@ -239,7 +278,7 @@ private struct StepBar: View {
             }
         }
         .progressViewStyle(.linear)
-        .tint(Palette.onHero)
+        .tint(ink.words)
         .labelsHidden()
     }
 }
