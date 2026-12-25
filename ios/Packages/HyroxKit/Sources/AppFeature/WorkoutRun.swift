@@ -12,7 +12,7 @@ import UserNotifications
 
 /// A live workout on the iPhone: the shared WorkoutClock, kept in step with
 /// the lock screen Live Activity, so the buttons work the same from either
-/// place, and the guide's voice and beeps.
+/// place, and the guide's voice.
 @MainActor
 @Observable
 final class WorkoutRun {
@@ -125,7 +125,7 @@ final class WorkoutRun {
         if completed, let line = WorkoutClock.finishLine(guide.level()) { guide.say(line) }
     }
 
-    // MARK: Voice and beeps
+    // MARK: Voice
 
     /// While the phone is locked without a workout session, iOS puts the app
     /// to sleep and the notifications take over.
@@ -133,7 +133,6 @@ final class WorkoutRun {
 
     private func sayStart() {
         guard canGuide else { return }
-        if step.kind == .work { guide.beep(.go) }
         if let line = clock.startLine(guide.level()) { guide.say(line) }
     }
 
@@ -148,7 +147,7 @@ final class WorkoutRun {
                 let left = date.timeIntervalSinceNow
                 if left > 0 { try? await Task.sleep(for: .seconds(left), tolerance: .milliseconds(20)) }
                 guard !Task.isCancelled, let self else { return }
-                // Missed while asleep: a late beep would only confuse.
+                // Missed while asleep: a late line would only confuse.
                 self.play(cue, onTime: Date.now.timeIntervalSince(date) < 1, at: date)
             }
         }
@@ -157,7 +156,6 @@ final class WorkoutRun {
     private func play(_ cue: WorkoutClock.Cue, onTime: Bool, at date: Date) {
         if cue == .stepEnd { catchUp(to: max(.now, date)); return }
         guard onTime, canGuide else { return }
-        if cue == .countdown { guide.beep(.tick) }
         if let line = clock.line(for: cue, guide.level()) { guide.say(line) }
     }
 
@@ -242,25 +240,22 @@ final class WorkoutRun {
     }
 }
 
-/// The voice and beeps, and whatever keeps the app awake for them with the
+/// The voice, and whatever keeps the app awake for it with the
 /// phone locked. Tests use a quiet one.
 struct WorkoutGuide {
-    enum Beep { case tick, go }
-
     var level: @MainActor () -> VoiceLevel
     var say: @MainActor (String) -> Void
-    var beep: @MainActor (Beep) -> Void
     var keepRunning: @MainActor (TrainingKind) -> Void
     var isKeptRunning: @MainActor () -> Bool
     var stop: @MainActor () -> Void
 
-    static let quiet = WorkoutGuide(level: { .off }, say: { _ in }, beep: { _ in }, keepRunning: { _ in },
+    static let quiet = WorkoutGuide(level: { .off }, say: { _ in }, keepRunning: { _ in },
                                     isKeptRunning: { false }, stop: {})
 
     @MainActor static var live: WorkoutGuide {
         #if os(iOS)
         let audio = WorkoutAudio(), keeper = WorkoutKeeper.shared
-        return WorkoutGuide(level: { WorkoutAudio.level }, say: audio.say, beep: { audio.beep($0 == .go ? .go : .tick) },
+        return WorkoutGuide(level: { WorkoutAudio.level }, say: audio.say,
                             keepRunning: keeper.start, isKeptRunning: { keeper.isRunning },
                             stop: { audio.stop(); keeper.stop() })
         #else

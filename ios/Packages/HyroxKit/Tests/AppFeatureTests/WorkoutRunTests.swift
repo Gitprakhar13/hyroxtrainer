@@ -91,7 +91,7 @@ final class WorkoutRunTests: XCTestCase {
     func testTheGuideSpeaksUnlessTheLockedPhoneIsAsleep() {
         var said: [String] = []
         var isKept = false
-        let guide = WorkoutGuide(level: { .key }, say: { said.append($0) }, beep: { _ in }, keepRunning: { _ in },
+        let guide = WorkoutGuide(level: { .key }, say: { said.append($0) }, keepRunning: { _ in },
                                  isKeptRunning: { isKept }, stop: {})
         let late = WorkoutMirror(start: { _, _ in }, update: { _ in }, end: {}, schedule: { [weak self] in self?.cues.append($0) })
         let run = WorkoutRun(plan: WorkoutPlan(sample: SamplePlan.racer().today), now: t0, mirror: late, guide: guide)

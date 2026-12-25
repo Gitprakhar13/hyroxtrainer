@@ -207,7 +207,7 @@ final class LiveWorkout {
                 switch cue {
                 case .restEnding, .nudge: if onTime { self?.tap(.notification); self?.say(cue) }
                 case .halfway: if onTime { self?.tap(.click); self?.say(cue) }
-                case .countdown: if onTime { self?.tap(.directionDown); self?.audio.beep(.tick) }
+                case .countdown: if onTime { self?.tap(.directionDown) }
                 case .stepEnd: self?.stepRanOut(at: date, onTime: onTime)
                 }
             }
@@ -237,7 +237,6 @@ final class LiveWorkout {
     // MARK: Voice, in headphones
 
     private func sayStart() {
-        if clock.step.kind == .work { audio.beep(.go) }
         if let line = clock.startLine(WorkoutAudio.level) { audio.say(line) }
     }
 

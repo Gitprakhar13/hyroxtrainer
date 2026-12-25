@@ -49,7 +49,7 @@ public extension WorkoutClock {
         }
     }
 
-    /// What to say at a cue. Nil for one that only beeps.
+    /// What to say at a cue. Nil for one that is only felt.
     func line(for cue: Cue, _ level: VoiceLevel) -> String? {
         switch (cue, level) {
         case (_, .off): return nil

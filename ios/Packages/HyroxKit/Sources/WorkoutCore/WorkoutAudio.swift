@@ -2,18 +2,11 @@
 import AVFoundation
 import Foundation
 
-/// The guide's voice and beeps, on the iPhone and the Watch. The voice plays
-/// in headphones, and out loud only when the person asks for it. Music dips
-/// while it speaks and comes back after.
+/// The guide's voice, on the iPhone and the Watch. It plays in headphones, and
+/// out loud only when the person asks for it. Music dips while it speaks and
+/// comes back after. No beeps: vibration counts the last three seconds.
 @MainActor
 public final class WorkoutAudio: NSObject {
-    public enum Beep: Sendable {
-        /// Three, two and one second left.
-        case tick
-        /// The step begins.
-        case go
-    }
-
     public enum Setting {
         public static let level = "workoutVoice"
         public static let outLoud = "workoutVoiceOutLoud"
@@ -27,12 +20,6 @@ public final class WorkoutAudio: NSObject {
         let voice = AVSpeechSynthesizer()
         voice.delegate = self
         return voice
-    }()
-    private lazy var players: [Bool: AVAudioPlayer] = {
-        var players: [Bool: AVAudioPlayer] = [:]
-        players[false] = try? AVAudioPlayer(data: Self.tone(880, seconds: 0.1))
-        players[true] = try? AVAudioPlayer(data: Self.tone(1320, seconds: 0.3))
-        return players
     }()
     private var release: Task<Void, Never>?
 
@@ -55,24 +42,12 @@ public final class WorkoutAudio: NSObject {
         voice.speak(words)
     }
 
-    public func beep(_ beep: Beep) {
-        #if os(watchOS)
-        // The Watch taps the wrist instead.
-        guard isHeard else { return }
-        #endif
-        guard Self.level != .off, open(), let player = players[beep == .go] else { return }
-        player.currentTime = 0
-        player.play()
-        closeSoon()
-    }
-
     public func stop() {
         voice.stopSpeaking(at: .immediate)
         close()
     }
 
-    /// In headphones the music dips. On the phone's own speaker the beeps play
-    /// along with it, and the silent switch turns them off.
+    /// Music dips.
     private func open() -> Bool {
         #if DEBUG
         // Screen tests and pictures run on someone's Mac, and play through it.
@@ -81,11 +56,7 @@ public final class WorkoutAudio: NSObject {
         release?.cancel()
         let session = AVAudioSession.sharedInstance()
         do {
-            if isHeard {
-                try session.setCategory(.playback, mode: .default, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-            } else {
-                try session.setCategory(.ambient)
-            }
+            try session.setCategory(.playback, mode: .default, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
             try session.setActive(true)
             return true
         } catch {
@@ -106,23 +77,6 @@ public final class WorkoutAudio: NSObject {
     private func close() {
         release?.cancel()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    /// A short beep as a sound file in memory, with soft ends so it doesn't click.
-    nonisolated static func tone(_ frequency: Double, seconds: Double) -> Data {
-        let rate = 22_050
-        let count = Int(Double(rate) * seconds)
-        var sound = Data()
-        func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { sound.append(contentsOf: $0) } }
-        sound.append(contentsOf: Array("RIFF".utf8)); put(UInt32(36 + count * 2))
-        sound.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16))
-        put(UInt16(1)); put(UInt16(1)); put(UInt32(rate)); put(UInt32(rate * 2)); put(UInt16(2)); put(UInt16(16))
-        sound.append(contentsOf: Array("data".utf8)); put(UInt32(count * 2))
-        for i in 0..<count {
-            let edge = min(1, Double(min(i, count - i)) / (Double(rate) * 0.01))
-            put(Int16(sin(2 * .pi * frequency * Double(i) / Double(rate)) * edge * 16_000))
-        }
-        return sound
     }
 }
 

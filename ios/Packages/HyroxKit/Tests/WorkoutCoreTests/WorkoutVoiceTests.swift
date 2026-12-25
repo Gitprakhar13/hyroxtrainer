@@ -29,7 +29,7 @@ final class WorkoutVoiceTests: XCTestCase {
         XCTAssertEqual(c.startLine(.key), "Go.")
         XCTAssertEqual(c.line(for: .halfway, .full), "Halfway.")
         XCTAssertNil(c.line(for: .halfway, .key))
-        XCTAssertNil(c.line(for: .countdown, .full), "beeps, no words")
+        XCTAssertNil(c.line(for: .countdown, .full), "vibration, no words")
     }
 
     func testAChangeoverSaysWhereToGo() {

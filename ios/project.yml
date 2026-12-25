@@ -61,7 +61,7 @@ targets:
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV, VO2 max, sleep and active energy to show your fitness trends, count Watch workouts toward your plan and, if you agree, let your coach adapt your training."
         NSHealthUpdateUsageDescription: "HyroxTrainer on Apple Watch saves the workouts you do with it to Apple Health. On iPhone it saves nothing: it only runs a workout so your guide keeps going while the phone is locked, if you turn that on."
-        # The guide's voice and beeps. Not workout-processing: that one is for
+        # The guide's voice. Not workout-processing: that one is for
         # the Watch (WKBackgroundModes), and the iPhone's list doesn't have it.
         UIBackgroundModes:
           - audio
