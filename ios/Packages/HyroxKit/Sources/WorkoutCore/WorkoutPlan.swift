@@ -57,6 +57,9 @@ public struct WorkoutPlan: Identifiable, Sendable {
         public var exerciseID: String? { dose.exerciseId }
 
         public var isBreak: Bool { kind != .work }
+        /// The few seconds to change position between moves or sides.
+        public var isGetReady: Bool { kind == .rest && tag == Self.getReady }
+        static let getReady = "Get ready"
         /// Whether the step counts as doing its exercise (work, or the
         /// recovery written into it).
         public var isPartOfExercise: Bool { kind == .work || kind == .recovery }
@@ -252,7 +255,7 @@ public struct WorkoutPlan: Identifiable, Sendable {
     static func moveSteps(_ p: Part, part: Int, firstID: Int) -> [Step] {
         var out: [Step] = []
         func ready(_ title: String, _ detail: String, _ seconds: Int) {
-            out.append(Step(id: firstID + out.count, kind: .rest, part: part, tag: "Get ready", title: title,
+            out.append(Step(id: firstID + out.count, kind: .rest, part: part, tag: Step.getReady, title: title,
                             detail: detail, seconds: seconds, isEasy: true))
         }
         for (n, step) in p.moves.enumerated() {
