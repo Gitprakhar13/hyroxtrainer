@@ -168,6 +168,7 @@ struct StepMetric: Equatable {
 /// Move, Skip and Invite for a session, behind one "…" button.
 struct SessionMenu: View {
     var canInvite = false
+    var onTop = false
     var onAction: (SessionSheet.Mode) -> Void
 
     var body: some View {
@@ -178,14 +179,13 @@ struct SessionMenu: View {
                 Button { onAction(.invite) } label: { Label("Invite a Friend", systemImage: "person.2.fill") }
             }
         } label: {
-            HeaderIcon("ellipsis")
+            HeaderIcon("ellipsis", onTop: onTop)
         }
         .accessibilityLabel("More options")
     }
 }
 
-/// Start Workout: pale, so the workout above it stays the loudest thing on
-/// the screen, and always in the same place.
+/// Start Workout, in the blend of the tab it is on, always in the same place.
 struct StartWorkoutButton: View {
     var title = "Start Workout"
     var action: () -> Void
@@ -200,7 +200,7 @@ struct StartWorkoutButton: View {
         } label: {
             Label(title, systemImage: "play.fill")
         }
-        .buttonStyle(.secondary)
+        .buttonStyle(.primary)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
@@ -211,7 +211,6 @@ struct PinnedStart: View {
 
     var body: some View {
         StartWorkoutButton(action: action)
-            .background(Palette.background, in: Capsule())
             .padding(.horizontal, Metrics.gutter)
             .padding(.vertical, Metrics.space2)
             .background(Palette.background)
@@ -227,65 +226,57 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
-/// Today's week as seven tiles, and the chosen day's workout under them as
-/// one timeline on the page, not in boxes.
-struct WeekPlanner: View {
+extension Array where Element == DayPlan {
+    /// The day tapped in the strip, else today.
+    func chosen(_ id: String?) -> DayPlan? {
+        first { $0.id == id } ?? first(where: \.isToday) ?? first
+    }
+}
+
+/// Today's top: the week as seven tiles, and the chosen day's workout as the
+/// headline.
+struct TodayTop: View {
     let days: [DayPlan]
-    var onStart: (String) -> Void
-    var onLog: ((String) -> Void)? = nil
+    @Binding var selection: String?
     /// Move, Skip or Invite for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
-    var onPutBack: ((String) -> Void)? = nil
-    /// The chosen day's workout still to do, for the pinned Start Workout.
-    @Binding var toStart: String?
-    @State private var selection: String?
+    @Environment(\.screenColor) private var screen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var selected: DayPlan? {
-        days.first { $0.id == selection } ?? days.first(where: \.isToday) ?? days.first
-    }
-
-    private var next: String? { selected?.sessions.first { $0.status == nil && $0.canStart }?.id }
-
     var body: some View {
-        VStack(spacing: Metrics.space3) {
-            strip
-            if let day = selected {
-                DayTimeline(day: day, pinned: next, onStart: onStart, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
-                    .id(day.id)
-                    .transition(.opacity)
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    dayTile(day, index: i)
+                }
             }
-        }
-        .onChange(of: next, initial: true) { toStart = next }
-    }
-
-    // MARK: Strip
-
-    private var strip: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                dayTile(day, index: i)
+            if let day = days.chosen(selection) {
+                headline(day).id(day.id).transition(.opacity)
             }
         }
     }
 
     private func dayTile(_ day: DayPlan, index i: Int) -> some View {
-        let isSelected = day.id == selected?.id
+        let isSelected = day.id == days.chosen(selection)?.id
         return Button {
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }
         } label: {
-            VStack(spacing: Metrics.space2) {
-                Text(day.letter).font(Typo.caption)
-                    .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-                // A finished day is a green tile with a check, so the week
-                // reads like a progress bar.
-                KindBadge(day.kind, done: day.done)
-                    .overlay(RoundedRectangle(cornerRadius: Metrics.tileRadius + 2, style: .continuous)
-                        .stroke(isSelected ? Palette.accent : day.isToday ? Palette.accent.opacity(0.35) : .clear,
-                                lineWidth: 2)
-                        .padding(-3))
-                    .scaleEffect(isSelected ? 1.06 : 1)
-                    .popIn(delay: Double(i) * Motion.stagger)
+            VStack(spacing: Metrics.space1) {
+                Text(day.letter).font(day.isToday ? Typo.caption.weight(.semibold) : Typo.caption)
+                // A finished day is a check, so the week reads like a
+                // progress bar.
+                Group {
+                    if day.done {
+                        Image(systemName: "checkmark").font(Typo.headline)
+                    } else {
+                        GlyphView(day.kind.glyph, size: 24)
+                    }
+                }
+                .foregroundStyle(isSelected ? screen.onTopLabel : screen.onTop)
+                .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                .background(isSelected ? screen.onTop : day.kind == .rest ? .clear : screen.onTopFill,
+                            in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
+                .popIn(delay: Double(i) * Motion.stagger)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
@@ -294,78 +285,89 @@ struct WeekPlanner: View {
         .accessibilityLabel("\(day.name), \(day.title)\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
-}
 
-/// One day: when and how long, the title, and the workout from the first
-/// warm-up move to the last stretch.
-private struct DayTimeline: View {
-    let day: DayPlan
-    /// The session the pinned Start Workout starts.
-    let pinned: String?
-    var onStart: (String) -> Void
-    var onLog: ((String) -> Void)?
-    var onAction: ((String, SessionSheet.Mode) -> Void)?
-    var onPutBack: ((String) -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space3) {
-            if day.done { done }
-            if day.sessions.isEmpty {
+    private func headline(_ day: DayPlan) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.space1) {
+            if let session = day.sessions.first {
+                SessionHeadline(session: session, heading: day.isToday ? "Today" : day.heading, onTop: true, onAction: onAction)
+            } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(heading).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                    Text("Rest day").font(Typo.largeTitle)
-                }
-                HStack(spacing: Metrics.space3) {
-                    KindBadge(.rest)
-                    Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(day.isToday ? "Today" : day.heading).font(Typo.subhead)
+                    Text("Rest day").font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
                 }
             }
-            ForEach(day.sessions) { session in
-                VStack(alignment: .leading, spacing: Metrics.space2) {
-                    header(session)
-                    if let status = session.status { DoneBanner(status: status) }
-                    if session.canStart, session.id != pinned {
-                        StartWorkoutButton(title: session.startTitle) { onStart(session.id) }
-                    }
-                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
+            if day.done || day.sessions.isEmpty {
+                Label {
+                    Text(day.motivation).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    if day.done { Image(systemName: "checkmark.circle.fill").font(Typo.headline) }
                 }
+                .accessibilityLabel(day.done ? "Done. \(day.motivation)" : day.motivation)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private var heading: String { day.isToday ? "Today" : day.heading }
+/// When, how long and what: the headline of a session, with its "…" button.
+private struct SessionHeadline: View {
+    let session: DaySession
+    let heading: String
+    var onTop = false
+    var onAction: ((String, SessionSheet.Mode) -> Void)?
 
-    private func header(_ session: DaySession) -> some View {
+    var body: some View {
         HStack(spacing: Metrics.space2) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.minutes > 0 ? "\(heading) · \(counted(session.minutes, "minute"))" : heading)
-                    .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    .font(Typo.subhead).foregroundStyle(onTop ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.textSecondary))
                 Text(session.title).font(Typo.largeTitle)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
             if session.canEdit, let onAction {
-                SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
+                SessionMenu(canInvite: session.canInvite, onTop: onTop) { onAction(session.id, $0) }
             }
         }
     }
+}
 
-    /// One place says the day is done, on solid green with a check.
-    private var done: some View {
-        Label {
-            Text(day.motivation).font(Typo.headline)
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "checkmark.circle.fill").font(Typo.title)
+/// The chosen day's workout under the top, from the first warm-up move to
+/// the last stretch, as one timeline on the page.
+struct WeekPlanner: View {
+    let days: [DayPlan]
+    var selection: String?
+    var onStart: (String) -> Void
+    var onLog: ((String) -> Void)? = nil
+    var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
+    var onPutBack: ((String) -> Void)? = nil
+    /// The chosen day's workout still to do, for the pinned Start Workout.
+    @Binding var toStart: String?
+
+    private var next: String? { days.chosen(selection)?.sessions.first { $0.status == nil && $0.canStart }?.id }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            if let day = days.chosen(selection) {
+                ForEach(Array(day.sessions.enumerated()), id: \.element.id) { i, session in
+                    VStack(alignment: .leading, spacing: Metrics.space2) {
+                        // The first one's headline is in the top.
+                        if i > 0 {
+                            SessionHeadline(session: session, heading: day.isToday ? "Today" : day.heading, onAction: onAction)
+                        }
+                        if let status = session.status { DoneBanner(status: status) }
+                        if session.canStart, session.id != next {
+                            StartWorkoutButton(title: session.startTitle) { onStart(session.id) }
+                        }
+                        SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
+                    }
+                }
+                .id(day.id)
+                .transition(.opacity)
+            }
         }
-        .foregroundStyle(Palette.onAccent)
-        .padding(Metrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.success, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .accessibilityLabel("Done. \(day.motivation)")
+        .onChange(of: next, initial: true) { toStart = next }
     }
 }
 
@@ -406,8 +408,7 @@ struct SessionHeader: View {
 }
 
 /// What was logged, right under the session title: "Done · 30 min ·
-/// effort 4 of 10" on a light green line (grey when skipped). The day's
-/// green banner above does the celebrating.
+/// effort 4 of 10" on a grey line. The top above does the celebrating.
 struct DoneBanner: View {
     let status: String
 
@@ -417,8 +418,8 @@ struct DoneBanner: View {
     var body: some View {
         Label(status, systemImage: skipped ? "forward.fill" : partial ? "circle.lefthalf.filled" : "checkmark.circle.fill")
             .font(Typo.subhead)
-            .foregroundStyle(skipped || partial ? Palette.textSecondary : Palette.greenText)
+            .foregroundStyle(skipped || partial ? Palette.textSecondary : Palette.textPrimary)
             .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
-            .background(skipped || partial ? Palette.fill : Palette.greenTint, in: Capsule())
+            .background(Palette.fill, in: Capsule())
     }
 }

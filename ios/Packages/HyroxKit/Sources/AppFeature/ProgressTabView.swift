@@ -21,8 +21,10 @@ struct ProgressTabView: View {
 
     private var sample: some View {
         let summary = ProgressSummary.sample(app.sample)
-        return Screen(title: "Progress") {
-            Pill("Sample")
+        return Screen(title: "Progress", compact: true) {
+            HeroChip("Sample")
+        } top: {
+            ProgressTop(summary: summary, insights: .sample(summary), sample: true).riseIn()
         } content: {
             ProgressCards(summary: summary, insights: .sample(summary), sample: true)
             MakeItMineButton(compact: false).frame(maxWidth: .infinity)
@@ -36,12 +38,14 @@ struct ProgressTabView: View {
         let summary = ProgressSummary.make(plan: plan, logs: app.plans.history)
         let insights = ProgressInsights.make(summary: summary, plan: plan, logs: app.plans.history,
                                              fitness: app.health.snapshot)
-        return Screen(title: "Progress", eyebrow: plan.name) {
+        return Screen(title: "Progress", compact: true, eyebrow: "Progress · \(plan.name)") {
             EmptyView()
+        } top: {
+            ProgressTop(summary: summary, insights: insights).riseIn()
         } content: {
             ProgressCards(summary: summary, insights: insights,
                           history: HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs))
-            PartnersCard()
+            PartnersCard().padding(.top, Metrics.space5)
         }
         .refreshable {
             await app.plans.refresh()
@@ -65,23 +69,24 @@ struct ProgressCards: View {
     var history: HistoryCard?
 
     var body: some View {
-        // The hero is the answer: predicted finish (or this week) rolling in,
-        // with the weekly bars rising under it.
-        ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
-        ReadinessCard(summary: summary, insights: insights).riseIn(1)
-        ThisWeekCard(lines: insights.lines).riseIn(2)
-        history
-        EasyRunningCard(insights: insights, sample: sample).riseIn(3)
-        StationsInsightCard(summary: summary, insights: insights).riseIn(4)
-        FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
-        StreakCard(insights: insights).riseIn(6)
-        BadgesCard(badges: summary.badges).riseIn(7)
+        // Sections sit on the page, so the space between them does the
+        // separating.
+        VStack(alignment: .leading, spacing: Metrics.space8) {
+            ReadinessCard(summary: summary, insights: insights).riseIn(1)
+            ThisWeekCard(lines: insights.lines).riseIn(2)
+            history
+            EasyRunningCard(insights: insights, sample: sample).riseIn(3)
+            StationsInsightCard(summary: summary, insights: insights).riseIn(4)
+            FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
+            StreakCard(insights: insights).riseIn(6)
+            BadgesCard(badges: summary.badges).riseIn(7)
+        }
     }
 }
 
 // MARK: - Section card
 
-/// A white card with its title inside, the building block of this screen.
+/// A section on the page with its title, the building block of this screen.
 struct SectionCard<Content: View, Accessory: View>: View {
     let title: String
     var detail: String?
@@ -114,7 +119,7 @@ struct SectionCard<Content: View, Accessory: View>: View {
     }
 }
 
-/// Eight spokes in race order. The teal shape is you; the dashed green ring
+/// Eight spokes in race order. The filled shape is you; the dashed grey ring
 /// is goal pace, so a point inside it is behind.
 struct StationRadar: View {
     let stations: [ProgressSummary.Station]
@@ -144,16 +149,16 @@ struct StationRadar: View {
         let levels = stations.map { Self.level($0.score) }
         ZStack {
             Group {
-                RadarPolygon(values: Array(repeating: 1, count: 8)).fill(Palette.background)
+                RadarPolygon(values: Array(repeating: 1, count: 8)).fill(Palette.surface2)
                 ForEach([1.0, 0.66, 0.33], id: \.self) { v in
                     RadarPolygon(values: Array(repeating: v, count: 8)).stroke(Palette.fill, lineWidth: 1.5)
                 }
                 Spokes().stroke(Palette.fill, lineWidth: 1.5)
                 RadarPolygon(values: Array(repeating: Self.goalLevel, count: 8))
-                    .stroke(Palette.green, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    .stroke(Palette.rest, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 Group {
-                    RadarPolygon(values: levels).fill(Palette.teal.opacity(0.22))
-                    RadarPolygon(values: levels).stroke(Palette.teal, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                    RadarPolygon(values: levels).fill(ScreenColor.progress.accent.opacity(0.18))
+                    RadarPolygon(values: levels).stroke(ScreenColor.progress.accent, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                 }
                 .scaleEffect(shown || reduceMotion ? 1 : 0.6)
                 .opacity(shown ? 1 : 0)
@@ -166,7 +171,7 @@ struct StationRadar: View {
                 let p = RadarPolygon.point(s.index, count: 8, radius: radius * (shown ? levels[s.index] : levels[s.index] * 0.6), center: center)
                 let isSelected = s.index == selected
                 Circle()
-                    .fill(s.onPace ? Palette.stations[s.index] : Palette.card)
+                    .fill(s.onPace ? ScreenColor.progress.accent : Palette.card)
                     .overlay(Circle().stroke(s.onPace ? .clear : Palette.danger, lineWidth: 2.5))
                     .frame(width: isSelected ? 14 : 9, height: isSelected ? 14 : 9)
                     .position(p)
@@ -181,7 +186,7 @@ struct StationRadar: View {
                         .foregroundStyle(s.onPace ? (isSelected ? Palette.textPrimary : Palette.textSecondary) : Palette.danger)
                         .padding(.horizontal, Metrics.space2)
                         .padding(.vertical, Metrics.space1)
-                        .background(isSelected ? Palette.blueTint : .clear, in: Capsule())
+                        .background(isSelected ? ScreenColor.progress.tint : .clear, in: Capsule())
                         .frame(width: 84, height: 32)
                         .contentShape(Rectangle())
                 }
@@ -246,7 +251,7 @@ struct StationDetail: View {
                 IconTile(Glyph.stations[station.index], size: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     if isFocus {
-                        Text("Biggest gap").font(Typo.caption).foregroundStyle(Palette.sim)
+                        Text("Biggest gap").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     }
                     Text(station.name).font(Typo.headline)
                     if let p = station.predictedSeconds, let t = station.targetSeconds {
@@ -257,7 +262,7 @@ struct StationDetail: View {
                 Spacer(minLength: 4)
                 if station.score != nil {
                     if station.onPace {
-                        Pill("On pace", symbol: "checkmark", foreground: Palette.greenText, background: Palette.greenTint)
+                        Pill("On pace", symbol: "checkmark", foreground: Palette.textPrimary, background: Palette.fill)
                     } else {
                         Text("+\(Pace.format(station.gapSeconds ?? 0))")
                             .font(Typo.caption)
@@ -277,7 +282,7 @@ struct StationDetail: View {
                     Text("Coming up in your plan").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     FlowLayout(spacing: Metrics.space2) {
                         ForEach(support) { s in
-                            Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.tealText, background: Palette.tealTint)
+                            Pill("\(s.label) · \(s.day.weekdayShort())", foreground: Palette.textPrimary, background: Palette.fill)
                         }
                     }
                 }
@@ -337,14 +342,14 @@ private struct BadgeTile: View {
 
     var body: some View {
         if !badge.earned {
-            IconTile(symbol: "lock.fill", color: Palette.rest, size: 40, quiet: true)
+            IconTile(symbol: "lock.fill", size: 40, quiet: true)
         } else {
             switch badge.id {
             case "first": IconTile(.run, size: 40)
             case "stations": IconTile(.racePrep, size: 40)
             case "streak": IconTile(.plan, size: 40)
-            case "phase": IconTile(symbol: "star.fill", color: Palette.tileRecovery, size: 40)
-            default: IconTile(symbol: "trophy.fill", color: Palette.tileStrength, size: 40)
+            case "phase": IconTile(symbol: "star.fill", size: 40)
+            default: IconTile(symbol: "trophy.fill", size: 40)
             }
         }
     }
@@ -427,7 +432,7 @@ struct HistoryCard: View {
         SectionCard(title: "History",
                     detail: logs.isEmpty ? nil : counted(logs.filter { $0.status != .skipped }.count, "workout")) {
             if waiting > 0 {
-                Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
+                Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: ScreenColor.progress.text, background: ScreenColor.progress.tint)
             }
             ForEach(pending.filter { $0.problem != nil }, id: \.key) { refused($0) }
             if !logs.isEmpty, let message = app.plans.errorMessage {
@@ -435,7 +440,7 @@ struct HistoryCard: View {
             }
             if logs.isEmpty {
                 HStack(spacing: Metrics.space3) {
-                    IconTile(symbol: "clock.arrow.circlepath", color: Palette.tileRun)
+                    IconTile(symbol: "clock.arrow.circlepath")
                     Text("Workouts you log show up here. Start today's session from Today.")
                         .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                 }
@@ -455,7 +460,7 @@ struct HistoryCard: View {
                         Task { await app.plans.loadOlderHistory() }
                     }
                     .font(Typo.subheadStrong)
-                    .foregroundStyle(Palette.accentText)
+                    .foregroundStyle(ScreenColor.progress.text)
                     .disabled(app.plans.isLoadingOlder)
                 }
                 if logs.count > Self.latest {
@@ -463,7 +468,7 @@ struct HistoryCard: View {
                         withAnimation(Motion.smooth) { expanded.toggle() }
                     }
                     .font(Typo.subheadStrong)
-                    .foregroundStyle(Palette.accentText)
+                    .foregroundStyle(ScreenColor.progress.text)
                 }
             }
         }
@@ -530,7 +535,7 @@ struct HistoryCard: View {
                     }
                     Spacer(minLength: 4)
                     if log.status == .completed {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(ScreenColor.progress.text)
                             .accessibilityLabel("Done")
                     }
                     Image(systemName: "chevron.down").font(Typo.caption).foregroundStyle(Palette.textSecondary)

@@ -10,17 +10,17 @@ import SwiftUI
 extension ProgressInsights.Tone {
     var color: Color {
         switch self {
-        case .good: Palette.green
-        case .watch: Palette.caution
-        case .info: Palette.accent
+        case .good: ScreenColor.progress.accent
+        case .watch: Palette.rest
+        case .info: ScreenColor.progress.accent
         }
     }
 
     var text: Color {
         switch self {
-        case .good: Palette.greenText
-        case .watch: Palette.cautionText
-        case .info: Palette.accentText
+        case .good: Palette.textPrimary
+        case .watch: Palette.textSecondary
+        case .info: Palette.textPrimary
         }
     }
 }
@@ -52,7 +52,7 @@ struct ReadinessCard: View {
                 HStack(spacing: Metrics.space4) {
                     ring.frame(width: 80, height: 80)
                     VStack(alignment: .leading, spacing: Metrics.space1) {
-                        Text(caption).font(Typo.caption).foregroundStyle(Palette.accentText)
+                        Text(caption).font(Typo.caption).foregroundStyle(Palette.textPrimary)
                         Text(insights.headline).font(Typo.title).fixedSize(horizontal: false, vertical: true)
                         Text(insights.headlineDetail).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +100,7 @@ struct ReadinessCard: View {
             Circle().stroke(Palette.fill, lineWidth: ringLine).padding(ringLine / 2)
             Circle()
                 .trim(from: 0, to: drawn ? max(0.02, planFraction) : 0)
-                .stroke(Palette.accent, style: StrokeStyle(lineWidth: ringLine, lineCap: .round))
+                .stroke(ScreenColor.progress.accent, style: StrokeStyle(lineWidth: ringLine, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(ringLine / 2)
             VStack(spacing: 0) {
@@ -154,9 +154,9 @@ struct ThisWeekCard: View {
 
     private func color(_ kind: ProgressInsights.Line.Kind) -> (Color, Color) {
         switch kind {
-        case .working: (Palette.green, Palette.greenTint)
-        case .watch: (Palette.cautionText, Palette.cautionTint)
-        case .next: (Palette.accent, Palette.blueTint)
+        case .working: (Palette.textPrimary, ScreenColor.progress.tint)
+        case .watch: (Palette.textSecondary, Palette.fill)
+        case .next: (Palette.textPrimary, Palette.fill)
         }
     }
 }
@@ -178,7 +178,7 @@ struct EasyRunningCard: View {
             } else {
                 if !insights.easyWeeks.isEmpty { chart }
                 Text(insights.easyCaption).font(Typo.subhead)
-                    .foregroundStyle(insights.easyTone == .watch ? Palette.cautionText : Palette.textPrimary)
+                    .foregroundStyle(insights.easyTone == .watch ? Palette.textSecondary : Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Easy running grows the engine that carries you through 8 × 1 km. Keep your heart rate under \(insights.easyCapBPM), walking when you need to. Hard days stay hard.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -194,9 +194,9 @@ struct EasyRunningCard: View {
         return Chart {
             RectangleMark(xStart: .value("From", from), xEnd: .value("To", to),
                           yStart: .value("Low", 75), yEnd: .value("High", 85))
-                .foregroundStyle(Palette.tealTint)
+                .foregroundStyle(ScreenColor.progress.tint)
                 .annotation(position: .overlay, alignment: .leading) {
-                    Text("Target 75–85%").font(Typo.caption).foregroundStyle(Palette.tealText)
+                    Text("Target 75–85%").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         .padding(.leading, Metrics.space2)
                 }
             ForEach(insights.easyWeeks) { week in
@@ -219,7 +219,7 @@ struct EasyRunningCard: View {
     }
 
     private func color(_ share: Double) -> Color {
-        share >= ProgressInsights.easyTarget ? Palette.teal : share < ProgressInsights.easyWatch ? Palette.caution : Palette.accent
+        share >= ProgressInsights.easyTarget ? ScreenColor.progress.accent : share < ProgressInsights.easyWatch ? Palette.rest : ScreenColor.progress.accent
     }
 }
 
@@ -282,12 +282,12 @@ struct FitnessSignalCard: View {
             ForEach(points) { p in
                 LineMark(x: .value("Week", p.date), y: .value("bpm", p.value))
                     .interpolationMethod(.catmullRom)
-                    .foregroundStyle(Palette.recovery)
+                    .foregroundStyle(ScreenColor.progress.accent)
                     .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
             }
             if let last = points.last {
                 PointMark(x: .value("Week", last.date), y: .value("bpm", last.value))
-                    .foregroundStyle(Palette.recovery)
+                    .foregroundStyle(ScreenColor.progress.accent)
                     .symbolSize(90)
                     .annotation(position: .top, alignment: .trailing) {
                         Text("\(Int(last.value.rounded())) a minute").font(Typo.caption)
@@ -376,7 +376,7 @@ private struct StationRow: View {
     }
 }
 
-/// Eight spokes in race order; the teal shape reaches out with sessions done.
+/// Eight spokes in race order; the filled shape reaches out with sessions done.
 struct PracticeRadar: View {
     let practice: [ProgressInsights.Practice]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -395,8 +395,8 @@ struct PracticeRadar: View {
                     RadarPolygon(values: Array(repeating: v, count: 8)).stroke(Palette.fill, lineWidth: 1.5)
                 }
                 Group {
-                    RadarPolygon(values: levels).fill(Palette.teal.opacity(0.22))
-                    RadarPolygon(values: levels).stroke(Palette.teal, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                    RadarPolygon(values: levels).fill(ScreenColor.progress.accent.opacity(0.18))
+                    RadarPolygon(values: levels).stroke(ScreenColor.progress.accent, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                 }
                 .scaleEffect(shown || reduceMotion ? 1 : 0.6)
                 .opacity(shown ? 1 : 0)
@@ -434,15 +434,15 @@ struct StreakCard: View {
             HStack(alignment: .center, spacing: Metrics.space3) {
                 Image(systemName: insights.streakBadgeEarned ? "rosette" : "lock.fill")
                     .font(Typo.headline)
-                    .foregroundStyle(insights.streakBadgeEarned ? Palette.success : Palette.rest)
+                    .foregroundStyle(insights.streakBadgeEarned ? ScreenColor.progress.text : Palette.rest)
                     .frame(width: Metrics.iconTile, height: Metrics.iconTile)
-                    .background(insights.streakBadgeEarned ? Palette.successTint : Palette.restTint,
+                    .background(insights.streakBadgeEarned ? ScreenColor.progress.tint : Palette.restTint,
                                 in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                     .accessibilityLabel(insights.streakBadgeEarned ? "4-week streak badge earned" : "4-week streak badge, locked")
                 Text(insights.streakCaption).font(Typo.subhead).fixedSize(horizontal: false, vertical: true)
             }
         } accessory: {
-            Text(insights.streakTitle).font(Typo.caption).foregroundStyle(Palette.accentText)
+            Text(insights.streakTitle).font(Typo.caption).foregroundStyle(Palette.textPrimary)
         }
     }
 }
@@ -452,47 +452,46 @@ struct StreakCard: View {
 /// Progress's hero card (design system): the predicted finish rolls in, or,
 /// before there's a 5 km time, this week's sessions. The last weeks' bars
 /// rise under it, like the step-counter share card.
-struct ProgressHeroCard: View {
+struct ProgressTop: View {
     let summary: ProgressSummary
     let insights: ProgressInsights
     var sample = false
     @State private var entering = false
     @State private var drawn = false
+    @Environment(\.screenColor) private var screen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                if let predicted = summary.predictedSeconds {
-                    HeroChip("Predicted finish", symbol: "stopwatch")
-                    HeroNumber(RaceTime.format(predicted))
-                    if let goal = summary.goalSeconds {
-                        Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
-                                                : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.",
-                              systemImage: predicted <= goal ? "checkmark.circle.fill" : "arrow.down.right")
-                            .font(Typo.subhead)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
-                         ?? "From the running time in your plan.")
-                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                } else {
-                    HeroChip("This week", symbol: "calendar")
-                    HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
-                        HeroNumber("\(summary.thisWeekDone)")
-                        Text("of \(summary.thisWeekPlanned) sessions").font(Typo.body)
-                    }
-                    .accessibilityElement(children: .combine)
-                    Text("Add a recent 5 km time to see your predicted finish and station times against your goal.")
-                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            if let predicted = summary.predictedSeconds {
+                Text("Predicted finish").font(Typo.headline)
+                HeroNumber(RaceTime.format(predicted))
+                if let goal = summary.goalSeconds {
+                    Label(predicted <= goal ? "Under your \(RaceTime.format(goal)) goal. Keep it there."
+                                            : "\(Pace.format(predicted - goal)) to find for your \(RaceTime.format(goal)) goal.",
+                          systemImage: predicted <= goal ? "checkmark.circle.fill" : "arrow.down.right")
+                        .font(Typo.subhead)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if insights.bars.contains(where: { $0.done > 0 }) { bars }
-                if !sample {
-                    Button(summary.predictedSeconds == nil ? "Enter 5 km Time" : "Update 5 km Time") { entering = true }
-                        .buttonStyle(summary.predictedSeconds == nil ? OnHeroButtonStyle() : OnHeroButtonStyle(secondary: true))
-                        .padding(.top, Metrics.space1)
+                Text(insights.fiveKmSeconds.map { "From your 5 km time of \(Pace.format($0))." }
+                     ?? "From the running time in your plan.")
+                    .font(Typo.subhead)
+            } else {
+                Text("This week").font(Typo.headline)
+                HStack(alignment: .lastTextBaseline, spacing: Metrics.space2) {
+                    HeroNumber("\(summary.thisWeekDone)")
+                    Text("of \(summary.thisWeekPlanned) sessions").font(Typo.body)
                 }
+                .accessibilityElement(children: .combine)
+                Text("Add a recent 5 km time to see your predicted finish and station times against your goal.")
+                    .font(Typo.subhead)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if insights.bars.contains(where: { $0.done > 0 }) { bars }
+            if !sample {
+                Button(summary.predictedSeconds == nil ? "Enter 5 km Time" : "Update 5 km Time") { entering = true }
+                    .buttonStyle(summary.predictedSeconds == nil ? OnHeroButtonStyle() : OnHeroButtonStyle(secondary: true))
+                    .padding(.top, Metrics.space1)
             }
         }
         .onAppear {
@@ -511,9 +510,9 @@ struct ProgressHeroCard: View {
                 ForEach(Array(insights.bars.enumerated()), id: \.element.id) { i, bar in
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
-                            .fill(Palette.heroDeep)
+                            .fill(screen.onTopFill)
                         RoundedRectangle(cornerRadius: Metrics.space1, style: .continuous)
-                            .fill(Palette.onHero)
+                            .fill(screen.onTop)
                             .frame(height: barHeight * (drawn ? max(bar.isFuture ? 0 : 0.04, bar.fraction) : 0))
                             .animation(reduceMotion ? Motion.reduced : Motion.draw.delay(0.2 + Double(i) * 0.03), value: drawn)
                     }
@@ -530,7 +529,6 @@ struct ProgressHeroCard: View {
                 Text("Week \(insights.bars.last?.number ?? 1)")
             }
             .font(Typo.caption)
-            .foregroundStyle(Palette.onHeroSecondary)
             .accessibilityHidden(true)
         }
     }

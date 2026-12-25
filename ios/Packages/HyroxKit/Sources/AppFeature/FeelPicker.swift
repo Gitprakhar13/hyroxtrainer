@@ -36,7 +36,7 @@ struct FeelPicker: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
                     .foregroundStyle(feel == option ? Palette.accentText : Palette.textPrimary)
-                    .background(feel == option ? Palette.blueTint : Palette.card, in: Capsule())
+                    .background(feel == option ? Palette.blueTint : Palette.surface2, in: Capsule())
                     .overlay(Capsule().stroke(feel == option ? Palette.accent : Palette.fill, lineWidth: 2))
                     .contentShape(Capsule())
                     .accessibilityAddTraits(feel == option ? .isSelected : [])

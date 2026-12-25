@@ -16,7 +16,7 @@ struct PlanPreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.space4) {
+                VStack(alignment: .leading, spacing: Metrics.space6) {
                     VStack(spacing: Metrics.space4) {
                         StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
                             VStack(spacing: 0) {
@@ -81,10 +81,10 @@ struct PlanPreviewView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Metrics.space3) {
                     ForEach(weeks) { week in
-                        VStack(spacing: Metrics.rowSpacing) {
+                        VStack(spacing: 0) {
                             if week.isDeload {
                                 Label("Lighter week to absorb the training", systemImage: "arrow.down.right")
-                                    .font(Typo.caption).foregroundStyle(Palette.tealText)
+                                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             ForEach(week.sessions) { session in
@@ -111,37 +111,6 @@ struct PlanPreviewView: View {
     }
 }
 
-/// Gradient summary card: name, countdown or length, goal and prediction.
-struct PlanHeroCard: View {
-    let plan: PlanTree
-    var daysToRace: Int? = nil
-
-    var body: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                Text(plan.name).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-                if let daysToRace {
-                    Text("\(max(0, daysToRace)) days to go").font(Typo.numberLarge).monospacedDigit()
-                } else {
-                    Text("\(plan.weeks.count) weeks").font(Typo.numberLarge).monospacedDigit()
-                }
-                Text(subtitle).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-            }
-        }
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if let race = plan.goal?.raceDate {
-            parts.append("Race \(race.date().formatted(date: .abbreviated, time: .omitted))")
-        }
-        if let goal = plan.goal?.targetSeconds { parts.append("Goal \(RaceTime.format(goal))") }
-        else if plan.tier == "finisher" { parts.append("Goal: finish strong") }
-        if let predicted = plan.prediction?.totalSeconds { parts.append("Predicted \(RaceTime.format(predicted))") }
-        return parts.joined(separator: " · ")
-    }
-}
-
 struct JourneyPhase: Identifiable {
     var id: String { "\(type)-\(firstWeek)" }
     var name: String
@@ -161,7 +130,7 @@ struct JourneyPhase: Identifiable {
     }
 }
 
-/// Base, build, peak, taper: one bar per week, colored by phase, with
+/// Base, build, peak, taper: one bar per week, with
 /// the current week outlined.
 struct JourneyCard: View {
     let phases: [JourneyPhase]
@@ -185,15 +154,14 @@ struct JourneyCard: View {
                         Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
                     }
                 }
-                WeekBars(phases: phases, totalWeeks: totalWeeks, currentWeek: currentWeek, shown: shown, onSelect: onSelect)
+                WeekBars(totalWeeks: totalWeeks, currentWeek: currentWeek, shown: shown, onSelect: onSelect)
                 // Each label starts under its phase's first week.
                 GeometryReader { geo in
                     let unit = geo.size.width / Double(max(totalWeeks, 1))
                     ForEach(phases) { phase in
                         Text(phase.name)
                             .font(Typo.caption)
-                            .foregroundStyle(Palette.phase(phase.type))
-                            .brightness(-0.12)
+                            .foregroundStyle(Palette.textSecondary)
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(width: max(unit * Double(phase.lastWeek - phase.firstWeek + 1), 36), alignment: .leading)
                             .offset(x: min(unit * Double(phase.firstWeek - 1), geo.size.width - 36))
@@ -206,22 +174,21 @@ struct JourneyCard: View {
     }
 }
 
-/// One bar per week, coloured by phase, solid up to this week, with the
+/// One bar per week, solid up to this week, with the
 /// week on screen ringed. Tapping a bar jumps to it.
 struct WeekBars: View {
-    let phases: [JourneyPhase]
     let totalWeeks: Int
     let currentWeek: Int?
     let shown: Int?
+    var color = Palette.accent
     var onSelect: ((Int) -> Void)?
 
     var body: some View {
         HStack(spacing: Metrics.space1) {
             ForEach(1...max(totalWeeks, 1), id: \.self) { week in
-                let phase = phases.first { week >= $0.firstWeek && week <= $0.lastWeek }
                 let past = currentWeek.map { week <= $0 } ?? true
                 Capsule()
-                    .fill(Palette.phase(phase?.type ?? "base"))
+                    .fill(color)
                     .opacity(past ? 1 : 0.28)
                     .frame(height: week == shown ? 16 : 8)
                     .animation(Motion.snappy, value: shown)
@@ -249,7 +216,7 @@ struct TargetsCard: View {
                     gap: prediction.map { $0.runSeconds.reduce(0, +) - targets.runSeconds.reduce(0, +) })
                 ForEach(Array(Stations.names.enumerated()), id: \.offset) { i, name in
                     if i < targets.stationSeconds.count {
-                        row(name, color: Palette.stations[i], seconds: targets.stationSeconds[i], gap: prediction?.stationGapSeconds?[safe: i])
+                        row(name, color: Palette.accent, seconds: targets.stationSeconds[i], gap: prediction?.stationGapSeconds?[safe: i])
                     }
                 }
                 row("Roxzone", color: Palette.rest, seconds: targets.roxzoneSeconds, gap: nil)
@@ -277,7 +244,7 @@ struct TargetsCard: View {
     }
 }
 
-/// One planned session as a list row card.
+/// One planned session as a row on the page.
 struct PlannedSessionRow: View {
     let session: PlannedSession
     /// The session's week, for the "Day 1 of 4" badge.
@@ -336,7 +303,7 @@ struct SessionRowLine: Hashable {
     var detail: String
 }
 
-/// Row card shared by the sample and live plans. Exercise lines, when
+/// Row shared by the sample and live plans. Exercise lines, when
 /// given, each get their own line so nothing is cut off mid-phrase.
 struct SessionRowView: View {
     let kind: TrainingKind
@@ -368,8 +335,8 @@ struct SessionRowView: View {
                             HStack(spacing: Metrics.space2) {
                                 if isKey { star }
                                 if let badge {
-                                    Pill(badge, foreground: isDone ? Palette.greenText : Palette.accentText,
-                                         background: isDone ? Palette.greenTint : Palette.blueTint)
+                                    Pill(badge, foreground: Palette.textSecondary,
+                                         background: Palette.fill)
                                         .fixedSize()
                                         .accessibilitySortPriority(1)  // read before the title
                                 }
@@ -379,7 +346,7 @@ struct SessionRowView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(Typo.title)
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Palette.green)
+                                .foregroundStyle(.white, Palette.accent)
                                 .popIn(delay: 0.3)
                                 .accessibilityLabel("Done")
                         } else if isToday {
@@ -395,7 +362,7 @@ struct SessionRowView: View {
                     VStack(alignment: .leading, spacing: Metrics.space1) {
                         ForEach(lines, id: \.self) { line in
                             HStack(alignment: .firstTextBaseline, spacing: Metrics.space2) {
-                                Circle().fill(kind.color.opacity(0.55)).frame(width: 5, height: 5)
+                                Circle().fill(Palette.rest).frame(width: 5, height: 5)
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                                 Text("\(Text(line.name).foregroundStyle(Palette.textPrimary))\(Text(line.detail.isEmpty ? "" : " · \(line.detail)").foregroundStyle(Palette.textSecondary))")
                                     .font(Typo.subhead)
@@ -407,13 +374,14 @@ struct SessionRowView: View {
                 }
             }
         }
-        .padding(.leading, Metrics.space3)
-        .padding(.trailing, Metrics.space4)
-        .padding(.vertical, lines.isEmpty ? Metrics.space3 : Metrics.space4)
-        .frame(minHeight: 60)
-        .rowCard()
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .strokeBorder(isToday ? Palette.accent : .clear, lineWidth: 2))
+        .padding(.vertical, Metrics.space3)
+        // The line that joins the days.
+        .background(alignment: .topLeading) {
+            Capsule().fill(Palette.separator).frame(width: 3)
+                .padding(.top, Metrics.space3 + Metrics.iconTile + Metrics.space1)
+                .padding(.bottom, -Metrics.space2)
+                .frame(width: Metrics.iconTile)
+        }
         .accessibilityElement(children: .combine)
     }
 

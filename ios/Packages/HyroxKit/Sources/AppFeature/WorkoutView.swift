@@ -136,7 +136,7 @@ struct WorkoutView: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space2)
             .padding(.bottom, Metrics.space5)
-            .background { RisingFill(progress: progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
+            .background { RisingFill(progress: step.seconds == nil ? 1 : progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
             .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
@@ -236,7 +236,8 @@ struct WorkoutView: View {
     }
 }
 
-/// The lighter blue that rises behind a step as its time goes by.
+/// The blend that rises behind a step as its time goes by. A step without a
+/// time has it over the whole screen.
 private struct RisingFill: View {
     let progress: Double
     /// A new step starts from the bottom again.
@@ -246,7 +247,7 @@ private struct RisingFill: View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
-                    Palette.heroRise.frame(height: geo.size.height * progress)
+                    ScreenColor.blue.top.frame(height: geo.size.height * progress)
                         .animation(Motion.tick, value: progress)
                         .id(step)
                         .transition(.opacity)
@@ -430,7 +431,7 @@ private struct WorkoutSummary: View {
         .padding(.horizontal, Metrics.gutter)
         .padding(.bottom, Metrics.space3)
         .foregroundStyle(Palette.onHero)
-        .background(Palette.hero.ignoresSafeArea())
+        .background(ScreenColor.blue.top, ignoresSafeAreaEdges: .all)
         .sensoryFeedback(.success, trigger: saved)
         .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
         .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { landed = true } }
@@ -469,7 +470,7 @@ private struct WorkoutSummary: View {
     @MainActor
     private var shareImage: Image {
         let renderer = ImageRenderer(content: FinishPoster(poster: poster, drawn: true, animated: false)
-            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(Palette.hero))
+            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(ScreenColor.blue.top))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
         return Image(systemName: "photo")

@@ -18,17 +18,16 @@ struct PlanView: View {
     private var samplePlan: some View {
         let plan = app.sample
         let due = plan.thisWeek.filter { $0.kind != .rest }
-        return Screen(title: "Plan", eyebrow: "Sample · \(plan.raceName)") {
+        return Screen(title: "Week \(plan.currentWeek) of \(plan.totalWeeks)", eyebrow: "Sample · \(plan.raceName)") {
             MakeItMineButton()
+        } top: {
+            WeekTop(
+                phases: plan.phases.map { JourneyPhase(name: $0.name, type: $0.name, firstWeek: $0.weeks.lowerBound, lastWeek: $0.weeks.upperBound) },
+                totalWeeks: plan.totalWeeks, currentWeek: plan.currentWeek, viewingWeek: plan.currentWeek,
+                detail: "\(due.filter(\.done).count) of \(due.count) done")
         } content: {
-            VStack(spacing: Metrics.space3) {
-                WeekCard(
-                    phases: plan.phases.map { JourneyPhase(name: $0.name, type: $0.name, firstWeek: $0.weeks.lowerBound, lastWeek: $0.weeks.upperBound) },
-                    totalWeeks: plan.totalWeeks, currentWeek: plan.currentWeek, viewingWeek: plan.currentWeek,
-                    detail: "\(due.filter(\.done).count) of \(due.count) done")
-                WeekList(days: WeekDays.sample(plan), onStart: { workout = plan.workout($0) })
-            }
-            .riseIn()
+            WeekList(days: WeekDays.sample(plan), onStart: { workout = plan.workout($0) })
+                .riseIn()
         }
         .workoutCover(item: $workout) { running in
             WorkoutView(plan: running) { workout = nil }

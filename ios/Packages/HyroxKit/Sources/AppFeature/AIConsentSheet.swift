@@ -43,8 +43,6 @@ struct AIAgreementView: View {
                     }
                 }
                 .tint(Palette.accent)
-                .padding(Metrics.space4)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             }
             if let message = app.ai.errorMessage ?? app.profile.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)

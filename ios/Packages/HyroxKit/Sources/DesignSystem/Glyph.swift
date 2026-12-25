@@ -35,20 +35,6 @@ public enum Glyph: String, CaseIterable, Sendable {
         }
     }
 
-    /// The tile behind the white icon. The same in light and dark, and always
-    /// dark enough for white to read.
-    public var tile: Color {
-        if let station = Self.stations.firstIndex(of: self) { return Palette.stationTiles[station] }
-        switch self {
-        case .run: return Palette.tileRun
-        case .strength: return Palette.tileStrength
-        case .racePrep: return Palette.tileRacePrep
-        case .recovery, .bike: return Palette.tileRecovery
-        case .rest: return Palette.tileRest
-        default: return Palette.hero
-        }
-    }
-
     /// One shape of an icon. `soft` is the quiet part, `cut` is cut out of
     /// the shapes under it.
     struct Layer {
