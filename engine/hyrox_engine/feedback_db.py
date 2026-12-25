@@ -121,7 +121,8 @@ def evaluate_job(conn, job: dict) -> dict:
         plan = _active_plan(cur, user_id)
         plan_id = plan[0] if plan else None
         logs = _logs(cur, user_id, today - timedelta(days=35), today)
-        metrics = _metrics(cur, user_id, today - timedelta(days=21), today)
+        # Two weeks of mornings, each against the 60 days before it.
+        metrics = _metrics(cur, user_id, today - timedelta(days=cfg.baseline_days + 14), today)
         planned = _planned(cur, plan_id, today - timedelta(days=28), today + timedelta(days=1)) if plan else []
         state = compute_state(today, logs, planned, metrics, cfg)
         store_state(cur, user_id, plan_id, state)

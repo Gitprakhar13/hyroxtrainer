@@ -172,6 +172,57 @@ export function feedbackRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) 
     return c.json({ ...out, suggestion: rows[0] }, 202);
   });
 
+  // "Make It Easier": the athlete eases today's session themselves, for
+  // example after a bad night. Nothing about why is sent or stored. It runs
+  // through the same job as an accepted suggestion, so it is a plan version.
+  app.post("/sessions/:id/ease", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    const out = await tx(db, async (q) => {
+      const { rows } = await q.query(
+        `select s.plan_id, s.scheduled_on, s.status, p.status as plan_status, p.current_version,
+                exists (select 1 from training.workout_logs l where l.session_id = s.id) as logged
+           from plans.sessions s join plans.plans p on p.id = s.plan_id
+          where s.id = $1 and p.user_id = $2 for update of p`,
+        [id, userId],
+      );
+      const s = rows[0];
+      if (!s) throw notFound("Session");
+      // Tapped twice, or a retry: once easier is enough.
+      const { rows: before } = await q.query(
+        `select g.id, (select j.id from ops.jobs j where j.kind = 'suggestion.apply' and j.user_id = $1
+                         and j.payload->>'suggestion_id' = g.id::text order by j.created_at desc limit 1) as job_id
+           from engine.suggestions g
+          where g.user_id = $1 and g.rule_id = 'ME-ease' and g.status in ('applying', 'accepted')
+            and g.change->'session_ids' ? $2`,
+        [userId, id],
+      );
+      if (before[0]?.job_id) return { job_id: before[0].job_id as string, suggestionId: before[0].id as string };
+      const day = String(s.scheduled_on).slice(0, 10);
+      if (s.plan_status !== "active" || s.status !== "planned" || s.logged || day < utcDate(-1) || day > utcDate(1)) {
+        throw new ApiError(409, "not_today", "Only a workout still to do today can be made easier");
+      }
+      const { rows: made } = await q.query(
+        `insert into engine.suggestions
+           (user_id, plan_id, rule_id, rule_group, scope, trigger, title, reason, change, affects_from,
+            affects_to, affects_sessions, status, rules_version, plan_version, expires_at)
+         values ($1, $2, 'ME-ease', 'safety', 'today', 'daily', 'Make today easier',
+                 'You chose an easier day.', $3, $4, $4, 1, 'applying', 'athlete', $5, now() + interval '1 day')
+         returning id`,
+        [userId, s.plan_id, { op: "scale", factor: 0.8, rpe_cap: 6, session_ids: [id] }, day, s.current_version],
+      );
+      const suggestionId = made[0].id as string;
+      const { rows: job } = await q.query(
+        `insert into ops.jobs (kind, user_id, payload) values ('suggestion.apply', $1, $2) returning id`,
+        [userId, { suggestion_id: suggestionId }],
+      );
+      return { job_id: job[0].id as string, suggestionId };
+    });
+    await wakeWorker();
+    const { rows } = await db.query(`select ${SUGGESTION_COLUMNS} from engine.suggestions s where s.id = $1`, [out.suggestionId]);
+    return c.json({ job_id: out.job_id, suggestion: rows[0] }, 202);
+  });
+
   app.post("/suggestions/:id/decline", async (c) => {
     const { userId } = c.get("caller");
     const id = uuidParam(c.req.param("id"));

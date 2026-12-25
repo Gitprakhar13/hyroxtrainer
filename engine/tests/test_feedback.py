@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from hyrox_engine.feedback import (DEFAULT_FEEDBACK, DayMetrics, FeedbackConfig, LogRow, PlanContext,
-                                   PlannedRow, compute_state, evaluate, next_monday)
+                                   PlannedRow, compute_state, evaluate, next_monday, recovery)
 from hyrox_engine.program import RebuildError, rebuild_from
 from hyrox_engine.skeleton import PlanRequest
 from hyrox_engine.prediction import Benchmarks
@@ -48,14 +48,55 @@ def test_log_without_rpe_uses_target():
     assert s.acute_load == 240
 
 
-def test_readiness_needs_two_low_days_for_red():
-    base = [DayMetrics(d(-i), 50, 60) for i in range(2, 9)]
-    amber = compute_state(TODAY, [], [], base + [DayMetrics(d(-1), 50, 60), DayMetrics(TODAY, 50, 45)])
-    assert amber.readiness == "amber" and amber.hrv_vs_baseline_pct == -25.0
-    red = compute_state(TODAY, [], [], base + [DayMetrics(d(-1), 58, 60), DayMetrics(TODAY, 50, 45)])
-    assert red.readiness == "red"
-    green = compute_state(TODAY, [], [], base + [DayMetrics(TODAY, 51, 62)])
-    assert green.readiness == "green"
+def nights(count, until=-1, hr=50, hrv=60, sleep=450):
+    """Steady mornings, the last one `until` days from today."""
+    return [DayMetrics(d(until - i), hr + i % 2, hrv + i % 3, sleep) for i in range(count)]
+
+
+def test_a_new_athlete_has_no_load_ratio():
+    # One week of training is not a "big jump" over an empty month.
+    assert compute_state(TODAY, [run(d(-i), 60, 5) for i in range(7)], [], []).load_ratio is None
+
+
+def test_one_sign_off_is_not_a_low_day():
+    for m in (DayMetrics(TODAY, 50, 40, 450), DayMetrics(TODAY, 60, 60, 450), DayMetrics(TODAY, 50, 60, 300)):
+        s = compute_state(TODAY, [], [], nights(30) + [m])
+        assert s.readiness == "green" and len(s.signs_off) == 1
+
+
+def test_two_signs_off_is_amber_and_two_days_running_is_red():
+    amber = compute_state(TODAY, [], [], nights(30) + [DayMetrics(TODAY, 60, 40, 450)])
+    assert amber.readiness == "amber" and amber.signs_off == ("hrv", "resting_hr")
+    assert amber.hrv_vs_baseline_pct == pytest.approx(-34.4, abs=0.2)
+    red = compute_state(TODAY, [], [], nights(30, until=-2)
+                        + [DayMetrics(d(-1), 58, 60, 300), DayMetrics(TODAY, 60, 40, 450)])
+    assert red.readiness == "red" and red.low_recovery_days_14d == 2
+
+
+def test_the_range_is_the_athletes_own():
+    # Hours and beats that swing a lot make a wide range; steady ones a narrow one.
+    swings = [DayMetrics(d(-i), 50 + 8 * (i % 2), 40 + 40 * (i % 2), 480) for i in range(1, 31)]
+    assert recovery(DayMetrics(TODAY, 57, 45, 480), swings).off == ()
+    assert recovery(DayMetrics(TODAY, 57, 45, 480), nights(30)).off == ("hrv", "resting_hr")
+
+
+def test_a_slow_drift_in_hrv_shows_in_the_week():
+    # No single night is outside the range, but the week as a whole is low.
+    old = [DayMetrics(d(-i), 50, 60 + 10 * (i % 3 - 1), 450) for i in range(7, 60)]
+    week = [DayMetrics(d(-i), 50, 53, 450) for i in range(1, 7)]
+    assert recovery(DayMetrics(TODAY, 50, 53, 450), old + week).off == ("hrv",)
+    assert recovery(DayMetrics(TODAY, 50, 53, 450), old).off == ()
+
+
+def test_still_learning_before_fourteen_nights():
+    s = compute_state(TODAY, [], [], nights(13) + [DayMetrics(TODAY, 70, 20, 300)])
+    assert s.readiness is None and s.hrv_vs_baseline_pct is None
+    assert compute_state(TODAY, [], [], nights(14) + [DayMetrics(TODAY, 70, 20, 300)]).readiness == "amber"
+
+
+def test_old_nights_leave_the_range():
+    old = nights(20, until=-61, hr=70)
+    assert recovery(DayMetrics(TODAY, 60, None, None), old).judged == ()
 
 
 def test_no_metrics_no_readiness():
@@ -98,9 +139,10 @@ def test_pain_flag_swaps_high_impact_sessions_for_a_week():
 
 def test_red_readiness_swaps_todays_hard_session():
     up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
-    out = evaluate(state(readiness="red", hrv_vs_baseline_pct=-22.0), "daily", ctx(up))
+    out = evaluate(state(readiness="red", hrv_vs_baseline_pct=-22.0, signs_off=("hrv", "sleep"),
+                         sleep_minutes_today=310), "daily", ctx(up))
     assert out[0].rule_id == "W1" and out[0].change["session_ids"] == [up[0].id]
-    assert "heart rate variability 22% below your week" in out[0].reason
+    assert "(heart rate variability 22% below your usual, 5 hours 10 minutes of sleep)" in out[0].reason
     # Easy day: nothing to swap.
     assert evaluate(state(readiness="red"), "daily", ctx([planned(TODAY, "easy_run")])) == []
 
@@ -113,13 +155,14 @@ def test_weekly_only_rules_wait_for_the_weekly_review():
         "op": "scale", "factor": 0.6, "session_ids": [r.id for r in week_ahead()[:4]]}
 
 
-def test_injury_risk_rebuilds_the_program_lighter():
+def test_a_big_jump_in_load_rebuilds_the_program_lighter():
     out = evaluate(state(load_ratio=1.5), "weekly", ctx(week_ahead()))
     assert [o.rule_id for o in out] == ["PC-risk"]
     pc = out[0]
     assert pc.scope == "program" and pc.change["op"] == "regenerate"
     assert pc.change["volume_factor"] == 0.85 and pc.change["from_date"] == next_monday(TODAY).isoformat()
-    assert "1.5x" in pc.reason
+    assert pc.reason.startswith("This week's training is 1.5 times your 4-week average")
+    assert "injury" not in (pc.title + pc.reason).lower()  # a load ratio doesn't predict one
 
 
 def test_program_changes_need_a_stored_request_and_stay_out_of_the_taper():
@@ -220,27 +263,23 @@ def test_rebuild_past_the_race_fails():
 
 # --- Recovery adapts intensity (sleep, amber, W3) ----------------------------
 
-def test_short_sleep_counts_as_low_recovery_even_without_hrv():
-    base = [DayMetrics(d(-i), 50, 60, 450) for i in range(1, 9)]
-    s = compute_state(TODAY, [], [], base + [DayMetrics(TODAY, 50, 60, 300)])
-    assert s.readiness == "amber" and s.sleep_minutes_today == 300
-    # Sleep alone (no Watch HRV or resting HR) still gives a readiness.
-    only_sleep = compute_state(TODAY, [], [], [DayMetrics(d(-1), sleep_minutes=420),
-                                                DayMetrics(TODAY, sleep_minutes=330)])
-    assert only_sleep.readiness == "amber"
-    two_short = compute_state(TODAY, [], [], [DayMetrics(d(-1), sleep_minutes=320),
-                                              DayMetrics(TODAY, sleep_minutes=330)])
-    assert two_short.readiness == "red"
-    assert compute_state(TODAY, [], [], [DayMetrics(TODAY, sleep_minutes=480)]).readiness == "green"
+def test_short_sleep_is_off_from_the_first_night():
+    assert recovery(DayMetrics(TODAY, sleep_minutes=330), []).off == ("sleep",)
+    assert recovery(DayMetrics(TODAY, sleep_minutes=370), []).off == ()
+    # Six and a half hours is short for someone who sleeps eight and a half.
+    assert recovery(DayMetrics(TODAY, sleep_minutes=390), nights(20, sleep=510)).off == ("sleep",)
+    # Sleep alone can't make a low day: it takes two signs.
+    assert compute_state(TODAY, [], [], [DayMetrics(TODAY, sleep_minutes=330)]).readiness is None
 
 
 def test_amber_readiness_eases_todays_hard_session():
     up = [planned(TODAY, "intervals", 50, 8)] + week_ahead()
-    out = evaluate(state(readiness="amber", hrv_vs_baseline_pct=-18.0, sleep_minutes_today=310), "daily", ctx(up))
+    out = evaluate(state(readiness="amber", hrv_vs_baseline_pct=-18.0, sleep_minutes_today=310,
+                         signs_off=("hrv", "sleep")), "daily", ctx(up))
     [w3] = out
     assert w3.rule_id == "W3" and w3.group == "safety" and w3.scope == "today"
     assert w3.change == {"op": "scale", "factor": 0.8, "rpe_cap": 6, "session_ids": [up[0].id]}
-    assert "heart rate variability 18% below your week" in w3.reason and "5.2 h of sleep" in w3.reason
+    assert "heart rate variability 18% below your usual, 5 hours 10 minutes of sleep" in w3.reason
     assert "effort 6 out of 10" in w3.reason and "RPE" not in w3.reason
     # An easy day needs no change.
     assert evaluate(state(readiness="amber"), "daily", ctx([planned(TODAY, "easy_run", 40, 4)])) == []
