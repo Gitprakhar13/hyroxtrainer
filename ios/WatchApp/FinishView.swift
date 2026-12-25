@@ -2,7 +2,7 @@ import DesignSystem
 import SwiftUI
 import WorkoutCore
 
-/// Done, on electric blue like the iPhone's: the track closes around the
+/// Done, on the main colour like the iPhone's: the track closes around the
 /// time, then where the time went, how it felt, and Save.
 struct FinishView: View {
     let live: LiveWorkout
@@ -75,6 +75,7 @@ struct FinishView: View {
         .defaultScrollAnchor(startsAtSave ? .bottom : .top)
         .foregroundStyle(Palette.onHero)
         .containerBackground(Palette.hero, for: .navigation)
+        .watchClockShade()
     }
 
     @ViewBuilder

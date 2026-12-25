@@ -23,6 +23,8 @@ struct LiveView: View {
                 .tag(Page.step)
         }
         .tabViewStyle(.page)
+        // White dots: on a light theme they get a dark capsule.
+        .indexViewStyle(.page(backgroundDisplayMode: ScreenColor.main.isDeep ? .automatic : .always))
         .foregroundStyle(Palette.onHero)
         // Behind both pages. A page can't colour the whole screen itself.
         .background {
@@ -30,6 +32,26 @@ struct LiveView: View {
                 RisingFill(progress: live.clock.progress(at: context.date), step: live.clock.current)
             }
             .ignoresSafeArea()
+        }
+        .watchClockShade()
+    }
+}
+
+extension View {
+    /// watchOS always draws its clock in white. On a light theme the strip
+    /// behind it is black, so the time stays readable.
+    func watchClockShade() -> some View {
+        overlay {
+            if !ScreenColor.main.isDeep {
+                GeometryReader { geo in
+                    LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: geo.safeAreaInsets.top)
+                        .ignoresSafeArea()
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
     }
 }
@@ -169,7 +191,7 @@ private struct EffortBar: View {
                 .frame(height: Metrics.space2)
                 .frame(maxHeight: .infinity)
                 Circle().fill(Palette.onHero)
-                    .overlay(Circle().stroke(Palette.hero, lineWidth: 2))
+                    .overlay(Circle().stroke(Palette.heroDeep, lineWidth: 2))
                     .frame(width: Metrics.space4, height: Metrics.space4)
                     .offset(x: (geo.size.width - Metrics.space4) * EffortGuide.place(rate / Double(Swift.max(max, 1))))
                     .animation(Motion.smooth, value: rate)
