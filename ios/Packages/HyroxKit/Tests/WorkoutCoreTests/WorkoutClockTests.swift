@@ -119,4 +119,21 @@ final class WorkoutClockTests: XCTestCase {
         c.finish(now: at(t + 5))
         XCTAssertEqual(c.results.count, 100)
     }
+
+    func testWristTapsOfATimedStepAndItsRest() {
+        var c = clock([.init(label: "Jog", exerciseId: "run", sets: 2, durationS: 60, notes: "Walk 90 s after each jog")])
+        XCTAssertEqual(c.cues.map(\.cue), [.countdown, .countdown, .countdown, .stepEnd])
+        XCTAssertEqual(c.cues.map(\.at), [at(57), at(58), at(59), at(60)])
+        XCTAssertTrue(c.catchUp(to: at(60)))
+        XCTAssertEqual(c.cues.map(\.cue), [.restEnding, .countdown, .countdown, .countdown, .stepEnd])
+        XCTAssertEqual(c.cues.first?.at, at(140), "ten seconds before the walk ends")
+        c.togglePause(now: at(100))
+        XCTAssertTrue(c.cues.isEmpty, "quiet while paused")
+        c.togglePause(now: at(130))
+        XCTAssertEqual(c.cues.last?.at, at(180), "moved by the pause")
+    }
+
+    func testNoCountdownOnAStepWithoutAClock() {
+        XCTAssertTrue(makeClock().cues.isEmpty)
+    }
 }

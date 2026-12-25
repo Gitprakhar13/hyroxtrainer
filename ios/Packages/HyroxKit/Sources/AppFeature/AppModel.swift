@@ -112,6 +112,14 @@ public final class AppModel {
         }
     }
 
+    /// The "Your plan is ready" notification was tapped: open the plan. The
+    /// app may have been closed since, or the plan started already.
+    public func openBuiltPlan() {
+        tab = .plan
+        plans.resumeBuild()
+        if plans.isBuildUnderWay { showIntake = true }
+    }
+
     /// The account sheet closed: carry on to the questions if that was the point.
     public func accountSheetClosed() {
         guard intakeAfterSignUp else { return }

@@ -19,12 +19,17 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     private var social: DemoSocial?
     private let today: LocalDay
     private let hasInvites: Bool
+    /// How long a plan takes to build: a fifth of it waiting for the coach.
+    private let buildSeconds: Double
+    private var jobStarts: [UUID: Date] = [:]
 
     /// `plans`: how many plans the person already has (the first is active).
     /// `fullWorkout`: today is a five-exercise workout, as the usability KPIs
     /// measure. `invites`: a friend's invite is waiting. `history`: eight
     /// weeks of finished workouts, and a hard one today.
-    public init(plans: Int = 0, today: LocalDay = .today, fullWorkout: Bool = false, invites: Bool = true, history: Bool = false) {
+    public init(plans: Int = 0, today: LocalDay = .today, fullWorkout: Bool = false, invites: Bool = true,
+                history: Bool = false, buildSeconds: Double = 0) {
+        self.buildSeconds = buildSeconds
         self.today = today
         hasInvites = invites
         for i in 0..<plans {
@@ -147,6 +152,7 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             trees[tree.id] = tree
             let job = UUID()
             jobs[job] = tree.id
+            jobStarts[job] = .now
             return CreatePlanResponse(jobId: job, goalId: UUID())
         }
     }
@@ -154,6 +160,10 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
     public func job(_ id: UUID) async throws -> JobStatus {
         try locked {
             guard let plan = jobs[id] else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Job not found") }
+            if let start = jobStarts[id], Date.now.timeIntervalSince(start) < buildSeconds {
+                let waiting = Date.now.timeIntervalSince(start) < buildSeconds / 5
+                return JobStatus(id: id, kind: "plan.generate", status: waiting ? "queued" : "running", result: nil, error: nil)
+            }
             return JobStatus(id: id, kind: "plan.generate", status: "succeeded",
                              result: .init(planId: plan, generator: "template"), error: nil)
         }

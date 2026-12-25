@@ -12,27 +12,28 @@ struct MainTabView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
-            NavigationStack { TodayView() }
+            NavigationStack { TodayView().planBuildBar() }
                 .screenColor(.today)
                 .tabItem { Label { Text("Today") } icon: { Glyph.today.tabImage } }
                 .tag(AppTab.today)
-            NavigationStack { PlanView() }
+            NavigationStack { PlanView().planBuildBar() }
                 .screenColor(.plan)
                 .tabItem { Label { Text("Plan") } icon: { Glyph.plan.tabImage } }
                 .tag(AppTab.plan)
-            NavigationStack { ProgressTabView() }
+            NavigationStack { ProgressTabView().planBuildBar() }
                 .screenColor(.progress)
                 .tabItem { Label { Text("Progress") } icon: { Glyph.progress.tabImage } }
                 .tag(AppTab.progress)
-            NavigationStack { FriendsView() }
+            NavigationStack { FriendsView().planBuildBar() }
                 .screenColor(.friends)
                 .tabItem { Label { Text("Friends") } icon: { Glyph.friends.tabImage } }
                 .tag(AppTab.friends)
-            NavigationStack { ProfileView() }
+            NavigationStack { ProfileView().planBuildBar() }
                 .screenColor(.profile)
                 .tabItem { Label { Text("Profile") } icon: { Glyph.profile.tabImage } }
                 .tag(AppTab.profile)
         }
+        .animation(Motion.smooth, value: app.plans.isBuildUnderWay)
         .tint(app.tab.color.text)
         // The coach's health data terms, from Today or Profile.
         .sheet(isPresented: Bindable(app.coach).showConsent) { CoachConsentSheet() }
@@ -51,6 +52,8 @@ struct MainTabView: View {
     }
 
     private func refreshAll() async {
+        // A plan that was building when the app was closed.
+        app.plans.resumeBuild()
         if let lastRefresh, Date.now.timeIntervalSince(lastRefresh) < 60 { return }
         lastRefresh = .now
         await app.plans.refresh()
