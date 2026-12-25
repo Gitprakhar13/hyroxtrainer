@@ -261,7 +261,7 @@ final class UserStoryUITests: XCTestCase {
         button("Finish and Log It").tap()
         button("Save Workout").tap()
         XCTAssertTrue(text("Part of it").waitForExistence(timeout: 8))
-        XCTAssertFalse(button("Put It Back").exists, "doing it put it back in the plan")
+        XCTAssertFalse(app.buttons["Put It Back"].exists, "doing it put it back in the plan")
     }
 
     func testLoggingByHandUsesTheSameThreeAnswers() {

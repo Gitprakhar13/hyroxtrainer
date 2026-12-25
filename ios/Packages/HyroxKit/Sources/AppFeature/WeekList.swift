@@ -128,15 +128,17 @@ struct WeekList: View {
             .accessibilityHint(isOpen ? "Hides the exercises" : "Shows the exercises")
             if isOpen {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
-                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
+                    // Above the exercises, so opening a day never leaves it
+                    // under the tab bar.
                     if session.canStart || session.canEdit {
                         HStack(spacing: Metrics.space2) {
-                            if session.canStart { StartWorkoutButton(title: session.startTitle) { onStart(session.id) } }
+                            if session.canStart { StartWorkoutButton(isDone: session.isDone) { onStart(session.id) } }
                             if session.canEdit, let onAction {
                                 SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
                             }
                         }
                     }
+                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
                 }
                 .padding(.bottom, Metrics.space4)
                 .transition(.opacity)
