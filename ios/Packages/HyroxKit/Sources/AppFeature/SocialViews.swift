@@ -269,9 +269,9 @@ struct ReactButton: View {
         Button { picking = true } label: {
             ZStack {
                 if let mine = state.myReaction {
-                    Text(mine.emoji).font(.system(size: 22)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
+                    Text(mine.emoji).font(.system(size: 17)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
-                    Image(systemName: "face.smiling").font(Typo.title)
+                    Image(systemName: "face.smiling").font(Typo.headline)
                         .foregroundStyle(Palette.accentText)
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: "plus").font(Typo.caption)
@@ -281,9 +281,10 @@ struct ReactButton: View {
                         }
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 32, height: 32)
             .background(state.myReaction == nil ? Palette.blueTint : Palette.accent.opacity(0.16), in: Circle())
-            .contentShape(Circle())
+            .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .animation(Motion.snappy, value: state.myReaction)
