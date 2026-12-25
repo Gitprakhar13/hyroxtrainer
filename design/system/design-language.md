@@ -62,7 +62,7 @@ Light and dark values for every token are in Colors. Roles:
 
 - **On the page:** `accent` of the screen colour for bars, rings and dots; `text` for links and ticks, which is ink on the light blends in light mode and the bright colour in dark mode; `tint` behind a secondary button.
 - **On the top:** words and icons are always `onTop` at full strength, never faded. Quiet fills are `onTopFill`. The clock and battery follow (`clockStyle`).
-- **Everything else is ink and grey:** icons, moving figures, timelines, numbers. The kind of work is shown by its icon and its name, never by a colour.
+- **Everything else is ink and grey:** icons, moving figures, timelines, numbers. The one exception is how much to do on an exercise row, in the tab's `amount` colour. The kind of work is shown by its icon and its name, never by a colour.
 - **State:** done is a tick in the screen's `text` colour. `danger` (behind, errors) always has an icon. "Worth watching" is `ink-2` with an eye icon.
 - **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white, for the live workout, the finish and sign-up. The same in light and dark.
 - **Brand gradient:** electric blue to violet, splash and app icon only.
@@ -90,7 +90,8 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Header button:** one 32 pt see-through circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** choice capsules for Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
-- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
+- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet, with no headings between exercises. Every exercise is the same row: a 48 pt moving figure, the name in ink (semibold), and right under it how much to do. The dose is semibold in the tab's `amount` colour ("8 reps each side"), and the rest is grey (", 4 sets · 40 kg"). A grey line gives the rest and one line of help. A 24 pt numbered circle on a 2 pt line counts the exercises. Moves that belong together share a number and sit 8 pt apart, with 20 pt between groups. On a day with main exercises, the warm-up and the cool-down are one row each ("5 minutes, 5 moves"); a tap lists their moves. On a day of only stretching every move is shown. A tap on any other row opens the steps, what you should feel, an easier way, and why last.
+- **Amounts**: the dose first, then how often. Say "sets" for reps with a main exercise and "rounds" for everything else. Never use "3 × 10".
 - **Start Workout** (`PinnedStart`): a capsule in the Today blend, pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
 - **Moving figure** (`MoveFigure`): thick rounded people in ink, one for each move, with the kit in grey. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
 - **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.

@@ -12,16 +12,20 @@ public struct ScreenColor: Sendable {
     public let accent: Color
     /// Words and checks on the page (4.5:1 or more).
     public let text: Color
+    /// How much to do, on an exercise row (4.5:1 or more). Always coloured,
+    /// so it can't be taken for the name above it.
+    public let amount: Color
     /// Behind a secondary button or a selected choice.
     public let tint: Color
     /// White words on it, not ink.
     public let isDeep: Bool
 
-    private init(_ leading: UInt32, _ trailing: UInt32, accent: Color, text: Color, tint: Color, isDeep: Bool = false) {
+    private init(_ leading: UInt32, _ trailing: UInt32, accent: Color, text: Color, amount: Color, tint: Color, isDeep: Bool = false) {
         self.leading = Color(hex: leading)
         self.trailing = Color(hex: trailing)
         self.accent = accent
         self.text = text
+        self.amount = amount
         self.tint = tint
         self.isDeep = isDeep
         onTop = isDeep ? .white : Color(hex: 0x111114)
@@ -42,16 +46,19 @@ public struct ScreenColor: Sendable {
 
     /// Blue to violet: Plan, Profile, sign-up and everything without a tab.
     public static let blue = ScreenColor(0x2F3CF4, 0x8B3DF5, accent: Palette.accent, text: Palette.accentText,
-                                         tint: Palette.blueTint, isDeep: true)
+                                         amount: Palette.accentText, tint: Palette.blueTint, isDeep: true)
     /// Orange to coral.
     public static let today = ScreenColor(0xFF9A3D, 0xFF5F7E, accent: Color(light: 0xF0603F, dark: 0xFF7A5C),
-                                          text: Color(light: 0x1D1D1F, dark: 0xFF9A80), tint: Color(light: 0xFFE7DC, dark: 0x401F16))
+                                          text: Color(light: 0x1D1D1F, dark: 0xFF9A80),
+                                          amount: Color(light: 0xBF3A1C, dark: 0xFF9A80), tint: Color(light: 0xFFE7DC, dark: 0x401F16))
     /// Mint to lime.
     public static let progress = ScreenColor(0x3FE0B0, 0xC5F25A, accent: Color(light: 0x12A678, dark: 0x5CF0C0),
-                                             text: Color(light: 0x1D1D1F, dark: 0x5CF0C0), tint: Color(light: 0xDCF9EE, dark: 0x0F3A2C))
+                                             text: Color(light: 0x1D1D1F, dark: 0x5CF0C0),
+                                          amount: Color(light: 0x0B7A57, dark: 0x5CF0C0), tint: Color(light: 0xDCF9EE, dark: 0x0F3A2C))
     /// Pink to lilac.
     public static let friends = ScreenColor(0xFF7AB8, 0xB98BFF, accent: Color(light: 0xE264C4, dark: 0xFFA0DC),
-                                            text: Color(light: 0x1D1D1F, dark: 0xFFA0DC), tint: Color(light: 0xFDE6F6, dark: 0x3D1A34))
+                                            text: Color(light: 0x1D1D1F, dark: 0xFFA0DC),
+                                          amount: Color(light: 0xB0308F, dark: 0xFFA0DC), tint: Color(light: 0xFDE6F6, dark: 0x3D1A34))
     public static let plan = blue
     public static let profile = blue
 }
