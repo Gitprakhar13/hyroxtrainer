@@ -135,7 +135,15 @@ private struct StepCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(isTimeUp ? "Time’s up" : state.title).font(Typo.headline)
                     let second = isTimeUp ? state.title : state.second
-                    if !second.isEmpty { Text(second).font(Typo.caption) }
+                    if !second.isEmpty {
+                        // The set or part goes before the dose is cut short.
+                        ViewThatFits(in: .horizontal) {
+                            Text(second)
+                            Text(second.components(separatedBy: " · ").dropFirst().joined(separator: " · "))
+                            Text(second)
+                        }
+                        .font(Typo.caption)
+                    }
                     if !state.isRest, !long.isEmpty { Text("Next: \(next)").font(Typo.caption) }
                 }
                 .lineLimit(1)
