@@ -6,6 +6,8 @@ import WorkoutCore
 /// time, then where the time went, how it felt, and Save.
 struct FinishView: View {
     let live: LiveWorkout
+    /// Opens at the bottom, for pictures of the lower half.
+    var startsAtSave = false
     @State private var feel = 1
     @State private var hurt = false
     @State private var isSaving = false
@@ -25,10 +27,10 @@ struct FinishView: View {
                         Text(WorkoutClock.text(clock.elapsed(at: .now)))
                             .font(Typo.numberLarge).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .padding(.horizontal, Metrics.space6)
+                    .padding(.horizontal, Metrics.space5)
                     .accessibilityElement(children: .combine)
                 }
-                .containerRelativeFrame(.horizontal) { width, _ in width * 0.86 }
+                .containerRelativeFrame(.horizontal) { width, _ in width * 0.72 }
                 .aspectRatio(1, contentMode: .fit)
                 .onAppear { drawn = true }
 
@@ -66,7 +68,9 @@ struct FinishView: View {
                 .handGestureShortcut(.primaryAction)
                 .disabled(isSaving)
             }
+            .padding(.horizontal, Metrics.space2)
         }
+        .defaultScrollAnchor(startsAtSave ? .bottom : .top)
         .foregroundStyle(Palette.onHero)
         .background(Palette.hero.ignoresSafeArea())
     }

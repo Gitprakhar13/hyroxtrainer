@@ -6,9 +6,14 @@ import WorkoutCore
 /// The workout: the step on now, with pause and end one swipe to the left.
 struct LiveView: View {
     let live: LiveWorkout
-    @State private var page = Page.step
+    @State private var page: Page
 
-    private enum Page { case controls, step }
+    enum Page { case controls, step }
+
+    init(live: LiveWorkout, page: Page = .step) {
+        self.live = live
+        _page = State(initialValue: page)
+    }
 
     var body: some View {
         TabView(selection: $page) {
@@ -18,6 +23,14 @@ struct LiveView: View {
                 .tag(Page.step)
         }
         .tabViewStyle(.page)
+        .foregroundStyle(Palette.onHero)
+        // Behind both pages. A page can't colour the whole screen itself.
+        .background {
+            TimelineView(.periodic(from: live.clock.stepStartedAt, by: 1)) { context in
+                RisingFill(progress: live.clock.progress(at: context.date), step: live.clock.current)
+            }
+            .ignoresSafeArea()
+        }
     }
 }
 
@@ -51,7 +64,13 @@ private struct StepPage: View {
                     .accessibilityLabel(step.seconds == nil ? "Time so far" : "Time left")
                     .accessibilityValue(WorkoutClock.text(shown(at: context.date)))
 
-                Text(clock.isPaused ? "Paused" : line ?? step.tag).font(Typo.subhead).lineLimit(1).minimumScaleFactor(0.8)
+                // How to do a move, when it fits on the line. Half of it helps nobody.
+                ViewThatFits(in: .horizontal) {
+                    if let line, !clock.isPaused { Text(line).lineLimit(1) }
+                    Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1)
+                    Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .font(Typo.subhead)
 
                 Spacer(minLength: 0)
 
@@ -60,21 +79,26 @@ private struct StepPage: View {
                     // Double tap thumb and finger, for hands on a sled.
                     .handGestureShortcut(.primaryAction)
                 HStack {
-                    Text("Total \(WorkoutClock.text(clock.elapsed(at: context.date)))").monospacedDigit()
+                    let total = WorkoutClock.text(clock.elapsed(at: context.date))
+                    ViewThatFits(in: .horizontal) {
+                        Text("Total \(total)").lineLimit(1)
+                        Text(total).lineLimit(1)
+                    }
+                    .monospacedDigit()
+                    .accessibilityElement()
+                    .accessibilityLabel("Total \(total)")
                     Spacer(minLength: Metrics.space2)
                     if let rate = live.recorder.heartRate {
                         let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
-                        Label(word, systemImage: "heart.fill").accessibilityLabel("Heart rate says \(word)")
+                        Label(word, systemImage: "heart.fill").fixedSize().accessibilityLabel("Heart rate says \(word)")
                     }
                 }
                 .font(Typo.caption)
                 .foregroundStyle(Palette.onHeroSecondary)
-                .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .containerBackground(for: .tabView) { RisingFill(progress: clock.progress(at: context.date), step: step.id) }
         }
         .padding(.horizontal, Metrics.space2)
-        .foregroundStyle(Palette.onHero)
+        .padding(.top, Metrics.space1)
     }
 
     /// Counts down on a timed step, up on any other.
@@ -141,20 +165,22 @@ private struct ControlsPage: View {
                 } label: {
                     Label(live.clock.isPaused ? "Resume" : "Pause", systemImage: live.clock.isPaused ? "play.fill" : "pause.fill")
                 }
-                .buttonStyle(.primary)
+                .buttonStyle(.onHero)
                 Button {
                     live.goBack()
                     onResume()
                 } label: { Label("Previous Step", systemImage: "arrow.left") }
-                    .buttonStyle(.secondary)
+                    .buttonStyle(.onHeroSecondary)
                     .disabled(!live.clock.canGoBack)
+                    .opacity(live.clock.canGoBack ? 1 : 0.4)
                 Button { confirmEnd = true } label: { Label("End", systemImage: "xmark") }
-                    .buttonStyle(.destructive)
+                    .buttonStyle(.onHeroSecondary)
                 if !live.recorder.isRecording {
                     Text("Not saving to Apple Health. The timer still works, and your workout still goes to your plan.")
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
                 }
             }
+            .padding(.horizontal, Metrics.space2)
         }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and Log It") { live.finish(completed: live.clock.isLast) }

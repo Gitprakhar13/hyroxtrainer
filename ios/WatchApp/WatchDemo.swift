@@ -10,10 +10,16 @@ struct WatchDemo {
     var schedule: WatchSchedule?
     var live: LiveWorkout?
 
-    static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> WatchDemo? {
+    nonisolated static var screen: String? {
+        let arguments = ProcessInfo.processInfo.arguments
         guard let i = arguments.firstIndex(of: "-demo"), i + 1 < arguments.count else { return nil }
+        return arguments[i + 1]
+    }
+
+    static func fromLaunchArguments() -> WatchDemo? {
+        guard let screen else { return nil }
         let today = WatchSchedule(accountId: UUID(), sessions: [DemoCoreAPI.race(on: .today), DemoCoreAPI.race(on: LocalDay.today.adding(days: 1))])
-        switch arguments[i + 1] {
+        switch screen {
         case "today": return WatchDemo(schedule: today)
         case "done":
             var done = today
@@ -22,10 +28,10 @@ struct WatchDemo {
         case "rest": return WatchDemo(schedule: WatchSchedule(accountId: UUID(), sessions: [today.sessions[1]]))
         case "signedOut": return WatchDemo(schedule: WatchSchedule(accountId: nil))
         case "warmup": return WatchDemo(live: live(steps: 0))
-        case "run": return WatchDemo(live: live(at: .work, "run"))
+        case "run", "controls": return WatchDemo(live: live(at: .work, "run"))
         case "changeover": return WatchDemo(live: live(at: .changeover))
         case "station": return WatchDemo(live: live(at: .work, "sled_push"))
-        case "finish":
+        case "finish", "save":
             var clock = clock(steps: 100)
             clock.finish(now: .now)
             return WatchDemo(live: LiveWorkout(demo: clock))

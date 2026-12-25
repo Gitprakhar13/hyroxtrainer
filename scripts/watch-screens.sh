@@ -24,11 +24,13 @@ while read -r udid name; do
   xcrun simctl install "$udid" "$app" </dev/null
   # The first launch on a cold simulator is slow, so it isn't pictured.
   xcrun simctl launch "$udid" "$id" -demo today </dev/null; sleep 20
-  for screen in new today done rest signedOut warmup run changeover station finish; do
+  for screen in new today done rest signedOut warmup run changeover station controls finish save; do
     xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$screen" </dev/null
     sleep 5
     xcrun simctl io "$udid" screenshot "$out/$name-$screen.png" </dev/null
-    xcrun simctl spawn "$udid" launchctl list </dev/null | grep -q "$id" || { echo "::error::The Watch app closed on $screen"; exit 1; }
+    # Kept first: grep -q ends early, which pipefail would call a failure.
+    running=$(xcrun simctl spawn "$udid" launchctl list </dev/null)
+    grep -q "$id" <<< "$running" || { echo "::error::The Watch app closed on $screen"; exit 1; }
   done
   xcrun simctl shutdown "$udid" </dev/null
 done <<< "$watches"

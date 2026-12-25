@@ -39,6 +39,7 @@ struct TodayView: View {
                 }
             }
             .id(day)
+            .padding(.horizontal, Metrics.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: scenePhase) { day = .today }

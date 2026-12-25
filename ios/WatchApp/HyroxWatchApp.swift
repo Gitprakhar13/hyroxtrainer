@@ -38,12 +38,21 @@ final class AppDelegate: NSObject, WKApplicationDelegate {
 struct RootView: View {
     @Environment(WatchModel.self) private var model
 
+    /// The screen CI asked for (WatchDemo). Always nil in a release.
+    private var demo: String? {
+        #if DEBUG
+        WatchDemo.screen
+        #else
+        nil
+        #endif
+    }
+
     var body: some View {
         if let live = model.live {
             if live.clock.isFinished {
-                FinishView(live: live)
+                FinishView(live: live, startsAtSave: demo == "save")
             } else {
-                LiveView(live: live)
+                LiveView(live: live, page: demo == "controls" ? .controls : .step)
             }
         } else {
             TodayView()
