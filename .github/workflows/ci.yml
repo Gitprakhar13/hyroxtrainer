@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
 
+# A newer push to a pull request replaces the run before it, so old ones
+# don't hold up the few Mac runners.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   database:
     name: Database migrations
