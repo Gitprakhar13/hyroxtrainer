@@ -609,7 +609,7 @@ public extension DemoCoreAPI {
     /// the workout screens for steps that end in different ways.
     static func strength(on day: LocalDay) -> PlannedSession {
         func block(_ i: Int, _ id: String, _ label: String, sets: Int? = nil, reps: Int? = nil, s: Int? = nil, kg: Double? = nil,
-                   effort: Double? = nil) -> PlanBlock {
+                   effort: Int? = nil) -> PlanBlock {
             PlanBlock(id: UUID(), position: i, exerciseId: id, label: label, sets: sets, reps: reps, distanceM: nil,
                       durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: effort, notes: nil)
         }

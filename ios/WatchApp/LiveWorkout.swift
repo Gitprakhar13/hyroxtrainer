@@ -84,6 +84,7 @@ final class LiveWorkout {
         self.clock = clock
         recorder = HealthRecorder(kind: clock.plan.kind, outdoors: false)
         recorder.showDemo(heartRate: 150)
+        effort = clock.isFinished ? nil : EffortGuide(clock.step)
         healthDone = true
     }
     #endif
