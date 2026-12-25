@@ -72,7 +72,7 @@ private struct SessionCard: View {
         } label: {
             if model.isStarting { ProgressView() } else { Label("Start Workout", systemImage: "play.fill") }
         }
-        .buttonStyle(PrimaryButtonStyle(background: Palette.hero, foreground: Palette.onHero))
+        .buttonStyle(.primary)
         .handGestureShortcut(.primaryAction)
         .disabled(model.isStarting)
 

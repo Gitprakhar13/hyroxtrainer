@@ -7,6 +7,7 @@ import SwiftUI
 struct PersonView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.screenColor) private var screen
     let person: Person
     @State private var profile: PersonProfile?
     @State private var loaded = false
@@ -26,7 +27,9 @@ struct PersonView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.space4) {
-                hero.riseIn()
+                hero
+                    .colorTop(.friends)
+                    .padding(.horizontal, -Metrics.gutter)
                 if let profile {
                     if profile.canTrainTogether {
                         Button { inviting = true } label: { Label("Train Together", systemImage: "person.2.fill") }
@@ -59,6 +62,7 @@ struct PersonView: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle(shown.handle ?? shown.name)
+        .colorBar(.friends)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -109,29 +113,27 @@ struct PersonView: View {
     // MARK: Hero
 
     private var hero: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: Metrics.space4) {
-                HStack(spacing: Metrics.space4) {
-                    PersonAvatar(person: shown, size: 64)
-                        .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
-                        .popIn(delay: 0.06)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(shown.name).font(Typo.title).lineLimit(2)
-                        HStack(spacing: Metrics.space2) {
-                            if let handle = shown.handle { Text(handle) }
-                            if shown.isPrivate { Label("Private", systemImage: "lock.fill").labelStyle(.titleAndIcon) }
-                        }
-                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                        if shown.followsMe == .accepted { Text("Follows you").font(Typo.caption).foregroundStyle(Palette.onHeroSecondary) }
+        VStack(alignment: .leading, spacing: Metrics.space4) {
+            HStack(spacing: Metrics.space4) {
+                PersonAvatar(person: shown, size: 64)
+                    .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 2))
+                    .popIn(delay: 0.06)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.name).font(Typo.title).lineLimit(2)
+                    HStack(spacing: Metrics.space2) {
+                        if let handle = shown.handle { Text(handle) }
+                        if shown.isPrivate { Label("Private", systemImage: "lock.fill").labelStyle(.titleAndIcon) }
                     }
-                    Spacer(minLength: 0)
+                    .font(Typo.subhead)
+                    if shown.followsMe == .accepted { Text("Follows you").font(Typo.caption) }
                 }
-                HStack(spacing: Metrics.space2) {
-                    stat("\(profile?.followersCount ?? 0)", "followers")
-                    stat("\(profile?.followingCount ?? 0)", "following")
-                    if !isMe {
-                        followControl.frame(maxWidth: .infinity)
-                    }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: Metrics.space2) {
+                stat("\(profile?.followersCount ?? 0)", "followers")
+                stat("\(profile?.followingCount ?? 0)", "following")
+                if !isMe {
+                    followControl.frame(maxWidth: .infinity)
                 }
             }
         }
@@ -149,8 +151,8 @@ struct PersonView: View {
             Text(p.following == .accepted ? "Following" : p.following == .pending ? "Requested" : p.followsMe == .accepted ? "Follow Back" : "Follow")
                 .font(Typo.subheadStrong)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(p.following == .none ? Palette.accentText : .white)
-                .background(p.following == .none ? Palette.onHero : Palette.onHeroFill, in: Capsule())
+                .foregroundStyle(p.following == .none ? screen.onTopLabel : screen.onTop)
+                .background(p.following == .none ? screen.onTop : screen.onTopFill, in: Capsule())
         }
         .buttonStyle(.plain)
         .animation(Motion.snappy, value: p.following)
@@ -161,11 +163,11 @@ struct PersonView: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(Typo.headline).monospacedDigit()
-            Text(label).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+            Text(label).font(Typo.caption)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.space3)
-        .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+        .background(screen.onTopFill, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
     }
 
     // MARK: Goal and week
@@ -182,7 +184,7 @@ struct PersonView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Pill(goal.format.capitalized, foreground: Palette.tealText, background: Palette.tealTint)
+                Pill(goal.format.capitalized, foreground: Palette.textPrimary, background: Palette.fill)
             }
             .accessibilityElement(children: .combine)
         }
@@ -199,7 +201,7 @@ struct PersonView: View {
                 ZStack {
                     Circle().stroke(Palette.fill, lineWidth: 6)
                     DrawnArc(fraction: week.planned > 0 ? min(1, Double(week.done) / Double(week.planned)) : 0,
-                             color: week.done >= week.planned ? Palette.green : Palette.accent, lineWidth: 6, delay: 0.2)
+                             color: ScreenColor.friends.accent, lineWidth: 6, delay: 0.2)
                 }
                 .frame(width: 46, height: 46)
                 .accessibilityHidden(true)
@@ -216,7 +218,7 @@ struct PersonView: View {
     private var lockedCard: some View {
         Card {
             HStack(spacing: Metrics.space3) {
-                Image(systemName: "lock.fill").font(Typo.title).foregroundStyle(Palette.accentText)
+                Image(systemName: "lock.fill").font(Typo.title).foregroundStyle(ScreenColor.friends.text)
                 Text(lockedText).font(Typo.subhead)
             }
         }
@@ -248,7 +250,7 @@ struct ReportSheet: View {
             Form {
                 if sent {
                     Section {
-                        Label("Thanks. We'll take a look.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.greenText)
+                        Label("Thanks. We'll take a look.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.textPrimary)
                     }
                 } else {
                     Section("Why are you reporting \(person.name)?") {
@@ -257,7 +259,7 @@ struct ReportSheet: View {
                                 HStack {
                                     Text(r.label).foregroundStyle(Palette.textPrimary)
                                     Spacer()
-                                    if reason == r { Image(systemName: "checkmark").foregroundStyle(Palette.accent) }
+                                    if reason == r { Image(systemName: "checkmark").foregroundStyle(ScreenColor.friends.text) }
                                 }
                             }
                             .accessibilityAddTraits(reason == r ? .isSelected : [])
@@ -267,7 +269,7 @@ struct ReportSheet: View {
                         TextField("What happened", text: $details, axis: .vertical).lineLimit(2...5)
                     }
                     Section {
-                        Toggle("Also block \(person.name)", isOn: $alsoBlock).tint(Palette.accent)
+                        Toggle("Also block \(person.name)", isOn: $alsoBlock).tint(ScreenColor.friends.accent)
                     }
                     if let message = app.social.errorMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)

@@ -172,12 +172,12 @@ struct SessionSheet: View {
                         VStack(spacing: Metrics.space1) {
                             Text(option.day.weekdayShort()).font(Typo.headline)
                             Text(option.day.date().formatted(.dateTime.day().month(.abbreviated))).font(Typo.caption)
-                            Text(option.note).font(Typo.caption).foregroundStyle(isOn ? Palette.onAccent.opacity(0.85) : Palette.textSecondary)
+                            Text(option.note).font(Typo.caption).foregroundStyle(isOn ? Palette.background.opacity(0.85) : Palette.textSecondary)
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 76)
-                        .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
-                        .background(isOn ? Palette.accent : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                        .foregroundStyle(isOn ? Palette.background : Palette.textPrimary)
+                        .background(isOn ? Palette.textPrimary : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -206,8 +206,8 @@ struct SessionSheet: View {
                     Button(r.rawValue) { reason = r }
                         .font(Typo.subheadStrong)
                         .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
-                        .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
-                        .background(isOn ? Palette.accent : Palette.surface2, in: Capsule())
+                        .foregroundStyle(isOn ? Palette.background : Palette.textPrimary)
+                        .background(isOn ? Palette.textPrimary : Palette.surface2, in: Capsule())
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
@@ -239,7 +239,7 @@ struct UndoBanner: View {
 
     var body: some View {
         HStack(spacing: Metrics.space3) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.textPrimary)
             Text(text).font(Typo.subhead).lineLimit(2)
             Spacer(minLength: 8)
             Button("Undo", action: onUndo)

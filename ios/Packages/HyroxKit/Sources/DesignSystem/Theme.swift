@@ -8,11 +8,9 @@ import AppKit
 /// HyroxTrainer design system (design/system/design-language.md). The
 /// ground is neutral and colour always means something:
 /// - action: `accent`
-/// - kind of work: `run`, `strength`, `stations`, `recovery`
+/// - each tab: `ScreenColor`, on its top and on what you tap
 /// - state: `success` (with a check), `danger` (with an icon)
-/// - the one hero card per screen: `hero`, electric blue in both themes.
-/// Older names (textPrimary, teal, sim, warning…) stay as aliases so the
-/// whole app picks up the system.
+/// - the live workout and sign-up: `hero`, electric blue in both themes.
 public enum Palette {
     // Ground and ink
     public static let background = Color(light: 0xFFFFFF, dark: 0x000000)
@@ -45,17 +43,7 @@ public enum Palette {
     /// Chips and secondary buttons on hero.
     public static let onHeroFill = Color.white.opacity(0.16)
 
-    // Kind of work
-    public static let run = accent
-    public static let strength = Color(light: 0xF25A00, dark: 0xFF7A1A)
-    public static let strengthText = Color(light: 0xC24400, dark: 0xFF8A33)
-    public static let strengthTint = Color(light: 0xFFEDE0, dark: 0x3D1E06)
-    public static let stationsKind = Color(light: 0xD40F84, dark: 0xFF4FB4)
-    public static let stationsTint = Color(light: 0xFFE6F4, dark: 0x401030)
-    public static let recovery = Color(light: 0x00A04E, dark: 0x2EE57D)
-    /// Recovery colour for text under 24 pt.
-    public static let recoveryText = Color(light: 0x007A3D, dark: 0x2EE57D)
-    public static let recoveryTint = Color(light: 0xDFF8EA, dark: 0x06351C)
+    // Rest days
     public static let rest = Color(light: 0x8E8E93, dark: 0x98989D)
     public static let restTint = Color(light: 0xF2F2F7, dark: 0x2C2C2E)
 
@@ -71,69 +59,19 @@ public enum Palette {
     /// The Apple Health heart, only where the app links to Health.
     public static let health = Color(light: 0xFF2D55, dark: 0xFF375F)
 
-    /// The solid "day done" block: white text on it is 5:1 in both themes.
-    public static let doneFill = Color(hex: 0x00823F)
-
-    // Aliases (older names). Teal became the bright green.
-    public static let teal = recovery
-    public static let tealText = recoveryText
-    public static let tealTint = recoveryTint
-    public static let green = success
-    public static let greenText = successText
-    public static let greenTint = successTint
-    public static let sim = stationsKind
-    public static let simTint = stationsTint
-    public static let warning = danger
-    public static let warningBorder = dangerBorder
-
-    /// One color per station, in race order: SkiErg, sled push, sled pull,
-    /// burpee broad jumps, row, farmers carry, sandbag lunges, wall balls.
-    /// Dark mode uses brighter steps so the ramp reads on black cards.
-    public static let stations: [Color] = zip(
-        stationHex,
-        [0x5262FF, 0x3D8BFF, 0x22C3F5, 0x1FE0C4, 0x2EE57D, 0xB2E62E, 0xFFB020, 0xFF7A1A]
-    ).map { Color(light: UInt32($0.0), dark: UInt32($0.1)) }
-
-    /// The light steps: white icons and numbers read on every one (3:1).
-    private static let stationHex: [Int] = [0x2F3CF4, 0x0A6CFF, 0x008CC7, 0x00968A, 0x00A04E, 0x5F9400, 0xCC7A00, 0xF25A00]
-
-    // Icon tiles: the same strong colours in light and dark, under white.
-    public static let stationTiles = stationHex.map { Color(hex: UInt32($0)) }
-    public static let tileRun = Color(hex: 0x2F3CF4)
-    public static let tileStrength = Color(hex: 0xF25A00)
-    public static let tileRacePrep = Color(hex: 0xD40F84)
-    public static let tileRecovery = Color(hex: 0x00A04E)
-    public static let tileRest = Color(hex: 0x74747E)
-    public static let tileDone = Color(hex: 0x00A04E)
-    public static let tileDanger = Color(hex: 0xD9202B)
-
     // The kit a figure uses: walls, benches, machines.
     public static let figureKit = Color(light: 0xC9CFDB, dark: 0x48484C)
     public static let figureKitDark = Color(light: 0xA6AFC0, dark: 0x6A6A70)
 
-    /// Plan phases by type: base blue, build green, peak orange, taper sky.
-    public static func phase(_ type: String) -> Color {
-        switch type.lowercased() {
-        case "base": stations[0]
-        case "build": stations[4]
-        case "peak": stations[7]
-        default: stations[2]
-        }
-    }
-
-    /// Splash and app icon only: 160° electric blue.
+    /// Splash and app icon only: electric blue to violet.
     public static let brandGradient = LinearGradient(
         stops: [
-            .init(color: Color(hex: 0x1F2BD1), location: 0),
-            .init(color: Color(hex: 0x2F3CF4), location: 0.5),
-            .init(color: Color(hex: 0x5262FF), location: 1),
+            .init(color: Color(hex: 0x2F3CF4), location: 0),
+            .init(color: Color(hex: 0x8B3DF5), location: 1),
         ],
         startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1)
     )
 
-    /// The hero fill as a gradient-typed value, for places that took the old
-    /// card gradient. Solid electric blue.
-    public static let cardGradient = LinearGradient(colors: [hero, hero], startPoint: .top, endPoint: .bottom)
 }
 
 public extension Color {

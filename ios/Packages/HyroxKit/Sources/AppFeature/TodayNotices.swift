@@ -32,10 +32,10 @@ struct TodayNotices: View {
                     if let suggestion {
                         if coach.readiness != nil { divider }
                         row("Coach suggests: \(PlainWords.clean(suggestion.title))", symbol: "bubble.left.fill",
-                            color: Palette.accentText) { opened = .coach }
+                            color: Palette.textPrimary) { opened = .coach }
                     } else if coach.canOffer {
                         if coach.readiness != nil { divider }
-                        row("Let your coach adapt your plan", symbol: "bubble.left.fill", color: Palette.accentText) {
+                        row("Let your coach adapt your plan", symbol: "bubble.left.fill", color: Palette.textPrimary) {
                             app.coach.showConsent = true
                         }
                     }
@@ -44,7 +44,7 @@ struct TodayNotices: View {
                     }
                     ForEach(Array(invites.enumerated()), id: \.element.id) { i, invite in
                         if i > 0 || coach.readiness != nil || suggestion != nil || coach.canOffer { divider }
-                        row(invite.headline, symbol: "person.2.fill", color: Palette.tealText) {
+                        row(invite.headline, symbol: "person.2.fill", color: Palette.textPrimary) {
                             opened = .invite(invite.id)
                         }
                     }

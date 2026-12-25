@@ -7,6 +7,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @State private var workout: WorkoutPlan?
     @State private var toStart: String?
+    @State private var selection: String?
 
     var body: some View {
         if let own = app.plans.activePlan {
@@ -21,11 +22,13 @@ struct TodayView: View {
         return Screen(title: "Today", compact: true, eyebrow: TodayHeader.line(
             weekday: plan.today.day, week: plan.currentWeek, of: plan.totalWeeks, daysToRace: plan.daysToRace())) {
             HStack(spacing: Metrics.space2) {
-                Pill("Sample")
+                HeroChip("Sample")
                 ProfileAvatarButton()
             }
+        } top: {
+            TodayTop(days: WeekDays.sample(plan), selection: $selection).riseIn()
         } content: {
-            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) }, toStart: $toStart)
+            WeekPlanner(days: WeekDays.sample(plan), selection: selection, onStart: { _ in workout = WorkoutPlan(sample: plan.today) }, toStart: $toStart)
                 .riseIn()
 
             MakeItMineButton(compact: false)
@@ -86,7 +89,7 @@ extension View {
     @ViewBuilder
     func workoutCover<Item: Identifiable, Cover: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Cover) -> some View {
         #if os(iOS)
-        fullScreenCover(item: item, content: content)
+        fullScreenCover(item: item) { content($0).screenColor(.blue) }
         #else
         sheet(item: item, content: content)
         #endif

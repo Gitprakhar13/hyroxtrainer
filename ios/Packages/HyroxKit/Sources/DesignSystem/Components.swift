@@ -22,12 +22,12 @@ public struct Card<Content: View>: View {
     }
 }
 
-/// The hero: the ONE electric blue card on a screen (today's session, the
-/// predicted finish, finish and milestone cards). White text, one huge
-/// rolling number, one white button. Same blue in light and dark.
+/// A block in the screen's colour, for a moment inside a sheet (invite sent).
+/// A tab has its colour in the top instead (`colorTop`).
 public struct HeroCard<Content: View>: View {
     private let padding: CGFloat
     private let content: Content
+    @Environment(\.screenColor) private var screen
 
     public init(padding: CGFloat = Metrics.space4, @ViewBuilder content: () -> Content) {
         self.padding = padding
@@ -38,9 +38,9 @@ public struct HeroCard<Content: View>: View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .foregroundStyle(Palette.onHero)
-            .tint(Palette.onHero)
-            .background(Palette.hero, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .foregroundStyle(screen.onTop)
+            .tint(screen.onTop)
+            .background(screen.top, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }
 
@@ -48,6 +48,7 @@ public struct HeroCard<Content: View>: View {
 public struct HeroChip: View {
     private let text: String
     private let symbol: String?
+    @Environment(\.screenColor) private var screen
 
     public init(_ text: String, symbol: String? = nil) {
         self.text = text
@@ -62,8 +63,8 @@ public struct HeroChip: View {
         .font(Typo.caption)
         .padding(.horizontal, 12)
         .frame(minHeight: 30)
-        .foregroundStyle(Palette.onHero)
-        .background(Palette.onHeroFill, in: Capsule())
+        .foregroundStyle(screen.onTop)
+        .background(screen.onTopFill, in: Capsule())
     }
 }
 
@@ -210,8 +211,8 @@ public struct MetricTile: View {
 
 // MARK: - Icon tiles and pills
 
-/// The solid tile: a white icon that fills most of a rounded square in one
-/// strong colour. A training icon brings its own colour.
+/// An icon on a small tile: ink on grey, so the colour stays in the top of
+/// the screen. Pass a `color` only for a warning or for Apple Health.
 public struct IconTile: View {
     private enum Icon {
         case glyph(Glyph)
@@ -219,65 +220,77 @@ public struct IconTile: View {
     }
 
     private let icon: Icon
-    private let color: Color
+    private let fill: AnyShapeStyle?
+    private let ink: Color
     private let size: CGFloat
     private let quiet: Bool
 
-    /// A training icon. `quiet` is a grey icon on grey, for rest days.
-    public init(_ glyph: Glyph, color: Color? = nil, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
+    /// A training icon. `quiet` is a grey icon with no tile, for rest days.
+    public init(_ glyph: Glyph, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
         icon = .glyph(glyph)
-        self.color = color ?? glyph.tile
+        fill = nil
+        ink = Palette.textPrimary
         self.size = size
         self.quiet = quiet
     }
 
     /// Anything that isn't training: a bell, a heart, a check.
-    public init(symbol: String, color: Color, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
+    public init(symbol: String, color: Color? = nil, size: CGFloat = Metrics.iconTile, quiet: Bool = false) {
         icon = .symbol(symbol)
-        self.color = color
+        fill = color.map { AnyShapeStyle($0) }
+        ink = color == nil ? Palette.textPrimary : .white
         self.size = size
         self.quiet = quiet
     }
 
+    /// Today's training, in the colour of the screen.
+    init(_ glyph: Glyph, on screen: ScreenColor, size: CGFloat) {
+        icon = .glyph(glyph)
+        fill = AnyShapeStyle(screen.top)
+        ink = screen.onTop
+        self.size = size
+        quiet = false
+    }
+
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous) // fixed art: scales with the tile
         Group {
             switch icon {
-            case .glyph(let glyph): GlyphView(glyph, size: size * 0.74)
+            case .glyph(let glyph): GlyphView(glyph, size: size * 0.7)
             case .symbol(let symbol):
                 Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)) // fixed art: scales with the tile
             }
         }
-        .foregroundStyle(quiet ? Palette.rest : .white)
+        .foregroundStyle(quiet ? Palette.rest : ink)
         .frame(width: size, height: size)
-        .background {
-            if quiet {
-                shape.fill(Palette.restTint)
-            } else {
-                shape.fill(color)
-                shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.08)], startPoint: .top, endPoint: .bottom))
-            }
-        }
+        .background(quiet ? AnyShapeStyle(.clear) : fill ?? AnyShapeStyle(Palette.fill),
+                    in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)) // fixed art: scales with the tile
         .accessibilityHidden(true)
     }
 }
 
-/// Icon tile for a kind of training: solid, or grey for rest. Done is a
-/// green tile with a check.
+/// The icon for a day's training. Today's takes the screen's colour, a done
+/// day is a check, a rest day a grey moon.
 public struct KindBadge: View {
     private let kind: TrainingKind
     private let size: CGFloat
     private let done: Bool
+    private let today: Bool
+    @Environment(\.screenColor) private var screen
 
-    public init(_ kind: TrainingKind, size: CGFloat = Metrics.iconTile, done: Bool = false) {
+    public init(_ kind: TrainingKind, size: CGFloat = Metrics.iconTile, done: Bool = false, today: Bool = false) {
         self.kind = kind
         self.size = size
         self.done = done
+        self.today = today
     }
 
     public var body: some View {
         if done {
-            IconTile(symbol: "checkmark", color: Palette.tileDone, size: size)
+            Image(systemName: "checkmark").font(Typo.headline).foregroundStyle(screen.text)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else if today, kind != .rest {
+            IconTile(kind.glyph, on: screen, size: size)
         } else {
             IconTile(kind.glyph, size: size, quiet: kind == .rest)
         }
@@ -332,11 +345,11 @@ public struct ScreenHeader<Trailing: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let eyebrow {
-                Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                Text(eyebrow).font(Typo.subhead).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             HStack {
-                Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
+                Text(title).font(Typo.largeTitle).contentTransition(.numericText()).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 // Level with the title; the 44-point tap area doesn't make the row taller.
                 trailing.padding(.vertical, -Metrics.space2)
@@ -406,7 +419,7 @@ public struct StationRing<Center: View>: View {
                 if lit[i] {
                     Circle()
                         .trim(from: start, to: drawn ? end : start + 0.0001)
-                        .stroke(Palette.stations[i], style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .stroke(Palette.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                         .animation(animation(order: litOrder(i)), value: drawn)
                 }
             }
@@ -481,7 +494,7 @@ public struct LogoMark: View {
 
     private func segmentColor(_ i: Int) -> Color {
         switch style {
-        case .color: Palette.stations[i]
+        case .color: Palette.accent
         case .white: Color.white.opacity(0.55 + Double(i) * 0.064)
         }
     }
@@ -525,21 +538,17 @@ private struct Pressable: ViewModifier {
 
 /// Filled accent capsule for the one main action on a screen.
 public struct PrimaryButtonStyle: ButtonStyle {
-    private let background: Color
-    private let foreground: Color
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.screenColor) private var screen
 
-    public init(background: Color = Palette.accent, foreground: Color = Palette.onAccent) {
-        self.background = background
-        self.foreground = foreground
-    }
+    public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-            .foregroundStyle(foreground)
-            .background(background.opacity(isEnabled ? 1 : 0.4), in: Capsule())
+            .foregroundStyle(screen.onTop.opacity(isEnabled ? 1 : 0.6))
+            .background(screen.top.opacity(isEnabled ? 1 : 0.4), in: Capsule())
             .modifier(Pressable(pressed: configuration.isPressed))
     }
 }
@@ -549,6 +558,7 @@ public struct PrimaryButtonStyle: ButtonStyle {
 public struct SecondaryButtonStyle: ButtonStyle {
     private let small: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.screenColor) private var screen
 
     public init(small: Bool = false) { self.small = small }
 
@@ -559,8 +569,8 @@ public struct SecondaryButtonStyle: ButtonStyle {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, small ? 12 : 20)
             .frame(maxWidth: .infinity, minHeight: small ? Metrics.smallButtonHeight : Metrics.buttonHeight)
-            .foregroundStyle(Palette.accentText)
-            .background(Palette.blueTint.opacity(isEnabled ? 1 : 0.5), in: Capsule())
+            .foregroundStyle(screen.text)
+            .background(screen.tint.opacity(isEnabled ? 1 : 0.5), in: Capsule())
             // The capsule is smaller than a fingertip; the touch area isn't.
             .contentShape(Rectangle().inset(by: small ? -(Metrics.hitTarget - Metrics.smallButtonHeight) / 2 : 0))
             .modifier(Pressable(pressed: configuration.isPressed))
@@ -596,10 +606,11 @@ public struct DestructiveButtonStyle: ButtonStyle {
     }
 }
 
-/// White capsule with an electric blue label: the button on a hero card
-/// (Start Workout, Next, Share). `secondary` is translucent white (Pause).
+/// The button on a block of colour: white on a deep one, black on a light
+/// one (Next, Share, Enter 5 km Time). `secondary` is see-through (Pause).
 public struct OnHeroButtonStyle: ButtonStyle {
     private let secondary: Bool
+    @Environment(\.screenColor) private var screen
 
     public init(secondary: Bool = false) { self.secondary = secondary }
 
@@ -607,8 +618,8 @@ public struct OnHeroButtonStyle: ButtonStyle {
         configuration.label
             .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-            .foregroundStyle(secondary ? Palette.onHero : Palette.hero)
-            .background(secondary ? Palette.onHeroFill : Palette.onHero, in: Capsule())
+            .foregroundStyle(secondary ? screen.onTop : screen.onTopLabel)
+            .background(secondary ? screen.onTopFill : screen.onTop, in: Capsule())
             .modifier(Pressable(pressed: configuration.isPressed))
     }
 }

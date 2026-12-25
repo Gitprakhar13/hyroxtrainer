@@ -26,10 +26,10 @@ struct FriendsPreview: View {
     private struct Post { let id: Int; let who, when, what: String; let glyph: Glyph; let reactions: ReactionState }
 
     private let people: [Person] = [
-        Person(initials: "SR", name: "Sam", done: 5, ring: Palette.stations[4], fg: Palette.tealText, bg: Palette.tealTint),
-        Person(initials: "PM", name: "Priya", done: 4, ring: Palette.accent, fg: Palette.accentText, bg: Palette.blueTint),
-        Person(initials: "DT", name: "Dan", done: 3, ring: Palette.strength, fg: Palette.strengthText, bg: Palette.strengthTint),
-        Person(initials: "MO", name: "Maya", done: 2, ring: Palette.sim, fg: Palette.sim, bg: Palette.simTint),
+        Person(initials: "SR", name: "Sam", done: 5, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
+        Person(initials: "PM", name: "Priya", done: 4, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
+        Person(initials: "DT", name: "Dan", done: 3, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
+        Person(initials: "MO", name: "Maya", done: 2, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
     ]
 
     private let feed: [Post] = [
@@ -47,41 +47,38 @@ struct FriendsPreview: View {
                 HeaderIcon("plus")
             }
             .accessibilityLabel("Invite a friend")
-        } content: {
-            HeroCard {
-                VStack(alignment: .leading, spacing: Metrics.space3) {
-                    HStack(spacing: Metrics.space3) {
-                        HStack(spacing: -12) {
-                            avatar("AL", fg: Palette.accentText, bg: .white).zIndex(1)
-                            avatar("SR", fg: Palette.strengthText, bg: Palette.strengthTint)
-                        }
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("Doubles team · Preview").font(Typo.caption)
-                                .foregroundStyle(Palette.onHeroSecondary)
-                            Text("Train together").font(Typo.title)
-                        }
+        } top: {
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                HStack(spacing: Metrics.space3) {
+                    HStack(spacing: -12) {
+                        avatar("AL", fg: .white, bg: Color(hex: 0x111114)).zIndex(1)
+                        avatar("SR", fg: Color(hex: 0x111114), bg: .white)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Doubles team · Preview").font(Typo.caption)
+                        Text("Train together").font(Typo.title)
+                    }
+                    Spacer()
+                }
+                VStack(alignment: .leading, spacing: Metrics.space2) {
+                    HStack {
+                        Text("Team predicted 1:14:30")
                         Spacer()
+                        Text("Goal 1:12:00")
                     }
-                    VStack(alignment: .leading, spacing: Metrics.space2) {
-                        HStack {
-                            Text("Team predicted 1:14:30")
-                            Spacer()
-                            Text("Goal 1:12:00")
-                        }
-                        .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-                        GrowBar(fraction: 0.72)
-                    }
-                    if case .signedIn(let user) = app.auth.state, !user.isGuest {
-                        Text("Friends need the HyroxTrainer service, which this build isn't set up for.")
-                            .font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-                    } else {
-                        Button("Sign Up to Add Friends") { app.startOwnPlan() }
-                            .buttonStyle(.onHero)
-                    }
+                    .font(Typo.caption)
+                    GrowBar(fraction: 0.72)
+                }
+                if case .signedIn(let user) = app.auth.state, !user.isGuest {
+                    Text("Friends need the HyroxTrainer service, which this build isn't set up for.")
+                        .font(Typo.caption)
+                } else {
+                    Button("Sign Up to Add Friends") { app.startOwnPlan() }
+                        .buttonStyle(.onHero)
                 }
             }
             .riseIn()
-
+        } content: {
             SectionTitle(title: "This week", detail: "sessions done")
             HStack(spacing: Metrics.space2) {
                 ForEach(Array(people.enumerated()), id: \.offset) { i, p in
@@ -162,16 +159,17 @@ struct DrawnArc: View {
     }
 }
 
-/// A white bar that grows from the left (team progress).
+/// A bar that grows from the left (team progress).
 private struct GrowBar: View {
     let fraction: Double
+    @Environment(\.screenColor) private var screen
     @State private var grown = false
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Palette.onHeroFill)
-                Capsule().fill(.white).frame(width: grown ? geo.size.width * fraction : 0)
+                Capsule().fill(screen.onTopFill)
+                Capsule().fill(screen.onTop).frame(width: grown ? geo.size.width * fraction : 0)
             }
         }
         .frame(height: 10)

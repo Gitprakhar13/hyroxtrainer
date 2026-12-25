@@ -75,7 +75,7 @@ struct ReadinessRow: View {
 extension Readiness {
     var color: Color {
         switch status {
-        case .green: Palette.green
+        case .green: Palette.success
         case .amber: Palette.textSecondary
         case .red: Palette.danger
         }
@@ -158,10 +158,10 @@ struct SuggestionCard: View {
                 .scaleEffect(0.7 + 0.3 * progress)
             Text("Not now").font(Typo.subheadStrong)
         }
-        .foregroundStyle(Palette.tealText)
+        .foregroundStyle(Palette.textPrimary)
         .padding(.leading, Metrics.space5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Palette.tealTint, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .background(Palette.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .opacity(Double(progress))
         .accessibilityHidden(true)
     }
@@ -235,7 +235,7 @@ struct SuggestionCard: View {
         switch suggestion.group {
         case .safety: Palette.danger
         case .goal, .adherence: Palette.accentText
-        case .progress: Palette.greenText
+        case .progress: Palette.successText
         }
     }
 }

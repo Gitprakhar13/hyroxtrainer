@@ -8,6 +8,7 @@ struct LiveFriendsView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
     @FocusState private var searching: Bool
+    @Environment(\.screenColor) private var screen
     /// The people list picked from the header menu.
     @State private var openList: PeopleList?
 
@@ -20,12 +21,19 @@ struct LiveFriendsView: View {
                 shareButton
                 peopleMenu
             }
+        } top: {
+            if !isSearching {
+                if !social.following.isEmpty {
+                    followingCarousel
+                } else if social.feed.isEmpty, social.hasLoaded, !social.feedFailed {
+                    emptyState.riseIn(delay: 0.1)
+                }
+            }
         } content: {
             searchField.riseIn()
             if isSearching {
                 searchResults
             } else {
-                if !social.following.isEmpty { followingCarousel }
                 if social.requests.count > 0 { requestsBanner.popIn() }
                 if !social.upcoming.isEmpty {
                     SectionTitle(title: "Train together")
@@ -38,8 +46,9 @@ struct LiveFriendsView: View {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     } else if social.feedFailed {
                         retryCard.riseIn(delay: 0.1)
-                    } else {
-                        emptyState.riseIn(delay: 0.2)
+                    } else if !social.following.isEmpty {
+                        Text("Nothing here yet. Your friends' finished workouts show up on this page.")
+                            .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     }
                 } else {
                     if social.feedFailed { retryCard }
@@ -89,7 +98,7 @@ struct LiveFriendsView: View {
                     searching = false
                 }
                 .font(Typo.subheadStrong)
-                .foregroundStyle(Palette.accentText)
+                .foregroundStyle(ScreenColor.friends.text)
                 .frame(minHeight: 44)
             }
         }
@@ -162,11 +171,11 @@ struct LiveFriendsView: View {
                 Button { searching = true } label: {
                     VStack(spacing: Metrics.space2) {
                         Image(systemName: "plus").font(Typo.title)
-                            .foregroundStyle(Palette.accentText)
+                            .foregroundStyle(screen.onTop)
                             .frame(width: 48, height: 48)
-                            .background(Palette.blueTint, in: Circle())
-                            .overlay(Circle().strokeBorder(Palette.accent.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
-                        Text("Find").font(Typo.caption).foregroundStyle(Palette.accentText)
+                            .background(screen.onTopFill, in: Circle())
+                            .overlay(Circle().strokeBorder(screen.onTop.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
+                        Text("Find").font(Typo.caption).foregroundStyle(screen.onTop)
                     }
                     .frame(width: 56)
                 }
@@ -182,15 +191,13 @@ struct LiveFriendsView: View {
     }
 
     private var emptyState: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                Image(systemName: "person.2.wave.2.fill").font(Typo.largeTitle)
-                Text("Find your training crew").font(Typo.title)
-                Text("Search for friends by name or @username and follow them. Their finished workouts show up here, and people who follow you back can train together with you.")
-                    .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                Button("Search People") { searching = true }
-                    .buttonStyle(.onHero)
-            }
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            Image(systemName: "person.2.wave.2.fill").font(Typo.largeTitle)
+            Text("Find your training crew").font(Typo.title)
+            Text("Search for friends by name or @username and follow them. Their finished workouts show up here, and people who follow you back can train together with you.")
+                .font(Typo.subhead)
+            Button("Search People") { searching = true }
+                .buttonStyle(.onHero)
         }
     }
 
@@ -223,7 +230,7 @@ struct LiveFriendsView: View {
             HeaderIcon("ellipsis")
                 .overlay(alignment: .topTrailing) {
                     if social.requests.count > 0 {
-                        Circle().fill(Palette.accent).frame(width: 10, height: 10).offset(x: -6, y: 6)
+                        Circle().fill(screen.onTop).frame(width: 10, height: 10).offset(x: -6, y: 6)
                     }
                 }
         }
@@ -297,6 +304,7 @@ struct PeopleListView: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle(list.title)
+        .colorBar(.friends)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -315,7 +323,7 @@ struct PeopleListView: View {
                 HStack(spacing: Metrics.space2) {
                     Button { Task { await app.social.answer(request: person, accept: true) } } label: {
                         Text("Approve").font(Typo.subheadStrong).padding(.horizontal, Metrics.space3).frame(minHeight: 36)
-                            .foregroundStyle(Palette.onAccent).background(Palette.accent, in: Capsule())
+                            .foregroundStyle(ScreenColor.friends.onTop).background(ScreenColor.friends.top, in: Capsule())
                     }
                     Button { Task { await app.social.answer(request: person, accept: false) } } label: {
                         Image(systemName: "xmark").font(Typo.caption).frame(width: 36, height: 36)
@@ -360,7 +368,7 @@ struct PeopleListView: View {
                         if await app.social.unblock(person) { people.removeAll { $0.id == person.id } }
                     }
                 }
-                .font(Typo.subheadStrong).foregroundStyle(Palette.accentText).frame(minHeight: 44)
+                .font(Typo.subheadStrong).foregroundStyle(ScreenColor.friends.text).frame(minHeight: 44)
             }
             .padding(.vertical, Metrics.space2)
         }
@@ -390,6 +398,7 @@ private struct FollowingThumb: View {
     let person: Person
     let week: PersonProfile.Week?
     let index: Int
+    @Environment(\.screenColor) private var screen
 
     private var fraction: Double {
         guard let week, week.planned > 0 else { return 0 }
@@ -401,9 +410,9 @@ private struct FollowingThumb: View {
     var body: some View {
         VStack(spacing: Metrics.space2) {
             ZStack {
-                Circle().stroke(Palette.fill, lineWidth: 3)
+                Circle().stroke(screen.onTopFill, lineWidth: 3)
                 if week != nil {
-                    DrawnArc(fraction: fraction, color: done ? Palette.green : Palette.accent, lineWidth: 3,
+                    DrawnArc(fraction: fraction, color: screen.onTop, lineWidth: 3,
                              delay: 0.2 + Double(min(index, 8)) * 0.05)
                 }
                 PersonAvatar(person: person, size: 42)
@@ -411,15 +420,13 @@ private struct FollowingThumb: View {
             .frame(width: 48, height: 48)
             .overlay(alignment: .bottomTrailing) {
                 if done {
-                    Image(systemName: "checkmark").font(Typo.caption).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(Typo.caption).foregroundStyle(screen.onTopLabel)
                         .frame(width: 16, height: 16)
-                        .background(Palette.green, in: Circle())
-                        .overlay(Circle().stroke(Palette.background, lineWidth: 2))
+                        .background(screen.onTop, in: Circle())
                 }
             }
             Text(person.displayName?.split(separator: " ").first.map(String.init) ?? person.name)
                 .font(Typo.caption).lineLimit(1)
-                .foregroundStyle(Palette.textPrimary)
         }
         .frame(width: 56)
         .contentShape(Rectangle())

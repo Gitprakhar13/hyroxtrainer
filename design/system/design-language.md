@@ -4,16 +4,16 @@
 
 This is the design language of the HyroxTrainer iOS app. One answer for each part, so two screens can't solve the same thing in two ways. `scripts/design-lint.sh` checks what a script can check, on every pull request.
 
-Prakhar's picks: electric blue hero (2026-12-07), Quiet type (2026-12-24), Solid icons, Timeline workout day and electric blue workout screens (2026-12-25), and smaller sizes with sharper icons (2026-12-25), open pages without cards, and bright electric blue, orange and green (2026-12-25).
+Prakhar's picks: electric blue hero (2026-12-07), Quiet type (2026-12-24), Solid icons, Timeline workout day and electric blue workout screens (2026-12-25), and smaller sizes with sharper icons (2026-12-25), open pages without cards, and a colour top on every tab in Sunrise blends with a quiet page below (2026-12-25).
 
 ## The eight principles
 
 1. **The track is our signature.** A race is 16 parts: eight thin runs and eight thick stations. The ring or line of those parts is what people recognise us by. Use it for race progress only.
 2. **One bold thing on each screen.** Everything else is quiet. Start is easy to reach, but it never shouts over the workout.
 3. **Icons show the real thing.** The sled, the ball, the move. Never a symbol that needs explaining, such as a bolt or a leaf.
-4. **Colour always means the same.** Electric blue is running and action, orange is strength, magenta is race practice, green is easy and recovery, and green with a tick is done. Bright, never muted.
+4. **Colour on top, quiet below.** Each tab opens with a bright blend of its own, edge to edge. The page under it is black, white and grey, and uses that one colour only for what you tap, today and what is done.
 5. **Small and close.** A screen shows as much of the workout as it can while staying easy to read. Nothing is bigger than its job needs. Touch areas stay at least 44 points even when the thing you see is smaller.
-6. **Loud when you act, calm when you plan.** The workout and finish screens are full electric blue. Today, Plan and Progress are a clean page with bright colour only where it means something.
+6. **Loud when you act, calm when you plan.** The workout and finish screens are electric blue from edge to edge. On the tabs the colour stops where the plan begins.
 7. **Big moments build, then land.** One movement, one tap of the phone, done. No sparkles or confetti, and nothing makes you wait.
 8. **Plain words.** Say what to do first and why last, behind a tap. No slogans, and no short forms: "easy effort (4 of 10)", "per km", "seconds".
 
@@ -51,18 +51,27 @@ Light and dark values for every token are in Colors. Roles:
 
 - **Ground:** `bg` under everything. Content sits on it directly. `surface` is only for things that float, `surface-2` for things you fill in or pick, `fill` for tracks.
 - **Ink:** `ink` for text and neutral numbers, `ink-2` for units and details. `ink-3` is for placeholders only.
-- **Action:** `accent` fills one primary button per screen; `accent-tint` fills secondary buttons; `accent-text` for links.
-- **Kind of work (metric colours):** `run` electric blue, `strength` orange, `stations` magenta, `recovery` green. Colour marks the kind of work on icons, figures, lines and charts; the numbers in an exercise row stay `ink`. Words use the `-text` variant (`TrainingKind.textColor`).
-- **State:** `success` (done, on pace, always with a check), `danger` (behind, errors, always with an icon). The amber "caution" state is retired: "worth watching" uses neutral `ink-2` with an eye icon, so green and red keep their weight.
-- **Stations:** the eight-step ramp `station-1` … `station-8` in race order, blue to green to orange, for the station ring, station icons and station charts only. The week bars take four of its steps, one per phase.
-- **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white and `on-hero-2` for details; `hero-deep` for pressed and chart tracks. Identical in light and dark, so it is the one constant in the app.
-- **Brand gradient:** `brand-1` → `brand-2` → `brand-3`, electric blue, splash and app icon only.
+- **Screen colour** (`ScreenColor`): one blend for each tab, left to right, the same in light and dark. It fills the top (`colorTop`), the primary button and today's icon. Views read it from `\.screenColor`, so a shared button takes the colour of the tab it is on.
 
-Contrast: text passes 4.5:1 in both themes. `strength` and `recovery` fills are 3:1 against the page and under white icons, so words in those colours always use the `-text` variant.
+| Tab | Blend | Words on it |
+|---|---|---|
+| Today | #FF9A3D orange to #FF5F7E coral | Ink |
+| Plan and Profile | #2F3CF4 electric blue to #8B3DF5 violet | White |
+| Progress | #3FE0B0 mint to #C5F25A lime | Ink |
+| Friends | #FF7AB8 pink to #B98BFF lilac | Ink |
+
+- **On the page:** `accent` of the screen colour for bars, rings and dots; `text` for links and ticks, which is ink on the light blends in light mode and the bright colour in dark mode; `tint` behind a secondary button.
+- **On the top:** words and icons are always `onTop` at full strength, never faded. Quiet fills are `onTopFill`. The clock and battery follow (`clockStyle`).
+- **Everything else is ink and grey:** icons, moving figures, timelines, numbers. The kind of work is shown by its icon and its name, never by a colour.
+- **State:** done is a tick in the screen's `text` colour. `danger` (behind, errors) always has an icon. "Worth watching" is `ink-2` with an eye icon.
+- **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white, for the live workout, the finish and sign-up. The same in light and dark.
+- **Brand gradient:** electric blue to violet, splash and app icon only.
+
+Contrast: text passes 4.5:1 in both themes, on the page and at both ends of every blend.
 
 ## Curves and layout
 
-- Screen margin 16. **No cards:** content sits on the page and space does the separating, 32 between sections on Progress and 12 to 24 elsewhere. At most one solid colour block (`HeroCard`) per screen.
+- Screen margin 16. **No cards:** content sits on the page and space does the separating, 32 between sections on Progress and 12 to 24 elsewhere. The top is the only block of colour on a tab.
 - Padding 16 inside the colour block, 12 inside a warning.
 - Concentric corners: card 22 → tile 10 (12 padding); row 16 → icon well 9 (8 inset). Always `RoundedRectangle(cornerRadius:, style: .continuous)`.
 - No outlines or shadows to group things. A 0.5 pt `separator` only between items in a form.
@@ -72,23 +81,23 @@ Contrast: text passes 4.5:1 in both themes. `strength` and `recovery` fills are 
 
 The Components tab has a live preview of each. In SwiftUI they live in `DesignSystem/Components.swift`.
 
-- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit, and one white capsule button. For Progress, sharing and milestones; Today plans, so it has none.
-- **Button:** Primary (accent capsule, 44 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
-- **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
+- **Colour top** (`Screen(top:)`): the title and the one thing the tab is for. Today has the week and the workout's name, Plan has the week and its bars, Progress has the predicted finish, Friends has the people you follow, Profile has you. It runs up behind the clock and scrolls away with the page.
+- **Button:** Primary (the screen's blend, 44 tall), Secondary (its tint), On top (white on the deep blend, black on the light ones), Text. Pressed: scale 0.97.
+- **Metric:** a number in ink over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Section** (`Card`, `SectionCard`): a title and its content on the page, no box. A tinted background is for a warning that must stand out.
 - **List row:** on the page, a 34 pt icon tile, title, detail and a trailing value or chevron. No box.
-- **Week line** (`WeekList`): the week as one line down the page, a stop per day. Each stretch has the colour of that day's work and turns green when done. Today has an electric blue ring. A tap opens the day in place.
-- **Header button:** one 32 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
+- **Week line** (`WeekList`): the week as one grey line down the page, a stop per day. Today's icon is filled with the screen's blend, a done day is a tick. A tap opens the day in place.
+- **Header button:** one 32 pt see-through circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
 - **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
-- **Start Workout** (`PinnedStart`): a pale capsule pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
-- **Moving figure** (`MoveFigure`): thick rounded people in two tones of one colour, one for each move, with the kit in ink. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
+- **Start Workout** (`PinnedStart`): a capsule in the Today blend, pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
+- **Moving figure** (`MoveFigure`): thick rounded people in ink, one for each move, with the kit in grey. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
 - **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.
 - **Live workout:** deep electric blue, with a lighter blue rising up the whole screen as the step's time goes by. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
 - **Finish** (`FinishPoster`): electric blue in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
-- **Chip:** 28 pt capsule; neutral, tinted (kind), or state with icon.
-- **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
+- **Chip:** 28 pt capsule; neutral, or state with icon.
+- **Progress:** capsule bar and ring, track in `fill`, fill in the screen's `accent`; complete adds a check.
 - **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.
 
 ## Motion
@@ -125,11 +134,11 @@ The coach speaks in second person, gives the why in one sentence, and suggests r
 
 ## Iconography
 
-Our own set, in one style: a white drawing that fills about three quarters of a solid tile, with a slight shade towards the bottom of the tile.
+Our own set, in one style: an ink drawing that fills about three quarters of a light grey tile.
 
-- **Drawings** are SVGs in `design/system/icons`, on a 48 by 48 grid. White is the main shape, white at 55% is the quiet part, black is cut out. `scripts/build-icons.py` turns them into `GlyphPaths.swift`; the lint fails when the two differ.
-- **What each shows:** the eight stations (each with its own step of the station ramp), run, strength, race prep, recovery, rest, bike, coach, and the five tabs.
-- **In SwiftUI:** `IconTile(.sledPush)`, `KindBadge(kind)` for a session (`done:` gives the green tick), `GlyphView` for a bare icon. Rest days are the only quiet grey tile.
+- **Drawings** are SVGs in `design/system/icons`, on a 48 by 48 grid. White is the main shape, white at 55% is the quiet part, black is cut out; the app draws it in one colour. `scripts/build-icons.py` turns them into `GlyphPaths.swift`; the lint fails when the two differ.
+- **What each shows:** the eight stations , run, strength, race prep, recovery, rest, bike, coach, and the five tabs.
+- **In SwiftUI:** `IconTile(.sledPush)`, `KindBadge(kind)` for a session (`done:` gives a tick, `today:` the screen's blend), `GlyphView` for a bare icon. A rest day has no tile.
 - **Tile sizes:** 34 in lists, 40 in headers, 30 in settings. The corner is always 27% of the size.
 - **A new icon** needs one clear object or move, no more than three shapes that matter, gaps of at least 2 units, and it must read at 24 points.
 - **SF Symbols** are for small controls only (back, close, share, more, play, a tick) and for things that aren't training (bell, heart, lock).
@@ -170,4 +179,4 @@ In practice the six steps landed as one PR (#57), so the app never shows half of
 
 ## Buttons
 
-One family, all capsules: `.primary` (blue, one per screen outside the hero), `.secondary` (blue tint) and `.secondarySmall`, `.outline` (neutral), `.destructive` (with an icon), and `.onHero` / `.onHeroSecondary` on the electric blue card. All share the same press (scale 0.97, snappy) and a light tap haptic on Start.
+One family, all capsules: `.primary` (the screen's blend, one per screen), `.secondary` (its tint) and `.secondarySmall`, `.outline` (neutral), `.destructive` (with an icon), and `.onHero` / `.onHeroSecondary` on a colour top or the live workout. All share the same press (scale 0.97, snappy) and a light tap haptic on Start.

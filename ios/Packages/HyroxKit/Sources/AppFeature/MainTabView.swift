@@ -13,22 +13,27 @@ struct MainTabView: View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
             NavigationStack { TodayView() }
+                .screenColor(.today)
                 .tabItem { Label { Text("Today") } icon: { Glyph.today.tabImage } }
                 .tag(AppTab.today)
             NavigationStack { PlanView() }
+                .screenColor(.plan)
                 .tabItem { Label { Text("Plan") } icon: { Glyph.plan.tabImage } }
                 .tag(AppTab.plan)
             NavigationStack { ProgressTabView() }
+                .screenColor(.progress)
                 .tabItem { Label { Text("Progress") } icon: { Glyph.progress.tabImage } }
                 .tag(AppTab.progress)
             NavigationStack { FriendsView() }
+                .screenColor(.friends)
                 .tabItem { Label { Text("Friends") } icon: { Glyph.friends.tabImage } }
                 .tag(AppTab.friends)
             NavigationStack { ProfileView() }
+                .screenColor(.profile)
                 .tabItem { Label { Text("Profile") } icon: { Glyph.profile.tabImage } }
                 .tag(AppTab.profile)
         }
-        .tint(Palette.accent)
+        .tint(app.tab.color.text)
         // The coach's health data terms, from Today or Profile.
         .sheet(isPresented: Bindable(app.coach).showConsent) { CoachConsentSheet() }
         // Google's AI: asked once of people who already have a plan.
@@ -70,6 +75,7 @@ struct MainTabView: View {
 /// "Make It Mine" on every sample screen: builds the person's own plan.
 struct MakeItMineButton: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.screenColor) private var screen
     var compact = true
 
     var body: some View {
@@ -80,54 +86,67 @@ struct MakeItMineButton: View {
         .font(Typo.subheadStrong)
         .padding(.horizontal, compact ? Metrics.space4 : Metrics.space2)
         .frame(minHeight: compact ? 32 : 44)
-        .foregroundStyle(compact ? Palette.onAccent : Palette.accentText)
-        .background(compact ? Palette.accent : .clear, in: Capsule())
+        .foregroundStyle(compact ? screen.onTopLabel : screen.text)
+        .background(compact ? screen.onTop : .clear, in: Capsule())
     }
 }
 
-/// Shared screen frame (V4): large title with a line above it, a light
-/// ground, and content cards that rise in.
-struct Screen<Content: View, Trailing: View>: View {
+/// The frame of every tab: a top in the tab's colour, edge to edge, and the
+/// page below it in ink and grey.
+struct Screen<Top: View, Content: View, Trailing: View>: View {
     let title: String
-    /// Only the line above the title, for a screen whose content has its own.
+    /// Only the line above the title, for a top that has its own headline.
     let compact: Bool
     var eyebrow: String? = nil
     @ViewBuilder var trailing: Trailing
+    /// More in the colour, under the title: the week, the big number.
+    @ViewBuilder var top: Top
     @ViewBuilder var content: Content
+    @Environment(\.screenColor) private var screen
 
     init(title: String, compact: Bool = false, eyebrow: String? = nil,
          @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+         @ViewBuilder top: () -> Top = { EmptyView() },
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.compact = compact
         self.eyebrow = eyebrow
         self.trailing = trailing()
+        self.top = top()
         self.content = content()
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.cardSpacing) {
-                if compact {
-                    HStack(spacing: Metrics.space2) {
-                        Text(eyebrow ?? title).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .accessibilityLabel([title, eyebrow].compactMap { $0 }.joined(separator: ". "))
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 0)
-                        trailing
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Metrics.space2) {
+                    if compact {
+                        HStack(spacing: Metrics.space2) {
+                            Text(eyebrow ?? title).font(Typo.subhead).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .accessibilityLabel([title, eyebrow].compactMap { $0 }.joined(separator: ". "))
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 0)
+                            trailing
+                        }
+                        .frame(minHeight: Metrics.space8)
+                    } else {
+                        ScreenHeader(title, eyebrow: eyebrow) { trailing }
                     }
-                } else {
-                    ScreenHeader(title, eyebrow: eyebrow) { trailing }
+                    top
                 }
-                content
+                .colorTop(screen)
+                VStack(alignment: .leading, spacing: Metrics.cardSpacing) {
+                    content
+                }
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.top, Metrics.space4)
+                .padding(.bottom, Metrics.space8)
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.bottom, Metrics.space8)
         }
-        // Scrolled content passes under the page color, not the clock.
+        // Scrolled content passes under the colour, not the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: 0).background(Palette.background, ignoresSafeAreaEdges: .top)
+            Color.clear.frame(height: 0).background(screen.top, ignoresSafeAreaEdges: .top)
         }
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.background.ignoresSafeArea())
@@ -135,24 +154,40 @@ struct Screen<Content: View, Trailing: View>: View {
     }
 }
 
-/// The round button at the end of a tab's title. Every tab uses this one.
+/// A round button: see-through at the end of a tab's title, tinted on the page.
 struct HeaderIcon: View {
     let symbol: String
+    var onTop = true
+    @Environment(\.screenColor) private var screen
 
-    init(_ symbol: String) { self.symbol = symbol }
+    init(_ symbol: String, onTop: Bool = true) {
+        self.symbol = symbol
+        self.onTop = onTop
+    }
 
     var body: some View {
         Image(systemName: symbol)
             .font(Typo.subheadStrong)
             .frame(width: 32, height: 32)
-            .foregroundStyle(Palette.accentText)
-            .background(Palette.blueTint, in: Circle())
+            .foregroundStyle(onTop ? screen.onTop : screen.text)
+            .background(onTop ? screen.onTopFill : screen.tint, in: Circle())
             .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
             .contentShape(Rectangle())
     }
 }
 
 extension View {
+    /// The bar of a page pushed from a tab, in the tab's colour.
+    @ViewBuilder
+    func colorBar(_ color: ScreenColor) -> some View {
+        #if os(iOS)
+        toolbarBackground(color.top, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+        #else
+        self
+        #endif
+    }
+
     /// The large titles live in the content (V4), so the bar stays out of the way.
     @ViewBuilder
     func toolbarHiddenIfAvailable() -> some View {
@@ -179,7 +214,22 @@ struct SectionTitle: View {
     }
 }
 
-public enum AppTab: Hashable, Sendable { case today, plan, progress, friends, profile }
+public enum AppTab: Hashable, Sendable {
+    case today, plan, progress, friends, profile
+
+    /// Dark on the light blends, white on blue and violet.
+    var clock: ClockStyle { self == .plan || self == .profile ? .white : .ink }
+
+    var color: ScreenColor {
+        switch self {
+        case .today: .today
+        case .plan: .plan
+        case .progress: .progress
+        case .friends: .friends
+        case .profile: .profile
+        }
+    }
+}
 
 /// The person's own avatar: the account photo they picked or made, else
 /// their playful drawn avatar (what friends see), else the Google photo,

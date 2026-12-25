@@ -27,6 +27,14 @@ public struct RootView: View {
         return hasSeenIntro ? .welcome : .intro
     }
 
+    private var clock: ClockStyle {
+        switch stage {
+        case .splash, .welcome: .white
+        case .intro: .system
+        case .home: app.tab.clock
+        }
+    }
+
     public var body: some View {
         @Bindable var app = app
         ZStack {
@@ -50,6 +58,7 @@ public struct RootView: View {
             }
         }
         .animation(Motion.smooth, value: stage)
+        .clockStyle(clock)
         .task {
             try? await Task.sleep(for: .milliseconds(700))
             splashDone = true

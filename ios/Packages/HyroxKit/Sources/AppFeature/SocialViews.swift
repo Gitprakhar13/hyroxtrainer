@@ -50,8 +50,8 @@ struct FollowButton: View {
                 .font(Typo.subheadStrong)
                 .padding(.horizontal, Metrics.space4)
                 .frame(minHeight: 36)
-                .foregroundStyle(on ? Palette.accentText : Palette.onAccent)
-                .background(on ? Palette.blueTint : Palette.accent, in: Capsule())
+                .foregroundStyle(on ? Palette.textPrimary : ScreenColor.friends.onTop)
+                .background(on ? AnyShapeStyle(Palette.fill) : AnyShapeStyle(ScreenColor.friends.top), in: Capsule())
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -92,7 +92,7 @@ struct PersonRow<Trailing: View>: View {
                             Text(handle).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
                         }
                         if person.followsMe == .accepted, person.following != .accepted {
-                            Text("Follows you").font(Typo.caption).foregroundStyle(Palette.tealText)
+                            Text("Follows you").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -120,8 +120,8 @@ struct FeedCard: View {
                     ZStack(alignment: .bottomTrailing) {
                         PersonAvatar(person: item.user, size: 44)
                         if let glyph = item.trainingKind?.glyph {
-                            GlyphView(glyph, size: 14).foregroundStyle(.white)
-                                .frame(width: 20, height: 20).background(glyph.tile, in: Circle())
+                            GlyphView(glyph, size: 14).foregroundStyle(Palette.background)
+                                .frame(width: 20, height: 20).background(Palette.textPrimary, in: Circle())
                                 .overlay(Circle().stroke(Palette.background, lineWidth: 2))
                                 .offset(x: 4, y: 4)
                         }
@@ -133,7 +133,7 @@ struct FeedCard: View {
                 if let kind = item.trainingKind {
                     KindBadge(kind)
                 } else {
-                    IconTile(symbol: "heart.fill", color: Palette.tileRecovery)
+                    IconTile(symbol: "heart.fill")
                 }
             }
             VStack(alignment: .leading, spacing: Metrics.space2) {
@@ -175,12 +175,12 @@ struct InviteCard: View {
                     PersonAvatar(person: other, size: 40)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(invite.headline).font(Typo.caption).foregroundStyle(Palette.tealText)
+                    Text(invite.headline).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     Text(invite.title).font(Typo.subheadStrong).lineLimit(2)
                     Text(whenWhere).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                if invite.status == .accepted { Pill("On", symbol: "checkmark", foreground: Palette.greenText, background: Palette.greenTint) }
+                if invite.status == .accepted { Pill("On", symbol: "checkmark", foreground: Palette.textPrimary, background: Palette.fill) }
             }
             .accessibilityElement(children: .combine)
             if let note = invite.note {
@@ -240,9 +240,9 @@ struct ReactionSummary: View {
                 }
                 .padding(.horizontal, Metrics.space2)
                 .frame(minHeight: 24)
-                .foregroundStyle(mine ? Palette.accentText : Palette.textSecondary)
-                .background(mine ? Palette.blueTint : Palette.fill, in: Capsule())
-                .overlay(Capsule().stroke(mine ? Palette.accent.opacity(0.5) : .clear, lineWidth: 1))
+                .foregroundStyle(mine ? ScreenColor.friends.text : Palette.textSecondary)
+                .background(mine ? ScreenColor.friends.tint : Palette.fill, in: Capsule())
+                .overlay(Capsule().stroke(mine ? ScreenColor.friends.accent.opacity(0.5) : .clear, lineWidth: 1))
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -266,17 +266,17 @@ struct ReactButton: View {
                     Text(mine.emoji).font(.system(size: 17)) /* fixed art: emoji */ .transition(.scale.combined(with: .opacity))
                 } else {
                     Image(systemName: "face.smiling").font(Typo.headline)
-                        .foregroundStyle(Palette.accentText)
+                        .foregroundStyle(ScreenColor.friends.text)
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: "plus").font(Typo.caption)
-                                .foregroundStyle(Palette.onAccent)
-                                .frame(width: 13, height: 13).background(Palette.accent, in: Circle())
+                                .foregroundStyle(ScreenColor.friends.onTop)
+                                .frame(width: 13, height: 13).background(ScreenColor.friends.top, in: Circle())
                                 .offset(x: 5, y: -4)
                         }
                 }
             }
             .frame(width: 32, height: 32)
-            .background(state.myReaction == nil ? Palette.blueTint : Palette.accent.opacity(0.16), in: Circle())
+            .background(state.myReaction == nil ? ScreenColor.friends.tint : ScreenColor.friends.accent.opacity(0.16), in: Circle())
             .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
             .contentShape(Rectangle())
         }
@@ -307,8 +307,8 @@ struct ReactionPicker: View {
                 Button { pick(on ? nil : reaction) } label: {
                     Text(reaction.emoji).font(.system(size: 28)) // fixed art: emoji
                         .frame(width: 46, height: 46)
-                        .background(on ? Palette.blueTint : .clear, in: Circle())
-                        .overlay(Circle().stroke(on ? Palette.accent : .clear, lineWidth: 2))
+                        .background(on ? ScreenColor.friends.tint : .clear, in: Circle())
+                        .overlay(Circle().stroke(on ? ScreenColor.friends.accent : .clear, lineWidth: 2))
                         .contentShape(Circle())
                 }
                 .buttonStyle(ReactionPressStyle())
@@ -344,9 +344,9 @@ struct MuteButton: View {
             Image(systemName: person.muted ? "bell.slash.fill" : "bell.fill")
                 .font(Typo.subheadStrong)
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(person.muted ? Palette.textSecondary : Palette.accentText)
+                .foregroundStyle(person.muted ? Palette.textSecondary : ScreenColor.friends.text)
                 .frame(width: 36, height: 36)
-                .background(person.muted ? Palette.fill : Palette.blueTint, in: Circle())
+                .background(person.muted ? Palette.fill : ScreenColor.friends.tint, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

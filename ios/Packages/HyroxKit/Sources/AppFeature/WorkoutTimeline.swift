@@ -63,16 +63,15 @@ struct WorkoutTimeline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             ForEach(DayPart.parts(steps, minutes: minutes)) { part in
-                section(part, kind: part.role == .main ? kind : .recovery)
+                section(part)
             }
         }
     }
 
-    private func section(_ part: DayPart, kind: TrainingKind) -> some View {
-        let color = kind.color
-        return VStack(alignment: .leading, spacing: Metrics.space1) {
+    private func section(_ part: DayPart) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.space1) {
             HStack {
-                Text(part.title).font(Typo.subheadStrong).foregroundStyle(kind.textColor)
+                Text(part.title).font(Typo.subheadStrong)
                 Spacer(minLength: Metrics.space2)
                 if let minutes = part.minutes, minutes > 0 {
                     Text(counted(minutes, "minute")).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -84,17 +83,17 @@ struct WorkoutTimeline: View {
                     exercise(step, number: part.first + i)
                 } else {
                     // A block named like its part needs no second title.
-                    routine(step, number: part.first + i, color: color, showsName: part.role == .main || part.steps.count > 1)
+                    routine(step, number: part.first + i, showsName: part.role == .main || part.steps.count > 1)
                 }
             }
         }
         .padding(.leading, Metrics.space4)
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .top) {
-                Capsule().fill(color).frame(width: 3)
+                Capsule().fill(Palette.separator).frame(width: 3)
                     // Starts behind the dot, so no end of the line shows above it.
                     .padding(.top, Metrics.space2)
-                Circle().fill(color).frame(width: 11, height: 11)
+                Circle().fill(Palette.textPrimary).frame(width: 11, height: 11)
                     .overlay(Circle().stroke(Palette.background, lineWidth: 3).padding(-1.5))
                     .padding(.top, Metrics.space1)
             }
@@ -106,14 +105,14 @@ struct WorkoutTimeline: View {
     // MARK: Warm-up and cool-down moves
 
     /// The moves as one line each. The whole list is one tap target.
-    private func routine(_ step: DayStep, number: Int, color: Color, showsName: Bool) -> some View {
+    private func routine(_ step: DayStep, number: Int, showsName: Bool) -> some View {
         let isOpen = open.contains(step.id)
         return VStack(alignment: .leading, spacing: isOpen ? Metrics.space3 : Metrics.space1) {
             if showsName { Text(step.name).font(Typo.headline) }
             ForEach(step.moves) { move in
                 if isOpen {
                     HStack(alignment: .top, spacing: Metrics.space3) {
-                        figure(move.id, kind: .recovery, color: color)
+                        figure(move.id, kind: .recovery)
                         VStack(alignment: .leading, spacing: Metrics.space1) {
                             line(move, strong: true)
                             HowTo(steps: move.move.steps, feel: move.move.feel, easier: move.move.easier)
@@ -145,7 +144,7 @@ struct WorkoutTimeline: View {
         let isOpen = open.contains(step.id)
         let canOpen = entry != nil || step.notes != nil
         return HStack(alignment: .top, spacing: Metrics.space3) {
-            figure(step.exerciseID, kind: step.kind, color: step.kind.color)
+            figure(step.exerciseID, kind: step.kind)
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.name).font(Typo.headline)
                 Self.numbers(step).font(Typo.subhead).monospacedDigit()
@@ -190,8 +189,8 @@ struct WorkoutTimeline: View {
     // MARK: Parts
 
     @ViewBuilder
-    private func figure(_ moveID: String?, kind: TrainingKind, color: Color) -> some View {
-        if let figure = MoveFigure(moveID, size: Metrics.figure, color: color, ground: Palette.background) {
+    private func figure(_ moveID: String?, kind: TrainingKind) -> some View {
+        if let figure = MoveFigure(moveID, size: Metrics.figure, color: Palette.textPrimary, ground: Palette.background) {
             figure.clipShape(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
         } else {
             IconTile(Glyph(exerciseID: moveID) ?? kind.glyph).frame(width: Metrics.figure, height: Metrics.figure)

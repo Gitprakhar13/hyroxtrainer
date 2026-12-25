@@ -127,7 +127,7 @@ struct ReminderOfferCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             HStack(spacing: Metrics.space3) {
-                IconTile(symbol: "bell.badge.fill", color: Palette.tileStrength)
+                IconTile(symbol: "bell.badge.fill")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Get your plan each morning").font(Typo.headline).foregroundStyle(Palette.textPrimary)
                     Text("A reminder on training days (8 AM, or any time you pick on Profile), a kind check-in if one slips, and a Sunday progress note.")

@@ -234,7 +234,7 @@ struct IntakeFlow: View {
         VStack(alignment: .leading, spacing: Metrics.space4) {
             VStack(spacing: Metrics.rowSpacing) {
                 ChoiceRow(title: "I have a race booked", subtitle: "We'll count down to race day", icon: IconTile(.racePrep), isOn: draft.hasRace) { draft.hasRace = true }
-                ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", icon: IconTile(.plan, color: Palette.tileStrength), isOn: !draft.hasRace) { draft.hasRace = false }
+                ChoiceRow(title: "No race booked", subtitle: "Train for 12 weeks, add a race any time", icon: IconTile(.plan), isOn: !draft.hasRace) { draft.hasRace = false }
             }
             if draft.hasRace {
                 Card {
@@ -521,7 +521,7 @@ private struct BuildFailedView: View {
     var body: some View {
         VStack(spacing: Metrics.space5) {
             Spacer()
-            IconTile(symbol: "exclamationmark.triangle.fill", color: Palette.tileDanger, size: 56)
+            IconTile(symbol: "exclamationmark.triangle.fill", color: Palette.danger, size: 56)
             Text("Your plan isn't ready yet").font(Typo.largeTitle).multilineTextAlignment(.center)
             Text(message)
                 .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
@@ -550,7 +550,7 @@ private struct SavePlanView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 80)) // fixed art
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Palette.green)
+                    .foregroundStyle(.white, Palette.accent)
                     .popIn()
                 Text("Your plan is set").font(Typo.largeTitle).riseIn(delay: 0.1)
                 Text("Create your account to keep your plan on every device and train with friends.")
