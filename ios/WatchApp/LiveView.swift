@@ -44,8 +44,9 @@ extension View {
             if !ScreenColor.main.isDeep {
                 GeometryReader { geo in
                     let (top, bottom) = (geo.safeAreaInsets.top, geo.safeAreaInsets.bottom)
-                    shade(from: .top).frame(height: top).offset(y: -top)
-                    if dots { shade(from: .bottom).frame(height: bottom).offset(y: geo.size.height) }
+                    // The track starts right under the clock on a 40 mm Watch.
+                    shade(from: .top, solid: 0.52, clear: 0.65).frame(height: top).offset(y: -top)
+                    if dots { shade(from: .bottom, solid: 0.8, clear: 1).frame(height: bottom).offset(y: geo.size.height) }
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -53,8 +54,8 @@ extension View {
         }
     }
 
-    private func shade(from edge: UnitPoint) -> some View {
-        LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+    private func shade(from edge: UnitPoint, solid: Double, clear: Double) -> some View {
+        LinearGradient(stops: [.init(color: .black, location: solid), .init(color: .clear, location: clear)],
                        startPoint: edge, endPoint: edge == .top ? .bottom : .top)
             .padding(.horizontal, -Metrics.space10) // out to the screen's edge
     }
