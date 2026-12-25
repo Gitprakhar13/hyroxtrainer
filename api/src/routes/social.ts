@@ -103,6 +103,7 @@ function reactionColumns(log: string, viewer: string) {
  * blocked either way and has a phone. Only for workouts finished in the
  * last 12 hours, and at most two a day per follower from one person. The
  * push says what and how long, never heart rate, effort, pain or notes.
+ * Workouts imported from Apple Health send none unless the person shares them.
  */
 export async function notifyFollowersOfWorkout(q: Q, author: string, logId: string) {
   const name = await nameOf(q, author);
@@ -113,8 +114,9 @@ export async function notifyFollowersOfWorkout(q: Q, author: string, logId: stri
                 when 'stations' then 'Station session' when 'recovery' then 'Recovery session' else 'Workout' end) as title
          from training.workout_logs l
          join identity.users u on u.id = l.user_id
+         join profile.profiles p on p.user_id = l.user_id
          left join plans.sessions s on s.id = l.session_id
-        where l.id = $2 and l.user_id = $1 and l.status in ('completed', 'partial') and l.kind <> 'rest'
+        where social.shares_log(l.source, l.shared, p.privacy) and l.id = $2 and l.user_id = $1 and l.status in ('completed', 'partial') and l.kind <> 'rest'
           and not u.is_guest and u.deleted_at is null
           and l.completed_at > now() - make_interval(hours => $4)
      ), fans as (
@@ -163,8 +165,9 @@ const feedSelect = `
          ${reactionColumns("l.id", "$1")}
     from training.workout_logs l
     join visible v on v.uid = l.user_id
+    left join profile.profiles lp on lp.user_id = l.user_id
     left join plans.sessions s on s.id = l.session_id
-   where l.status in ('completed', 'partial') and l.kind <> 'rest'`;
+   where (l.user_id = $1 or social.shares_log(l.source, l.shared, lp.privacy)) and l.status in ('completed', 'partial') and l.kind <> 'rest'`;
 
 async function withAuthors(q: Q, viewer: string, items: Record<string, unknown>[]) {
   const ids = [...new Set(items.map((i) => i.user_id as string))];

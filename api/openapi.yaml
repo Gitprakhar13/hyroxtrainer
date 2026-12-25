@@ -34,7 +34,7 @@ paths:
                 display_name: { type: [string, "null"], minLength: 1, maxLength: 50 }
                 name_source: { type: string, enum: [provider, username, device, custom] }
                 units: { type: string, enum: [imperial, metric] }
-                is_private: { type: boolean, description: Followers need approval (default true) }
+                is_private: { type: boolean, description: Followers need approval (default false; true once for under-18s) }
                 avatar_seed: { type: integer, minimum: 0, maximum: 2147483647, description: New seed for the drawn avatar (Shuffle) }
                 privacy:
                   type: object
@@ -44,6 +44,7 @@ paths:
                     goal: { type: string, enum: [friends, nobody] }
                     predicted_time: { type: string, enum: [friends, nobody] }
                     adherence: { type: string, enum: [friends, nobody] }
+                    imports: { type: string, enum: [friends, nobody], description: Workouts imported from Apple Health; not shown when missing }
                     workouts: { type: string, enum: [friends, nobody] }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
@@ -300,6 +301,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CreateLog" } } }
       responses:
         "201": { description: Logged, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
+        "204": { description: The workout with this Idempotency-Key was deleted; it is not logged again }
         "200": { description: Same Idempotency-Key seen before; the first log, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -335,8 +337,15 @@ paths:
                 distance_m: { type: [integer, "null"], minimum: 0 }
                 pain_flag: { type: boolean }
                 notes: { type: [string, "null"], maxLength: 2000 }
+                share_with_followers: { type: boolean, description: Show this workout to followers or hide it }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Log" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a workout for good. The same Idempotency-Key never logs it again.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Deleted }
         "404": { $ref: "#/components/responses/Error" }
 
   /v1/me/push-token:
@@ -856,6 +865,7 @@ components:
         division: { type: [string, "null"], enum: [open, pro, null] }
         active_plan_id: { type: [string, "null"], format: uuid }
         is_private: { type: boolean }
+        visibility_chosen: { type: boolean, description: The person has picked a public or private profile }
         privacy: { type: object, additionalProperties: { type: string, enum: [friends, team, nobody] } }
         created_at: { type: string, format: date-time }
 
@@ -1153,6 +1163,7 @@ components:
         pain_flag: { type: boolean }
         notes: { type: [string, "null"] }
         source: { type: string, enum: [manual, healthkit, whoop, oura] }
+        followers_see: { type: boolean, description: "Whether followers can see this workout, from their settings and the choice made for it" }
         load: { type: integer, description: duration_minutes x rpe }
         block_results: { type: array, items: { allOf: [{ $ref: "#/components/schemas/BlockResult" }, { type: object, properties: { id: { type: string, format: uuid } } }] } }
         created_at: { type: string, format: date-time }

@@ -411,10 +411,17 @@ struct PartnersCard: View {
 struct HistoryCard: View {
     let plan: PlanTree?
     let logs: [WorkoutLog]
-    var pending: [PlanStore.PendingLog] = []
+    let pending: [PlanStore.PendingLog]
     @Environment(AppModel.self) private var app
     @State private var expanded = false
     @State private var opened: UUID?
+    @State private var deleting: WorkoutLog?
+
+    init(plan: PlanTree?, logs: [WorkoutLog], pending: [PlanStore.PendingLog] = []) {
+        self.plan = plan
+        self.logs = logs
+        self.pending = pending
+    }
 
     var body: some View {
         SectionCard(title: "History",
@@ -423,6 +430,9 @@ struct HistoryCard: View {
                 Pill("\(waiting) waiting to sync", symbol: "icloud.and.arrow.up", foreground: Palette.accentText, background: Palette.blueTint)
             }
             ForEach(pending.filter { $0.problem != nil }, id: \.key) { refused($0) }
+            if !logs.isEmpty, let message = app.plans.errorMessage {
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
+            }
             if logs.isEmpty {
                 HStack(spacing: Metrics.space3) {
                     IconTile(symbol: "clock.arrow.circlepath", color: Palette.tileRun)
@@ -432,7 +442,11 @@ struct HistoryCard: View {
             } else {
                 LazyVStack(spacing: Metrics.space3) {
                     ForEach(Array(logs.prefix(expanded ? logs.count : Self.latest).enumerated()), id: \.element.id) { i, log in
-                        row(log).riseIn(min(i, 10))
+                        HStack(alignment: .top, spacing: 0) {
+                            row(log)
+                            actions(log)
+                        }
+                        .riseIn(min(i, 10))
                     }
                 }
                 if expanded || logs.count <= Self.latest, !app.plans.reachedFirstWorkout {
@@ -454,6 +468,35 @@ struct HistoryCard: View {
             }
         }
         .riseIn(delay: 0.12)
+        .confirmationDialog("Delete this workout?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { log in
+            Button("Delete Workout", role: .destructive) { Task { await app.plans.deleteLog(log) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { log in
+            Text(log.isImported
+                 ? "It's removed from your history, your progress and your followers' feed. It can't be undone. The workout stays in Apple Health and won't be imported again."
+                 : "It's removed from your history, your progress and your followers' feed. It can't be undone.")
+        }
+    }
+
+    /// Delete a workout, or choose whether followers see it.
+    private func actions(_ log: WorkoutLog) -> some View {
+        Menu {
+            if case .signedIn = app.auth.state, let shown = log.followersSee, log.status != .skipped {
+                Button(shown ? "Hide From Followers" : "Show to Followers", systemImage: shown ? "eye.slash" : "eye") {
+                    Task { await app.plans.shareLog(log, on: !shown) }
+                }
+                // With sharing off for all workouts, one can't be shown.
+                .disabled(!shown && !app.profile.shares(\.workouts))
+            }
+            Button("Delete Workout", systemImage: "trash", role: .destructive) { deleting = log }
+        } label: {
+            Image(systemName: "ellipsis").font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(app.plans.changingLog != nil)
+        .accessibilityLabel("Workout options")
     }
 
     private static let latest = 3

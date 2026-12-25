@@ -210,7 +210,11 @@ struct IntakeFlow: View {
 
     private func build() {
         let answers = draft.toSend
-        Task { await app.plans.build(answers) }
+        Task {
+            await app.plans.build(answers)
+            // The server makes an under-18's profile private.
+            if let age = answers.age, age < 18 { await app.profile.load() }
+        }
     }
 
     private func accept() {
@@ -320,6 +324,10 @@ struct IntakeFlow: View {
                         NumberRow(title: "Weight", fields: [.init("kg", $draft.body.kilograms, 35...200)])
                     }
                 }
+            }
+            if let age = draft.answers.age, age < 18 {
+                Label("Under 18, your profile starts private: you approve each follower.", systemImage: "lock.fill")
+                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Text("Anything to go easy on?").font(Typo.headline).padding(.top, Metrics.space1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2), GridItem(.flexible(), spacing: Metrics.space2)], spacing: Metrics.space2) {

@@ -62,13 +62,17 @@ const PatchLog = z
     distance_m: LogFields.distance_m.nullable(),
     pain_flag: LogFields.pain_flag,
     notes: LogFields.notes.nullable(),
+    // Show this workout to followers, or hide it from them.
+    share_with_followers: z.boolean(),
   })
   .partial()
   .strict();
 
 const LOG_COLUMNS = `l.id, l.plan_id, l.session_id, l.completed_at, l.status, l.kind, l.duration_minutes,
   l.rpe, l.avg_hr, l.distance_m, l.pain_flag, l.notes, l.source, l.created_at, l.updated_at,
-  training.session_load(l.duration_minutes, l.rpe) as load`;
+  training.session_load(l.duration_minutes, l.rpe) as load,
+  coalesce((select social.shares_log(l.source, l.shared, p.privacy)
+              from profile.profiles p where p.user_id = l.user_id), false) as followers_see`;
 
 /** Most logs one GET /logs answer holds; next_cursor continues from there. */
 const LOGS_PAGE = 200;
@@ -112,6 +116,13 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
         [userId, key],
       );
       if (existing.rows[0]) return { id: existing.rows[0].id as string, created: false };
+      // The person deleted this workout: a retry, or another look at Apple
+      // Health, doesn't bring it back.
+      const removed = await q.query(
+        "select 1 from training.removed_logs where user_id = $1 and idempotency_key = $2",
+        [userId, key],
+      );
+      if (removed.rows[0]) return { id: null, created: false };
 
       let planId: string | null = null;
       let kind = body.kind ?? "other";
@@ -169,6 +180,7 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
       await notifyFollowersOfWorkout(q, userId, logId);
       return { id: logId, created: true };
     });
+    if (!id) return c.body(null, 204);
     if (created && body.pain_flag) await wakeWorker();
 
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
@@ -202,7 +214,8 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
     const { userId } = c.get("caller");
     const id = uuidParam(c.req.param("id"));
     const body = PatchLog.parse(await c.req.json());
-    const fields = Object.entries(body).filter(([, v]) => v !== undefined);
+    const { share_with_followers: shared, ...rest } = body;
+    const fields = Object.entries({ ...rest, shared }).filter(([, v]) => v !== undefined);
     if (fields.length) {
       const sets = fields.map(([k], i) => `${k} = $${i + 3}`).join(", ");
       const { rowCount } = await db.query(
@@ -210,6 +223,7 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
         [id, userId, ...fields.map(([, v]) => v)],
       );
       if (!rowCount) throw notFound("Log");
+      if (shared === false) await forgetPushes(db, id, "workout:%");
     }
     const [log] = await loadLogs(db, userId, "l.id = $2", [id]);
     if (!log) throw notFound("Log");
@@ -219,6 +233,39 @@ export function logsRoutes(db: Db, wakeWorker: WakeWorker = async () => {}) {
     }
     return c.json(log);
   });
+
+  // Delete a workout for good: its splits and reactions, the event, and
+  // what followers were sent about it.
+  app.delete("/logs/:id", async (c) => {
+    const { userId } = c.get("caller");
+    const id = uuidParam(c.req.param("id"));
+    await tx(db, async (q) => {
+      const { rows } = await q.query(
+        `delete from training.workout_logs where id = $1 and user_id = $2 returning completed_at, idempotency_key`,
+        [id, userId],
+      );
+      if (!rows[0]) throw notFound("Log");
+      if (rows[0].idempotency_key) {
+        await q.query(
+          "insert into training.removed_logs (user_id, idempotency_key) values ($1, $2) on conflict do nothing",
+          [userId, rows[0].idempotency_key],
+        );
+      }
+      await forgetPushes(q, id, "%");
+      await q.query("delete from ops.outbox where aggregate = 'workout_log' and aggregate_id = $1", [id]);
+      // Training load and readiness without it.
+      await queueEvaluate(q, userId, "log", (rows[0].completed_at as Date).toISOString().slice(0, 10));
+    });
+    return c.body(null, 204);
+  });
+
+  /** Drop the pushes, sent or waiting, about a workout. */
+  async function forgetPushes(q: Db | Tx, logId: string, ref: string) {
+    await q.query(
+      "delete from notify.messages where kind = 'social' and data ->> 'log_id' = $1 and ref like $2",
+      [logId, ref],
+    );
+  }
 
   return app;
 }

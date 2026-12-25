@@ -152,6 +152,28 @@ final class SocialModelTests: XCTestCase {
         _ = await profile.savePrivacy(isPrivate: true)
         XCTAssertTrue(profile.isPrivate)
     }
+
+    func testAppleHealthWorkoutsAreNotSharedUntilTurnedOn() async {
+        let profile = ProfileModel(api: DemoCoreAPI())
+        await profile.load()
+        XCTAssertFalse(profile.sharesImports)
+        _ = await profile.savePrivacy(privacy: PrivacySettings(imports: "friends"))
+        XCTAssertTrue(profile.sharesImports)
+        XCTAssertTrue(profile.shares(\.workouts), "other fields stay")
+    }
+
+    func testOnlyMembersWhoHaventChosenAreAskedAboutVisibility() async {
+        let api = FakeAPI()
+        let profile = ProfileModel(api: api)
+        await profile.load()
+        XCTAssertFalse(profile.needsVisibilityChoice, "an older server doesn't say")
+        api.profile.visibilityChosen = false
+        await profile.load()
+        XCTAssertTrue(profile.needsVisibilityChoice)
+        api.profile.isGuest = true
+        await profile.load()
+        XCTAssertFalse(profile.needsVisibilityChoice, "guests have no followers")
+    }
 }
 
 /// Serves one feed item and fails every reaction call.

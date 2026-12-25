@@ -114,6 +114,13 @@ public final class ProfileModel {
         PrivacySettings.shows(me?.privacy?[keyPath: field])
     }
 
+    /// Whether followers see workouts imported from Apple Health. Off
+    /// unless turned on.
+    public var sharesImports: Bool { me?.privacy?.imports == PrivacySettings.value(true) }
+
+    /// Signed up without having picked a public or private profile yet.
+    public var needsVisibilityChoice: Bool { me?.isGuest == false && me?.visibilityChosen == false }
+
     /// Save social privacy. Only the fields given change.
     public func savePrivacy(isPrivate: Bool? = nil, privacy: PrivacySettings? = nil) async -> Bool {
         await run { api in
