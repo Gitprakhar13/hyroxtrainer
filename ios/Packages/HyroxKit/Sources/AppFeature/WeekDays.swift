@@ -25,7 +25,7 @@ enum WeekDays {
                 return DaySession(
                     id: session.id.uuidString, title: session.title, kind: session.kind, minutes: session.targetMinutes,
                     chips: session.blocks.prefix(4).map(\.label), rationale: session.rationale, status: state,
-                    canStart: toDo && session.kind != .rest, canLog: toDo && (isToday || isPast),
+                    canStart: session.kind != .rest, canLog: session.kind != .rest && !app.plans.isLogged(session.id),
                     steps: DayStep.steps(for: session), isKey: session.isKey,
                     canEdit: toDo, canInvite: toDo && app.social.canInvite(to: session, today: today))
             }
@@ -44,14 +44,15 @@ enum WeekDays {
 
     /// What was logged, waiting to sync, done or skipped; nil while still to do.
     static func status(of session: PlannedSession, app: AppModel) -> String? {
-        if let log = app.plans.today?.log(for: session) {
+        let pending = app.plans.pendingLogs.last { $0.request.sessionId == session.id }
+        if let log = app.plans.log(of: session.id), pending == nil || log.status == .completed {
+            // The details are for the day on Today; elsewhere "Done" is enough.
+            guard app.plans.today?.log(for: session) != nil else { return log.status.label }
             return "\(log.status.label)\(log.durationMinutes.map { " · \(counted($0, "minute"))" } ?? "")\(log.rpe.map { " · \(Effort.short($0))" } ?? "")"
         }
-        if let pending = app.plans.pendingLogs.first(where: { $0.request.sessionId == session.id }) {
+        if let pending {
             return "\(pending.request.status.label) · syncs when you're online"
         }
-        if let log = app.plans.weekLogs.first(where: { $0.sessionId == session.id }) { return log.status.label }
-        if app.plans.isLogged(session.id) { return "Done" }
         return session.status == .skipped ? "Skipped" : nil
     }
 
@@ -67,7 +68,7 @@ enum WeekDays {
             let session = s.kind == .rest ? [] : [DaySession(
                 id: s.id, title: s.title, kind: s.kind, minutes: s.minutes, chips: [s.detail],
                 rationale: s.why, status: s.done ? "Done" : nil,
-                canStart: isToday && !s.done, canLog: false, steps: DayStep.steps(s.blocks, kind: s.kind))]
+                canStart: true, canLog: false, steps: DayStep.steps(s.blocks, kind: s.kind))]
             return DayPlan(id: s.id, letter: String(s.day.prefix(1)), name: s.day, heading: s.day,
                            sessions: session, isToday: isToday, isPast: i < plan.todayIndex,
                            motivation: Motivation.line(context))

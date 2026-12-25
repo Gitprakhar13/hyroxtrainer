@@ -9,7 +9,8 @@ enum RunPlace {
     static var isOutdoors: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }
 
-/// The first screen: today's session with one Start button.
+/// The first screen: today's session with one Start button, then the other
+/// days' workouts.
 struct TodayView: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -33,6 +34,8 @@ struct TodayView: View {
                 case .rest(let next):
                     Message(glyph: .rest, title: "Rest day", detail: Self.line(next))
                 }
+                OtherDays(title: "Coming Up", sessions: model.others.upcoming)
+                OtherDays(title: "Earlier", sessions: model.others.earlier)
                 if !model.unsent.isEmpty {
                     Label("Saved here. It goes to your iPhone when it's nearby.", systemImage: "arrow.triangle.2.circlepath")
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -53,6 +56,45 @@ struct TodayView: View {
     }
 }
 
+/// Other days' workouts, a row each. A tap opens one, with its own Start.
+private struct OtherDays: View {
+    let title: String
+    let sessions: [PlannedSession]
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        if !sessions.isEmpty {
+            Text(title).font(Typo.headline).padding(.top, Metrics.space2)
+            ForEach(sessions) { session in
+                NavigationLink {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Metrics.space3) { SessionCard(session: session) }
+                            .padding(.horizontal, Metrics.space2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } label: {
+                    HStack(spacing: Metrics.space2) {
+                        IconTile(session.kind.glyph, size: Metrics.chipHeight)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(session.title).font(Typo.subheadStrong)
+                            Text(detail(session)).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Wed, Dec 23 · done", "Today · skipped".
+    private func detail(_ session: PlannedSession) -> String {
+        let day = session.scheduledOn == .today ? "Today"
+            : session.scheduledOn.date().formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        if model.isDone(session) { return "\(day) · done" }
+        return session.status == .skipped ? "\(day) · skipped" : day
+    }
+}
+
 private struct SessionCard: View {
     let session: PlannedSession
     @Environment(WatchModel.self) private var model
@@ -68,9 +110,9 @@ private struct SessionCard: View {
             }
         }
         Button {
-            Task { await model.startToday(outdoors: session.kind == .run && outdoors) }
+            Task { await model.start(session, outdoors: session.kind == .run && outdoors) }
         } label: {
-            if model.isStarting { ProgressView() } else { Label("Start Workout", systemImage: "play.fill") }
+            if model.isStarting { ProgressView() } else { Label(model.isDone(session) ? "Do It Again" : "Start Workout", systemImage: "play.fill") }
         }
         .buttonStyle(PrimaryButtonStyle(background: Palette.hero, foreground: Palette.onHero))
         .handGestureShortcut(.primaryAction)

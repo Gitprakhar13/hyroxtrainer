@@ -175,9 +175,13 @@ public enum FitnessMath {
         workouts.filter { w in
             w.trainingKind != nil && w.minutes >= 10
                 && !matched.contains(w)
-                && !loggedAt.contains { $0 >= w.start && $0 <= w.end.addingTimeInterval(30 * 60) }
-                && !loggedAt.contains { abs($0.timeIntervalSince(w.end)) <= 30 * 60 }
+                && !isLogged(w, at: loggedAt)
         }
+    }
+
+    /// A log finished during the workout or within 30 minutes of its end.
+    public static func isLogged(_ w: HealthWorkout, at loggedAt: [Date]) -> Bool {
+        loggedAt.contains { $0 >= min(w.start, w.end.addingTimeInterval(-30 * 60)) && $0 <= w.end.addingTimeInterval(30 * 60) }
     }
 
     static func weekStart(_ date: Date, calendar: Calendar) -> Date {

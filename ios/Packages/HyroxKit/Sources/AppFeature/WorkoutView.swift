@@ -443,7 +443,7 @@ private struct WorkoutSummary: View {
         let over = minutes - plan.targetMinutes
         var facts = [(isPartial ? "\(partsDone) of \(plan.parts.count)" : "\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises")]
         facts.append(over > 5 ? ("+\(over)", "minutes over plan") : ("\(plan.targetMinutes)", "minutes planned"))
-        if let week = weekLine { facts.append(("\(week.done) of \(week.due)", "this week")) }
+        if let week = weekLine { facts.append(("\(week.done) of \(week.due)", week.label)) }
         return FinishPoster.Model(word: isPartial ? "PART DONE" : "DONE", minutes: minutes, title: plan.title,
                                   track: plan.track { $0 < partsDone ? 1 : 0 }, facts: facts, milestone: milestone)
     }
@@ -454,13 +454,15 @@ private struct WorkoutSummary: View {
         return [10, 25, 50, 75, 100, 150, 200, 250, 300].contains(total) ? "That was session number \(total)." : nil
     }
 
-    /// This week's sessions done (counting this one) and due, when there's a plan.
-    private var weekLine: (done: Int, due: Int)? {
+    /// Sessions done (counting this one) and due in the week this one is
+    /// planned for, when there's a plan.
+    private var weekLine: (done: Int, due: Int, label: String)? {
         guard let session = plan.session, let tree = app.plans.activePlan,
               let week = tree.weeks.first(where: { $0.sessions.contains { $0.id == session.id } }) else { return nil }
-        let due = week.sessions.filter { $0.status == .planned && $0.kind != .rest && $0.scheduledOn >= week.startDate }
+        let due = week.sessions.filter { ($0.status == .planned || $0.id == session.id) && $0.kind != .rest && $0.scheduledOn >= week.startDate }
         let done = due.filter { app.plans.isLogged($0.id) || $0.id == session.id }.count
-        return due.isEmpty ? nil : (done, due.count)
+        let isThisWeek = tree.week(for: .today)?.number == week.number
+        return due.isEmpty ? nil : (done, due.count, isThisWeek ? "this week" : "in week \(week.number)")
     }
 
     /// The finish as a poster, for Share.

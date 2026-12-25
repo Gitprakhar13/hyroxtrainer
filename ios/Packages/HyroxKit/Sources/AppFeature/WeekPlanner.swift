@@ -31,6 +31,8 @@ struct DaySession: Identifiable, Equatable {
     var rationale: String?
     /// Done, skipped or waiting to sync; nil while still to do.
     var status: String?
+    /// Any workout can be started, whichever day it's planned for and even
+    /// when it was skipped or done before.
     var canStart: Bool
     var canLog: Bool
     /// Every exercise in order, shown in full on the day card.
@@ -46,6 +48,7 @@ struct DaySession: Identifiable, Equatable {
     /// Ended early or logged as part of it: counted, but not ticked off.
     var isPartial: Bool { status?.hasPrefix(LogStatus.partial.label) ?? false }
     var isDone: Bool { status != nil && !isSkipped && !isPartial }
+    var startTitle: String { StartWorkoutButton.title(isDone: isDone) }
 
     /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
     var summary: String {
@@ -184,15 +187,18 @@ struct SessionMenu: View {
 /// Start Workout: pale, so the workout above it stays the loudest thing on
 /// the screen, and always in the same place.
 struct StartWorkoutButton: View {
+    var title = "Start Workout"
     var action: () -> Void
     @State private var taps = 0
+
+    static func title(isDone: Bool) -> String { isDone ? "Do It Again" : "Start Workout" }
 
     var body: some View {
         Button {
             taps += 1
             action()
         } label: {
-            Label("Start Workout", systemImage: "play.fill")
+            Label(title, systemImage: "play.fill")
         }
         .buttonStyle(.secondary)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
@@ -319,10 +325,10 @@ private struct DayTimeline: View {
                 VStack(alignment: .leading, spacing: Metrics.space2) {
                     header(session)
                     if let status = session.status { DoneBanner(status: status) }
-                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
-                    if session.canStart, session.status == nil, session.id != pinned {
-                        StartWorkoutButton { onStart(session.id) }
+                    if session.canStart, session.id != pinned {
+                        StartWorkoutButton(title: session.startTitle) { onStart(session.id) }
                     }
+                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
                 }
             }
         }

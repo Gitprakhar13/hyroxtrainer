@@ -102,7 +102,7 @@ struct LiveTodayView: View {
 
 /// Today before the plan's first week: the real date, today's warm-up
 /// (every step in full, with Start) when there is one, when week 1 starts, and a
-/// preview of its first session.
+/// preview of its first session, which can be started early.
 struct PrePlanCard: View {
     let today: LocalDay
     let start: LocalDay
@@ -146,9 +146,8 @@ struct PrePlanCard: View {
                 if isDone(warmup) {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .font(Typo.headline).foregroundStyle(Palette.greenText)
-                } else {
-                    StartWorkoutButton { onStart(warmup) }
                 }
+                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(warmup))) { onStart(warmup) }
                 WorkoutTimeline(steps: DayStep.steps(for: warmup), minutes: warmup.targetMinutes, kind: warmup.kind)
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
@@ -166,7 +165,8 @@ struct PrePlanCard: View {
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
                               exercises: session.blocks.count,
-                              menu: SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
+                              menu: isDone(session) ? nil : SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
+                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(session))) { onStart(session) }
                 WorkoutTimeline(steps: DayStep.steps(for: session), minutes: session.targetMinutes, kind: session.kind)
             }
         }

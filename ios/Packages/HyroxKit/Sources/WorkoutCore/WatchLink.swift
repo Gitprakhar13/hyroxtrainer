@@ -6,10 +6,12 @@ import HyroxCore
 public struct WatchSchedule: Codable, Equatable, Sendable {
     /// Whose plan it is. Nil when nobody is signed in.
     public var accountId: UUID?
-    /// Planned sessions from yesterday to `daysAhead`, by day.
+    /// Sessions from `daysBack` ago to `daysAhead`, by day. Skipped ones too:
+    /// they can still be done.
     public var sessions: [PlannedSession]
     public var doneIds: Set<UUID>
 
+    public static let daysBack = 7
     public static let daysAhead = 7
 
     public init(accountId: UUID?, sessions: [PlannedSession] = [], doneIds: Set<UUID> = []) {
@@ -21,10 +23,10 @@ public struct WatchSchedule: Codable, Equatable, Sendable {
     /// Picks the days the Watch needs out of the whole plan.
     public init(accountId: UUID, plan: PlanTree?, today: LocalDay, calendar: Calendar = .current,
                 isDone: (UUID) -> Bool) {
-        let from = today.adding(days: -1, calendar: calendar)
+        let from = today.adding(days: -Self.daysBack, calendar: calendar)
         let to = today.adding(days: Self.daysAhead, calendar: calendar)
         let near = (plan?.weeks ?? []).flatMap(\.sessions)
-            .filter { $0.status == .planned && $0.kind != .rest && $0.scheduledOn >= from && $0.scheduledOn <= to }
+            .filter { $0.status != .removed && $0.kind != .rest && $0.scheduledOn >= from && $0.scheduledOn <= to }
             .sorted { $0.scheduledOn < $1.scheduledOn }
         self.init(accountId: accountId, sessions: near, doneIds: Set(near.map(\.id).filter(isDone)))
     }
@@ -41,10 +43,19 @@ public struct WatchSchedule: Codable, Equatable, Sendable {
 
     public func today(_ day: LocalDay) -> Today {
         guard accountId != nil else { return .signedOut }
-        let planned = sessions.filter { $0.scheduledOn == day }
+        let planned = sessions.filter { $0.scheduledOn == day && $0.status == .planned }
         if let open = planned.first(where: { !doneIds.contains($0.id) }) { return .session(open) }
-        let next = sessions.first { $0.scheduledOn > day && !doneIds.contains($0.id) }
+        let next = sessions.first { $0.scheduledOn > day && $0.status == .planned && !doneIds.contains($0.id) }
         return planned.isEmpty ? .rest(next: next) : .done(next: next)
+    }
+
+    /// Every other workout that can be started: today's and later ones in
+    /// order, and earlier ones, newest first.
+    public func others(_ day: LocalDay) -> (upcoming: [PlannedSession], earlier: [PlannedSession]) {
+        var shown: UUID?
+        if case .session(let session) = today(day) { shown = session.id }
+        let rest = sessions.filter { $0.id != shown }
+        return (rest.filter { $0.scheduledOn >= day }, rest.filter { $0.scheduledOn < day }.reversed())
     }
 }
 

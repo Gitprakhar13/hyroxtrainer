@@ -25,18 +25,25 @@ struct TodayView: View {
                 ProfileAvatarButton()
             }
         } content: {
-            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) }, toStart: $toStart)
+            WeekPlanner(days: WeekDays.sample(plan), onStart: { workout = plan.workout($0) }, toStart: $toStart)
                 .riseIn()
 
             MakeItMineButton(compact: false)
                 .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if toStart != nil { PinnedStart { workout = WorkoutPlan(sample: plan.today) } }
+            if let toStart { PinnedStart { workout = plan.workout(toStart) } }
         }
         .workoutCover(item: $workout) { workout in
             WorkoutView(plan: workout) { self.workout = nil }
         }
+    }
+}
+
+extension SamplePlan {
+    /// The workout of the chosen day of the sample week.
+    func workout(_ id: String) -> WorkoutPlan? {
+        thisWeek.first { $0.id == id }.map { WorkoutPlan(sample: $0) }
     }
 }
 

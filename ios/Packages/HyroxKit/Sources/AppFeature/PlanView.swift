@@ -26,7 +26,7 @@ struct PlanView: View {
                     phases: plan.phases.map { JourneyPhase(name: $0.name, type: $0.name, firstWeek: $0.weeks.lowerBound, lastWeek: $0.weeks.upperBound) },
                     totalWeeks: plan.totalWeeks, currentWeek: plan.currentWeek, viewingWeek: plan.currentWeek,
                     detail: "\(due.filter(\.done).count) of \(due.count) done")
-                WeekList(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) })
+                WeekList(days: WeekDays.sample(plan), onStart: { workout = plan.workout($0) })
             }
             .riseIn()
         }

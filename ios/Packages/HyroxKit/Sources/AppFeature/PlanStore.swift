@@ -78,11 +78,24 @@ public final class PlanStore {
         }
     }
 
-    /// Logged, on the server or still waiting to send.
+    /// Logged, on the server or still waiting to send. Whenever it was done:
+    /// a session can be done on another day than the one it's planned for.
     public func isLogged(_ sessionId: UUID) -> Bool {
         weekLogs.contains { $0.sessionId == sessionId }
             || (today?.logs.contains { $0.sessionId == sessionId } ?? false)
             || pendingLogs.contains { $0.request.sessionId == sessionId }
+            || history.contains { $0.sessionId == sessionId }
+    }
+
+    /// When this week's workouts were finished, sent or not.
+    var loggedAt: [Date] { weekLogs.map(\.completedAt) + pendingLogs.map(\.request.completedAt) }
+
+    /// How a planned session went. One done more than once stays done: a
+    /// finished log counts before a partial one, then the newest.
+    public func log(of sessionId: UUID) -> WorkoutLog? {
+        let logs = [today?.logs ?? [], weekLogs, history].flatMap { $0.filter { $0.sessionId == sessionId } }
+        let best = LogStatus.allCases.first { status in logs.contains { $0.status == status } }
+        return logs.filter { $0.status == best }.max { $0.completedAt < $1.completedAt }
     }
 
     private enum SendResult: Equatable {
@@ -97,6 +110,7 @@ public final class PlanStore {
     private func send(_ request: CreateLogRequest, key: String, api: any CoreAPI) async -> SendResult {
         do {
             _ = try await api.log(request, idempotencyKey: key)
+            await putBackIfSkipped(request, api: api)
             return .saved
         } catch CoreAPIError.server(status: 404, _, _) where request.sessionId != nil {
             return await send(request.withoutSession(), key: key, api: api)
@@ -107,6 +121,17 @@ public final class PlanStore {
         } catch {
             return .later
         }
+    }
+
+    /// Doing a skipped session puts it back in the plan, so it counts toward
+    /// its week. The workout is saved either way.
+    private func putBackIfSkipped(_ request: CreateLogRequest, api: any CoreAPI) async {
+        guard request.status != .skipped, let id = request.sessionId, let plan = activePlan,
+              plan.weeks.contains(where: { $0.sessions.contains { $0.id == id && $0.status == .skipped } }),
+              (try? await api.update(session: id, SessionPatch(status: .planned))) != nil else { return }
+        skipReasons[id] = nil
+        cache.save(skipReasons, "skip-reasons")
+        if let fresh = try? await api.plan(plan.id) { setActive(fresh) }
     }
 
     /// Send any logs saved on the phone. Returns true if something was sent.

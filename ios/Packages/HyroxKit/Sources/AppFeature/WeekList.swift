@@ -122,7 +122,7 @@ struct WeekList: View {
                     SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
                     if session.canStart || session.canEdit {
                         HStack(spacing: Metrics.space2) {
-                            if session.canStart { StartWorkoutButton { onStart(session.id) } }
+                            if session.canStart { StartWorkoutButton(title: session.startTitle) { onStart(session.id) } }
                             if session.canEdit, let onAction {
                                 SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
                             }

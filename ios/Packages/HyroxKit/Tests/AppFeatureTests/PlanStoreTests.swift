@@ -10,7 +10,7 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
     var activePlanId: UUID?
     /// The suggestion GET /today carries (it can go stale on the phone).
     var todaySuggestion: Suggestion?
-    let draft: PlanTree
+    var draft: PlanTree
     private(set) var logKeys: [String] = []
     private(set) var loggedRequests: [CreateLogRequest] = []
     private(set) var calls: [String] = []
