@@ -21,7 +21,7 @@ struct RowAmount: Equatable {
     }
 
     /// "8 reps" and ", 4 sets · 40 kg"; "1 minute jog, 90 seconds walk" and
-    /// ", 8 rounds, easy effort"; for a folded warm-up "5 minutes" and ", 5 moves".
+    /// ", 8 rounds"; for a folded warm-up "5 minutes" and ", 5 moves".
     init(_ step: DayStep, folded: Bool = false) {
         if folded {
             let moves = counted(step.moves.count, "move")
@@ -45,12 +45,15 @@ struct RowAmount: Equatable {
         }
         let first = rest.removeFirst()
         var main = words(first)
+        var isInterval = false
         if sets != nil, !first.isEffort, let active = step.activeRest {
             // Jog and walk intervals say both halves of a round.
             main += "\(step.name.lowercased().contains("jog") ? " jog" : step.exerciseID == "run" ? " run" : ""), \(active)"
+            isInterval = true
         }
         var more = sets.map { ", \(words($0))" } ?? ""
-        for metric in rest {
+        // Two halves and the rounds fill the line, so the effort waits too.
+        for metric in rest where !(isInterval && metric.isEffort) {
             more += metric.isEffort ? ", \(words(metric).lowercased())" : " · \(words(metric))"
         }
         self.init(main: main, more: more)
@@ -168,6 +171,7 @@ struct WorkoutTimeline: View {
         // A run's own note says more than how to run.
         let help = step.kind == .run ? step.notes ?? entry?.summary : entry?.summary ?? step.notes
         let caption = [step.stillRest, isOpen ? nil : help].compactMap { $0 }.joined(separator: ". ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         return row(figure: step.figureID, kind: step.kind, name: step.name, amount: amount, caption: caption) {
             if isOpen {
                 HowTo(steps: entry?.steps ?? [], feel: entry?.feel, easier: entry?.easier,

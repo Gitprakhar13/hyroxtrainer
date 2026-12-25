@@ -148,7 +148,7 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(amount(planBlock(1, "Farmers carry", "farmers_carry", sets: 3)), ["3 rounds", ""])
         XCTAssertEqual(amount(planBlock(1, "Warm-up walk", s: 300, rpe: 2), .run), ["5 minutes", ", very easy effort"])
         XCTAssertEqual(amount(planBlock(1, "Jog", "run", sets: 8, s: 60, rpe: 4, notes: "Walk 90 s after each jog"), .run),
-                       ["1 minute jog, 90 seconds walk", ", 8 rounds, easy effort"])
+                       ["1 minute jog, 90 seconds walk", ", 8 rounds"])
         XCTAssertEqual(amount(planBlock(1, "Easy effort", rpe: 4)), ["Easy effort", ""])
     }
 
