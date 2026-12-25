@@ -112,7 +112,7 @@ final class UsabilityKPIUITests: XCTestCase {
     }
 
     private func openPlan() {
-        let plan = app.tabBars.buttons["Plan"]
+        let plan = app.tabBars.buttons["Plan"].firstMatch
         XCTAssertTrue(plan.waitForExistence(timeout: 10))
         plan.tap()
     }

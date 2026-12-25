@@ -32,7 +32,7 @@ final class UserStoryUITests: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        let b = app.tabBars.buttons[name]
+        let b = app.tabBars.buttons[name].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 6), "No tab \(name)")
         b.tap()
     }
