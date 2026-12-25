@@ -604,5 +604,24 @@ public extension DemoCoreAPI {
                 block(6, "run", "Run 3", m: 1000), block(7, "wall_balls", "Wall balls", reps: 50, kg: 6),
             ])
     }
+
+    /// Counted sets, a weighted set for each side, a hold and an easy run:
+    /// the workout screens for steps that end in different ways.
+    static func strength(on day: LocalDay) -> PlannedSession {
+        func block(_ i: Int, _ id: String, _ label: String, sets: Int? = nil, reps: Int? = nil, s: Int? = nil, kg: Double? = nil,
+                   effort: Double? = nil) -> PlanBlock {
+            PlanBlock(id: UUID(), position: i, exerciseId: id, label: label, sets: sets, reps: reps, distanceM: nil,
+                      durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: effort, notes: nil)
+        }
+        return PlannedSession(
+            id: UUID(), scheduledOn: day, type: "strength", kind: .strength, title: "Full body strength", targetMinutes: 50,
+            targetRpe: 6, isKey: true, source: "generated", status: .planned, rationale: nil,
+            blocks: [
+                block(1, "goblet_squat", "Goblet squat", sets: 3, reps: 30, kg: 16),
+                block(2, "split_squat", "Split squat", sets: 2, reps: 10, kg: 12),
+                block(3, "plank", "Plank", sets: 3, s: 45),
+                block(4, "run", "Easy run", s: 1200, effort: 3),
+            ])
+    }
 }
 #endif

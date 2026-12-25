@@ -24,7 +24,7 @@ while read -r udid name; do
   xcrun simctl install "$udid" "$app" </dev/null
   # The first launch on a cold simulator is slow, so it isn't pictured.
   xcrun simctl launch "$udid" "$id" -demo today </dev/null; sleep 20
-  for screen in new today done rest signedOut warmup run changeover station controls finish save; do
+  for screen in new today done rest signedOut warmup run changeover station controls reps sides setRest hold easyRun finish save; do
     xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$screen" </dev/null
     sleep 5
     xcrun simctl io "$udid" screenshot "$out/$name-$screen.png" </dev/null

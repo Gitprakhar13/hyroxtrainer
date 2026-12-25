@@ -4,14 +4,14 @@ import SwiftUI
 import WorkoutActivity
 import WorkoutCore
 
-/// The live workout: one step at a time on electric blue (each rep, each
-/// recovery and the rests between exercises). A lighter blue rises up the
-/// whole screen over the step's planned time. The moving figure, one big
-/// number, what's up next, Back, Pause and Next. Timed steps move on by
-/// themselves at 0. Holding Finish opens a summary that saves the log. The
-/// same clock shows on the lock screen and in the Dynamic Island (WorkoutRun).
+/// The live workout: one step at a time (each rep, each recovery and the
+/// rests between exercises). The moving figure fills the top half and melts
+/// into the clock. The big number is what ends the step: reps, metres or time
+/// left. The blend rises up the screen over a timed step, which moves on by
+/// itself at 0. A voice says it all too (WorkoutRun), so nobody has to look.
+/// Holding Finish opens a summary that saves the log. The same clock shows on
+/// the lock screen and in the Dynamic Island.
 struct WorkoutView: View {
-    let plan: WorkoutPlan
     var onClose: () -> Void
 
     @Environment(AppModel.self) private var app
@@ -22,17 +22,18 @@ struct WorkoutView: View {
     @State private var confirmEnd = false
 
     init(plan: WorkoutPlan, onClose: @escaping () -> Void) {
-        self.plan = plan
         self.onClose = onClose
         _run = State(initialValue: WorkoutRun(plan: plan))
     }
 
+    /// The run's own copy, which knows about added rest.
+    private var plan: WorkoutPlan { run.plan }
     private var current: Int { run.current }
 
     var body: some View {
         ZStack {
             if let minutes = finishedMinutes {
-                WorkoutSummary(plan: plan, minutes: minutes, results: run.clock.results, partsDone: partsDone, onClose: onClose)
+                WorkoutSummary(plan: plan, minutes: minutes, run: run, partsDone: partsDone, onClose: onClose)
                     .transition(.opacity)
             } else {
                 live.transition(.opacity)
@@ -55,79 +56,72 @@ struct WorkoutView: View {
     private var live: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let step = plan.steps[current]
+            let words = plan.words(at: current)
             VStack(spacing: 0) {
-                HStack {
-                    Button { confirmEnd = true } label: {
-                        Image(systemName: "xmark").font(Typo.headline)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.onHeroFill, in: Circle())
+                HStack(spacing: Metrics.space3) {
+                    Button { confirmEnd = true } label: { RoundIcon("xmark") }
+                        .accessibilityLabel("End workout")
+                    VStack(spacing: 0) {
+                        Text(plan.title).font(Typo.subhead).lineLimit(1)
+                        Text(Self.clock(elapsed(at: context.date)))
+                            .font(Typo.subheadStrong).monospacedDigit()
+                            .accessibilityLabel("Elapsed time")
+                            .accessibilityValue(Self.clock(elapsed(at: context.date)))
                     }
-                    .accessibilityLabel("End workout")
-                    Spacer()
-                    Text(plan.title).font(Typo.subhead).lineLimit(1)
-                    Spacer()
-                    Text(Self.clock(elapsed(at: context.date)))
-                        .font(Typo.subheadStrong).monospacedDigit()
-                        .frame(minWidth: 44, alignment: .trailing)
-                        .accessibilityLabel("Elapsed time")
+                    .frame(maxWidth: .infinity)
+                    SoundMenu()
                 }
 
                 TrackLine(plan.track { fill(ofPart: $0, at: context.date) }, current: step.part)
-                .animation(Motion.smooth, value: current)
-                .padding(.top, Metrics.space3)
-                .accessibilityHidden(true)
+                    .animation(Motion.smooth, value: current)
+                    .padding(.top, Metrics.space3)
+                    .accessibilityHidden(true)
 
-                Spacer(minLength: 12)
-                StepFace(step: step, figure: figure(for: current), remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date))
-                    .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
-                        new > 0
+                GeometryReader { geo in
+                    // The figure gives way first when the words need the room.
+                    ViewThatFits(in: .vertical) {
+                        ForEach([0.55, 0.42, 0.28, 0], id: \.self) { share in
+                            StepFace(step: step, words: words, figureSize: min(Metrics.figureScene, geo.size.height * share),
+                                     remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date)) {
+                                extras(step)
+                            }
+                        }
                     }
-                    .id(step.id)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .offset(x: 24).combined(with: .opacity),
-                        removal: .opacity))
-                Spacer(minLength: 12)
-
-                HStack(spacing: Metrics.space3) {
-                    Text("Up next").font(Typo.caption)
-                    Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
-                        .font(Typo.subheadStrong).lineLimit(1)
-                    Spacer(minLength: 0)
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .padding(.horizontal, Metrics.space4)
-                .padding(.vertical, Metrics.space3)
-                .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                .padding(.bottom, Metrics.space4)
+                .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
+                    new > 0
+                }
+                .id(step.id)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .offset(x: 24).combined(with: .opacity),
+                    removal: .opacity))
+
+                if step.kind != .rest || step.isGetReady {
+                    (Text("Up next ") + Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
+                        .font(Typo.subheadStrong))
+                        .font(Typo.subhead).lineLimit(1)
+                        .padding(.vertical, Metrics.space3)
+                } else {
+                    Text("Starts by itself when the rest ends").font(Typo.subhead).padding(.vertical, Metrics.space3)
+                }
 
                 HStack(spacing: Metrics.space3) {
-                    Button(action: goBack) {
-                        Image(systemName: "arrow.left")
-                            .font(Typo.title)
-                            .frame(width: Metrics.workoutButton, height: Metrics.workoutButton)
-                            .background(Palette.onHeroFill, in: Circle())
-                    }
-                    .accessibilityLabel("Previous step")
-                    .disabled(!run.canGoBack)
-                    .opacity(run.canGoBack ? 1 : 0.4)
-                    Button(action: togglePause) {
-                        Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
-                            .font(Typo.title)
-                            .frame(width: Metrics.workoutButton, height: Metrics.workoutButton)
-                            .background(Palette.onHeroFill, in: Circle())
-                    }
-                    .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
+                    Button(action: goBack) { RoundIcon("arrow.left", size: Metrics.workoutButton) }
+                        .accessibilityLabel("Previous step")
+                        .disabled(!run.canGoBack)
+                        .opacity(run.canGoBack ? 1 : 0.4)
+                    Button(action: togglePause) { RoundIcon(run.isPaused ? "play.fill" : "pause.fill", size: Metrics.workoutButton) }
+                        .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
                     if isLast {
                         HoldButton("Hold to Finish", spoken: "Finish", action: advance)
                     } else {
                         Button(action: advance) {
-                            HStack(spacing: Metrics.space2) {
-                                Text(nextLabel(step)).lineLimit(1)
-                                Image(systemName: "arrow.right")
-                            }
-                            .font(Typo.headline)
-                            .foregroundStyle(Palette.hero)
-                            .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
-                            .background(Palette.onHero, in: Capsule())
+                            Text(words.action).lineLimit(1)
+                                .font(Typo.title)
+                                .foregroundStyle(Palette.hero)
+                                .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
+                                .background(Palette.onHero, in: Capsule())
                         }
                     }
                 }
@@ -136,7 +130,7 @@ struct WorkoutView: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space2)
             .padding(.bottom, Metrics.space5)
-            .background { RisingFill(progress: step.seconds == nil ? 1 : progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
+            .background { SceneBackground(progress: step.seconds == nil ? 1 : progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
             .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
@@ -148,31 +142,29 @@ struct WorkoutView: View {
         }
     }
 
+    /// What a rest offers: more of it, and the reps of the set just done.
+    @ViewBuilder
+    private func extras(_ step: WorkoutPlan.Step) -> some View {
+        if step.isBreak, let set = run.clock.lastCounted, let reps = run.clock.reps(of: set) {
+            RepsDone(reps: reps) { run.setReps($0, of: set) }
+        }
+        if step.kind == .rest, !step.isGetReady {
+            Button { run.addRest() } label: { Text("+30 Seconds").padding(.horizontal, Metrics.space5) }
+                .buttonStyle(.onHeroSecondary).fixedSize()
+                .accessibilityLabel("30 more seconds of rest")
+        }
+    }
+
     // MARK: Logic
 
-    /// The move to show: this step's, or in a break the one to get ready for.
-    private func figure(for index: Int) -> String? {
-        let step = plan.steps[index].isBreak ? plan.steps[index...].first { !$0.isBreak } : plan.steps[index]
-        return step?.moveID ?? step?.exerciseID
-    }
-
     private var isLast: Bool { run.isLast }
-
-    private func nextLabel(_ step: WorkoutPlan.Step) -> String {
-        if step.kind == .changeover { return "Go" }
-        // "Get ready" and "Swap sides" are a pause, not a rest.
-        if step.isBreak { return step.kind == .rest && !step.isGetReady ? "Skip rest" : "Skip" }
-        return step.seconds == nil ? "Done" : "Next"
-    }
 
     /// "Walk · 1:30", "Goblet squat · 10 reps", "Breathe · 0:30".
     static func upNext(_ step: WorkoutPlan.Step) -> String {
         if step.kind == .changeover { return step.title }
         // The words beside it already say "Up next".
         if step.isGetReady { return step.title.replacingOccurrences(of: "Next: ", with: "") }
-        let how = step.seconds.map { clock(TimeInterval($0)) }
-            ?? step.amount.map { a in step.amountCaption.map { "\(a) \($0)" } ?? a }
-        return [step.title, how].compactMap { $0 }.joined(separator: " · ")
+        return [step.title, step.howMuch].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Timed steps move on by themselves (see WorkoutRun.catchUp).
@@ -236,75 +228,175 @@ struct WorkoutView: View {
     }
 }
 
-/// The blend that rises behind a step as its time goes by. A step without a
-/// time has it over the whole screen.
-private struct RisingFill: View {
+/// The blend that rises behind a step as its time goes by, with a light
+/// behind the figure. A step without a time has the blend over the whole
+/// screen. Every edge is soft, so no line runs through the words.
+private struct SceneBackground: View {
     let progress: Double
     /// A new step starts from the bottom again.
     let step: Int
+    private static let soft: CGFloat = 160
 
     var body: some View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
-                    ScreenColor.blue.top.frame(height: geo.size.height * progress)
+                    ScreenColor.blue.top
+                        .frame(height: (geo.size.height + Self.soft) * progress)
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.soft)
+                                Color.black
+                            }
+                        }
                         .animation(Motion.tick, value: progress)
                         .id(step)
                         .transition(.opacity)
                 }
+                .overlay(alignment: .top) {
+                    ScreenColor.blue.top
+                        .overlay {
+                            RadialGradient(colors: [Palette.onHero.opacity(0.3), Palette.onHero.opacity(0)],
+                                           center: .center, startRadius: 0, endRadius: geo.size.width * 0.55)
+                        }
+                        .frame(height: geo.size.height * 0.6)
+                        .mask { LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                                               startPoint: .top, endPoint: .bottom) }
+                }
+                .clipped()
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The current step: the figure doing it, its name, the big number and one
-/// line on how.
-private struct StepFace: View {
+/// The step on now: the figure doing it, the one number that ends it, its
+/// name, and one line on how.
+private struct StepFace<Extras: View>: View {
     let step: WorkoutPlan.Step
-    let figure: String?
+    let words: StepWords
+    let figureSize: CGFloat
     let remaining: TimeInterval?
     let spent: TimeInterval
-    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 76
+    @ViewBuilder let extras: Extras
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 96
 
-    /// A changeover counts up; other steps count down or show their amount.
-    private var isChangeover: Bool { step.kind == .changeover }
+    /// A changeover counts up. Other steps count down or show their amount.
     private var number: String {
-        isChangeover ? WorkoutView.clock(spent) : remaining.map(WorkoutView.clock) ?? step.amount ?? "Go"
+        step.kind == .changeover ? WorkoutView.clock(spent) : remaining.map(WorkoutView.clock) ?? step.amount ?? "Go"
     }
 
     var body: some View {
-        VStack(spacing: Metrics.space3) {
-            if let figure = MoveFigure(figure, size: Metrics.figureLarge,
-                                       color: Palette.hero, ground: .white) {
-                figure
-                    .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-                    // White in both themes, so the kit stays dark ink.
-                    .environment(\.colorScheme, .light)
-            }
-            VStack(spacing: Metrics.space1) {
-                Text(step.tag).font(Typo.subhead)
-                Text(step.title).font(Typo.largeTitle)
-                if !step.detail.isEmpty { Text(step.detail).font(Typo.body) }
-            }
+        VStack(spacing: Metrics.space2) {
+            if figureSize > 0, let figure = MoveFigure(onHero: words.figure, size: figureSize) { figure }
             VStack(spacing: 0) {
                 Text(number)
                     .font(.system(size: numberSize, weight: .bold)) // fixed art: read from the floor, at arm's length
                     .monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .lineLimit(1).minimumScaleFactor(0.4)
                     .contentTransition(.numericText())
-                if let caption = isChangeover ? "so far" : remaining != nil ? "left" : step.amount == nil ? "at your pace" : step.amountCaption {
-                    Text(caption).font(Typo.body)
-                }
+                if !words.caption.isEmpty { Text(words.caption).font(Typo.body) }
             }
             .accessibilityElement(children: .combine)
-            if !step.isBreak, step.moveID == nil, let how = MoveLibrary.entry(step.exerciseID)?.summary {
-                Text(how).font(Typo.subhead)
+            VStack(spacing: Metrics.space1) {
+                Text(words.title).font(Typo.largeTitle)
+                if !words.dose.isEmpty { Text(words.dose).font(Typo.body) }
+                if !words.cue.isEmpty { Text(words.cue).font(Typo.body) }
+                // Recorded quietly, never as something to beat.
+                if step.kind == .work, step.seconds == nil {
+                    Text("\(WorkoutView.clock(spent)) so far").font(Typo.subhead).monospacedDigit()
+                }
             }
+            extras
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// A round button on the blend.
+private struct RoundIcon: View {
+    let name: String
+    let size: CGFloat
+
+    init(_ name: String, size: CGFloat = Metrics.hitTarget) {
+        self.name = name
+        self.size = size
+    }
+
+    var body: some View {
+        Image(systemName: name).font(size > Metrics.hitTarget ? Typo.title : Typo.headline)
+            .frame(width: size, height: size)
+            .background(Palette.onHeroFill, in: Circle())
+    }
+}
+
+/// "You did 30 reps", with a minus and a plus. Right already for most sets, so
+/// it can be left alone.
+private struct RepsDone: View {
+    let reps: Int
+    var onChange: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: Metrics.space4) {
+            Button { onChange(reps - 1) } label: { RoundIcon("minus") }.disabled(reps <= 0)
+            (Text("You did ") + Text("\(reps) \(reps == 1 ? "rep" : "reps")").font(Typo.headline))
+                .font(Typo.body).monospacedDigit()
+            Button { onChange(reps + 1) } label: { RoundIcon("plus") }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Reps you did")
+        .accessibilityValue("\(reps)")
+        .accessibilityAdjustableAction { direction in
+            onChange(max(0, reps + (direction == .increment ? 1 : -1)))
+        }
+    }
+}
+
+/// How much the guide says, and whether it goes on with the phone locked.
+private struct SoundMenu: View {
+    #if os(iOS)
+    @AppStorage(WorkoutAudio.Setting.level) private var level = VoiceLevel.full
+    @AppStorage(WorkoutAudio.Setting.outLoud) private var outLoud = false
+    @AppStorage(WorkoutKeeper.setting) private var keepsGoing = false
+    @State private var isRefused = false
+
+    var body: some View {
+        Menu {
+            Picker("Voice", selection: $level) {
+                ForEach(VoiceLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Section("The voice plays in your headphones") {
+                Toggle("Also Out Loud", isOn: $outLoud)
+            }
+            if WorkoutKeeper.isSupported {
+                Section("Moves on by itself from your next workout") {
+                    Toggle("Keep Going When Locked", isOn: Binding(get: { keepsGoing }, set: turnKeepGoing))
+                }
+            }
+        } label: {
+            RoundIcon(level == .off ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        }
+        .accessibilityLabel("Voice")
+        .accessibilityValue(level.title)
+        .alert("Allow it in Apple Health", isPresented: $isRefused) {
+            Button("OK") {}
+        } message: {
+            Text("In the Health app, tap your picture, then Apps, and let HyroxTrainer add workouts. It only uses this to keep going while your phone is locked, and saves nothing.")
+        }
+    }
+
+    private func turnKeepGoing(_ on: Bool) {
+        guard on else { keepsGoing = false; return }
+        Task {
+            keepsGoing = await WorkoutKeeper.shared.askPermission()
+            isRefused = !keepsGoing
+        }
+    }
+    #else
+    var body: some View { Color.clear.frame(width: Metrics.hitTarget, height: Metrics.hitTarget) }
+    #endif
 }
 
 /// Finish can't be undone by a stray tap: hold it while it fills, under a
@@ -369,7 +461,7 @@ private extension WorkoutPlan {
 private struct WorkoutSummary: View {
     let plan: WorkoutPlan
     let minutes: Int
-    let results: [BlockResult]
+    let run: WorkoutRun
     /// How many exercises were finished. Fewer than planned when ended early.
     let partsDone: Int
     var onClose: () -> Void
@@ -404,6 +496,12 @@ private struct WorkoutSummary: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: Metrics.space2) {
+                // The last set has no rest after it to put its reps right in.
+                if let set = run.clock.lastCounted, let reps = run.clock.reps(of: set) {
+                    Stepper(value: Binding(get: { reps }, set: { run.setReps($0, of: set) }), in: 0...999) {
+                        Text("Your last set: \(reps) \(reps == 1 ? "rep" : "reps")").font(Typo.body).monospacedDigit()
+                    }
+                }
                 Text("How did it feel?").font(Typo.headline)
                 FeelPicker(feel: $feel)
                 Button(pain ? "Pain noted. Your check-in will suggest easing off." : "Something hurt? Tell us") { pain.toggle() }
@@ -480,7 +578,7 @@ private struct WorkoutSummary: View {
         guard let session = plan.session else { onClose(); return }
         saving = true
         let request = CreateLogRequest(sessionId: session.id, status: isPartial ? .partial : .completed, durationMinutes: minutes,
-                                       rpe: feel.effort, painFlag: pain, notes: "", blockResults: results)
+                                       rpe: feel.effort, painFlag: pain, notes: "", blockResults: run.clock.results)
         Task {
             let ok = await app.plans.log(request)
             saving = false

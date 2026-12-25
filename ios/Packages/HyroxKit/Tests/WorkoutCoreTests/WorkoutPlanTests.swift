@@ -58,10 +58,29 @@ final class WorkoutPlanTests: XCTestCase {
         XCTAssertTrue(squats.allSatisfy { $0.seconds == nil && $0.amount == "10" && $0.amountCaption == "reps" })
         XCTAssertEqual(squats[0].detail, "16 kg. Learn the pattern: slow down, drive up")
         let squatRests = steps.filter { $0.part == 0 && $0.kind == .rest }
-        XCTAssertEqual(squatRests.map(\.seconds), [60, 60])
+        XCTAssertEqual(squatRests.map(\.seconds), [75, 75])
         let rdlRests = steps.filter { $0.part == 1 && $0.kind == .rest }
         // The change-over rest, then the plan's own 90 s between sets.
         XCTAssertEqual(rdlRests.map(\.seconds), [30, 90, 90])
+    }
+
+    func testOneSidedExercisesSayEachSide() {
+        let steps = WorkoutPlan.steps(for: [
+            Part(label: "Split squat", exerciseId: "split_squat", sets: 2, reps: 10, loadKg: 12),
+            Part(label: "Suitcase hold", exerciseId: "suitcase_hold", durationS: 30)])
+        XCTAssertEqual(steps[0].amount, "10")
+        XCTAssertEqual(steps[0].amountCaption, "reps each side")
+        // A hold runs its clock once for each side.
+        let hold = steps.filter { $0.part == 1 }
+        XCTAssertEqual(hold.map(\.title), ["Rest", "Suitcase hold", "Swap sides", "Suitcase hold"])
+        XCTAssertEqual(hold.map(\.seconds), [30, 30, PrepRoutine.swapSeconds, 30])
+        XCTAssertEqual(hold.last?.tag, "Part 2 of 2 · Side 2 of 2")
+        XCTAssertEqual(steps.map(\.id), Array(steps.indices))
+    }
+
+    func testWeightForEachHandSaysSo() {
+        let carry = WorkoutPlan.steps(for: [Part(label: "Farmers carry", exerciseId: "farmers_carry", distanceM: 200, loadKg: 24)])
+        XCTAssertEqual(carry[0].detail, "24 kg each hand")
     }
 
     func testRunningRepsGetNoRestThePlanDidNotWrite() {
@@ -101,8 +120,8 @@ final class WorkoutPlanTests: XCTestCase {
 
     func testSimulationHasOpenChangeoversInsteadOfRests() {
         let steps = WorkoutPlan.steps(for: sim, raceLike: true)
-        XCTAssertEqual(steps.map(\.title), ["Easy warm-up jog", "Breathe", "Run 1", "Changeover", "SkiErg", "Changeover",
-                                            "Run 2", "Changeover", "Sled push", "Breathe", "Easy cool-down jog"])
+        XCTAssertEqual(steps.map(\.title), ["Easy warm-up jog", "Rest", "Run 1", "Changeover", "SkiErg", "Changeover",
+                                            "Run 2", "Changeover", "Sled push", "Rest", "Easy cool-down jog"])
         let changeovers = steps.filter { $0.kind == .changeover }
         XCTAssertTrue(changeovers.allSatisfy { $0.seconds == nil && $0.isBreak && !$0.isPartOfExercise })
         XCTAssertEqual(changeovers.map(\.detail), ["Go straight to SkiErg.", "Go straight to run 2.", "Go straight to sled push."])
@@ -148,7 +167,7 @@ final class WorkoutPlanTests: XCTestCase {
         warmUp.moves = moves
         let steps = WorkoutPlan.steps(for: [warmUp, Part(label: "Goblet squat", exerciseId: "goblet_squat", reps: 10)])
         XCTAssertEqual(steps.map(\.title), ["March on the spot", "Leg swings", "Next: Calf stretch", "Calf stretch",
-                                            "Swap sides", "Calf stretch", "Breathe", "Goblet squat"])
+                                            "Swap sides", "Calf stretch", "Rest", "Goblet squat"])
         XCTAssertEqual(steps.map(\.id), Array(steps.indices))
         XCTAssertEqual(steps[0].seconds, 60)
         XCTAssertNil(steps[1].seconds)

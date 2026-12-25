@@ -60,7 +60,12 @@ targets:
         # The live workout on the lock screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: "HyroxTrainer reads your workouts, heart rate, resting heart rate, HRV, VO2 max, sleep and active energy to show your fitness trends, count Watch workouts toward your plan and, if you agree, let your coach adapt your training."
-        NSHealthUpdateUsageDescription: "HyroxTrainer on Apple Watch saves the workouts you do with it to Apple Health. The iPhone app only reads."
+        NSHealthUpdateUsageDescription: "HyroxTrainer on Apple Watch saves the workouts you do with it to Apple Health. On iPhone it saves nothing: it only runs a workout so your guide keeps going while the phone is locked, if you turn that on."
+        # The guide's voice, and a workout session that keeps it going while
+        # the phone is locked (iOS 26, off until the person turns it on).
+        UIBackgroundModes:
+          - audio
+          - workout-processing
         # Read by HyroxCore.AppConfig.
         SupabaseURL: "$(SUPABASE_URL)"
         SupabaseAnonKey: "$(SUPABASE_ANON_KEY)"
