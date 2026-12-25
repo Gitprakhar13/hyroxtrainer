@@ -62,32 +62,40 @@ struct DaySession: Identifiable, Equatable {
     }
 }
 
-/// One exercise on the day card: "Jog", "8 rounds of 1 min",
-/// "Easy effort (4 of 10)", "Walk 90 sec after each jog", with its figure,
-/// its numbers and how to do it, so nothing needs another screen.
+/// One exercise of a session, with everything its row shows: its figure, its
+/// numbers, its rest and how to do it, so nothing needs another screen.
 struct DayStep: Identifiable, Equatable {
     var id: String
     var name: String
     var amount: String
     var target: String?
+    /// The coach's own note, without the rest it mentions.
     var notes: String?
     var exerciseID: String? = nil
     var kind: TrainingKind = .strength
     var metrics: [StepMetric] = []
+    /// "rest 60 seconds", "walk 90 seconds".
+    var rest: String? = nil
+    /// The real moves inside a warm-up, cool-down or stretching block.
+    var moves: [PrepStep] = []
+    /// How long the block takes, when the plan says so.
+    var seconds: Int? = nil
 
-    /// A session's blocks in plan order, with the same reps, paces and
-    /// rest the session sheet shows.
+    /// A session's blocks in plan order.
     static func steps(for session: PlannedSession) -> [DayStep] { steps(session.blocks, kind: session.kind) }
 
     static func steps(_ blocks: [PlanBlock], kind: TrainingKind) -> [DayStep] {
-        blocks.sorted { $0.position < $1.position }.map { b in
+        let blocks = blocks.sorted { $0.position < $1.position }
+        return blocks.enumerated().map { i, b in
             let hasDose = b.reps != nil || b.distanceM != nil || b.durationS != nil
             return DayStep(id: b.id.uuidString, name: b.label, amount: hasDose ? SessionSheetModel.amount(b) : "",
-                           target: SessionSheetModel.target(b),
-                           notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
+                           target: SessionSheetModel.target(b), notes: WorkoutPlan.note(for: b),
                            exerciseID: b.exerciseId,
                            kind: SessionSheetModel.kind(of: b.exerciseId, in: kind),
-                           metrics: StepMetric.metrics(for: b))
+                           metrics: StepMetric.metrics(for: b),
+                           rest: WorkoutPlan.rest(for: b).map { "\($0.title.lowercased()) \(StepMetric.duration($0.seconds))" },
+                           moves: PrepRoutine.steps(for: i, of: blocks),
+                           seconds: b.durationS.map { $0 * (b.sets ?? 1) })
         }
     }
 
@@ -113,10 +121,11 @@ struct StepMetric: Equatable {
 
     static func metrics(for b: PlanBlock) -> [StepMetric] {
         var out: [StepMetric] = []
+        let entry = MoveLibrary.entry(b.exerciseId)
         let sets = b.sets.flatMap { $0 > 1 ? $0 : nil }
         if let sets { out.append(StepMetric(value: "\(sets)", caption: b.reps != nil ? "sets" : "rounds")) }
         if let reps = b.reps {
-            out.append(StepMetric(value: "\(reps)", caption: reps == 1 ? "rep" : "reps"))
+            out.append(StepMetric(value: "\(reps)", caption: (reps == 1 ? "rep" : "reps") + (entry?.eachSide == true ? " each side" : "")))
         }
         if let m = b.distanceM {
             out.append(StepMetric(value: WorkoutPlan.distance(m), caption: sets != nil ? "each round" : "distance", unit: ""))
@@ -126,7 +135,9 @@ struct StepMetric: Equatable {
             out.append(StepMetric(value: d.value, caption: sets != nil ? "\(d.unit) each round" : d.unit, unit: d.unit))
         }
         if let kg = b.loadKg, kg > 0 {
-            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg", caption: "weight", unit: ""))
+            out.append(StepMetric(value: "\(kg.formatted(.number.precision(.fractionLength(0...1)))) kg",
+                                  caption: entry?.weightEachHand == true ? "each hand" : "weight",
+                                  unit: entry?.weightEachHand == true ? "each hand" : ""))
         }
         if let pace = b.targetPaceSKm {
             out.append(StepMetric(value: Pace.format(pace), caption: "per km"))
@@ -151,150 +162,28 @@ struct StepMetric: Equatable {
     }
 }
 
-/// A session's exercises, one compact row each and the same everywhere:
-/// figure, name, its numbers on one line and a note. A tap opens the full
-/// note, the effort and how to do it, right on the card.
-struct SessionSteps: View {
-    let steps: [DayStep]
-    @State private var openHowTo: Set<String> = []
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                if i > 0 { Divider().overlay(Palette.separator).padding(.leading, Metrics.iconTile + Metrics.space3) }
-                row(step, number: i + 1)
-            }
-        }
-    }
-
-    private func row(_ step: DayStep, number: Int) -> some View {
-        let entry = MoveLibrary.entry(step.exerciseID)
-        let canOpen = entry != nil || step.notes != nil || step.effort != nil
-        let isOpen = openHowTo.contains(step.id)
-        return VStack(alignment: .leading, spacing: Metrics.space3) {
-            HStack(spacing: Metrics.space3) {
-                figure(step, size: Metrics.iconTile)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(step.name).font(Typo.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !step.metrics.isEmpty {
-                        Self.numbers(step.metrics).font(Typo.subhead).monospacedDigit()
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if !step.plainDose.isEmpty {
-                        Text(step.plainDose).font(Typo.subhead)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let notes = step.notes, !isOpen {
-                        Text(notes).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-                if canOpen {
-                    Image(systemName: "chevron.down")
-                        .font(Typo.caption)
-                        .foregroundStyle(Palette.textSecondary)
-                        .rotationEffect(.degrees(isOpen ? 180 : 0))
-                }
-            }
-            if isOpen {
-                detail(step, entry: entry)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .padding(.vertical, Metrics.space2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard canOpen else { return }
-            withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) {
-                if isOpen { openHowTo.remove(step.id) } else { openHowTo.insert(step.id) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.spoken(step, number: number))
-        .accessibilityHint(!canOpen ? "" : isOpen ? "Hides how to do it" : "Shows how to do it")
-        .accessibilityAddTraits(canOpen ? .isButton : [])
-    }
-
-    private func detail(_ step: DayStep, entry: MoveLibrary.Entry?) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
-            if let notes = step.notes {
-                cue(notes, symbol: "info.circle.fill", color: Palette.accent)
-            }
-            if let effort = step.effort {
-                cue(effort, symbol: "gauge.medium", color: Palette.accent)
-            }
-            if let entry {
-                Text(entry.about).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(entry.cues, id: \.self) { text in
-                    cue(text, symbol: "checkmark.circle.fill", color: step.kind.color)
-                }
-            }
-        }
-        .padding(.leading, Metrics.iconTile + Metrics.space3)
-    }
-
-    private func cue(_ text: String, symbol: String, color: Color) -> some View {
-        Label(text, systemImage: symbol)
-            .font(Typo.subhead)
-            .labelStyle(CueLabelStyle(color: color))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// "4 sets · 8 reps · 40 kg" on one line that wraps: the numbers in
-    /// the main text colour, their units quieter.
-    static func numbers(_ metrics: [StepMetric]) -> Text {
-        metrics.enumerated().reduce(Text("")) { line, item in
-            let unit = item.element.unit ?? item.element.caption
-            return line + Text(item.offset == 0 ? "" : " · ").foregroundColor(Palette.textSecondary)
-                + Text(item.element.value).foregroundColor(Palette.textPrimary)
-                + Text(unit.isEmpty ? "" : " \(unit)").foregroundColor(Palette.textSecondary)
-        }
-    }
-
-    @ViewBuilder
-    private func figure(_ step: DayStep, size: CGFloat) -> some View {
-        Group {
-            if let move = MoveFigure.Move(exerciseID: step.exerciseID) {
-                MoveFigure(move, size: size)
-                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
-            } else {
-                IconTile(Glyph(exerciseID: step.exerciseID) ?? step.kind.glyph, size: size)
-            }
-        }
-    }
-
-    static func spoken(_ step: DayStep, number: Int) -> String {
-        let dose = step.metrics.isEmpty ? step.plainDose : step.metrics.map { "\($0.value) \($0.caption)" }.joined(separator: ", ")
-        return ["Step \(number). \(step.name)", dose, step.notes ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
-    }
-}
-
-/// Move, Skip and Invite under a session: small secondary capsules.
-struct SessionActions: View {
+/// Move, Skip and Invite for a session, behind one "…" button.
+struct SessionMenu: View {
     var canInvite = false
     var onAction: (SessionSheet.Mode) -> Void
 
     var body: some View {
-        HStack(spacing: Metrics.space2) {
+        Menu {
             Button { onAction(.move) } label: { Label("Move", systemImage: "calendar") }
             Button { onAction(.skip) } label: { Label("Skip", systemImage: "forward.fill") }
             if canInvite {
-                Button { onAction(.invite) } label: { Label("Invite", systemImage: "person.2.fill") }
-                    .accessibilityLabel("Invite a friend")
-                    .accessibilityHint("Invite a training partner to this session")
+                Button { onAction(.invite) } label: { Label("Invite a Friend", systemImage: "person.2.fill") }
             }
+        } label: {
+            HeaderIcon("ellipsis")
         }
-        .buttonStyle(.secondarySmall)
+        .accessibilityLabel("More options")
     }
 }
 
-/// Start Workout: the white button on the hero card, or the primary
-/// accent button anywhere else.
+/// Start Workout: pale, so the workout above it stays the loudest thing on
+/// the screen, and always in the same place.
 struct StartWorkoutButton: View {
-    var onHero = false
     var action: () -> Void
     @State private var taps = 0
 
@@ -305,16 +194,23 @@ struct StartWorkoutButton: View {
         } label: {
             Label("Start Workout", systemImage: "play.fill")
         }
-        .buttonStyle(onHero ? AnyButtonStyle(OnHeroButtonStyle()) : AnyButtonStyle(PrimaryButtonStyle()))
+        .buttonStyle(.secondary)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
-/// Type-erased button style, so one button can switch styles.
-struct AnyButtonStyle: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-    init<S: ButtonStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
-    func makeBody(configuration: Configuration) -> some View { make(configuration) }
+/// Start Workout, pinned above the tab bar.
+struct PinnedStart: View {
+    var action: () -> Void
+
+    var body: some View {
+        StartWorkoutButton(action: action)
+            .background(Palette.background, in: Capsule())
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, Metrics.space2)
+            .background(Palette.background)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
 }
 
 struct PressScaleStyle: ButtonStyle {
@@ -325,9 +221,8 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
-/// Today's week as seven tiles. Tapping a day opens a card under the strip
-/// that grows out of that day like a drop, with the day's session and a
-/// line of encouragement (V4 feedback item 5).
+/// Today's week as seven tiles, and the chosen day's workout under them as
+/// one timeline on the page, not in boxes.
 struct WeekPlanner: View {
     let days: [DayPlan]
     var onStart: (String) -> Void
@@ -335,8 +230,8 @@ struct WeekPlanner: View {
     /// Move, Skip or Invite for a session.
     var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
-    /// Start Workout on the hero scrolled off the top, or came back.
-    var onStartScrolledAway: ((Bool) -> Void)? = nil
+    /// The chosen day's workout still to do, for the pinned Start Workout.
+    @Binding var toStart: String?
     @State private var selection: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -344,36 +239,26 @@ struct WeekPlanner: View {
         days.first { $0.id == selection } ?? days.first(where: \.isToday) ?? days.first
     }
 
-    private var selectedIndex: Int { days.firstIndex { $0.id == selected?.id } ?? 0 }
-
-    /// Where the drop's tip sits, as a fraction of the card's width.
-    private func tipX(width: CGFloat) -> CGFloat {
-        let inner = width - 24
-        return 12 + inner * (CGFloat(selectedIndex) + 0.5) / CGFloat(max(days.count, 1))
-    }
+    private var next: String? { selected?.sessions.first { $0.status == nil && $0.canStart }?.id }
 
     var body: some View {
         VStack(spacing: Metrics.space3) {
             strip
             if let day = selected {
-                dayCard(day)
+                DayTimeline(day: day, pinned: next, onStart: onStart, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
                     .id(day.id)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .scale(scale: 0.9, anchor: UnitPoint(x: (CGFloat(selectedIndex) + 0.5) / 7, y: 0))
-                            .combined(with: .opacity),
-                        removal: .opacity))
+                    .transition(.opacity)
             }
         }
+        .onChange(of: next, initial: true) { toStart = next }
     }
 
     // MARK: Strip
 
     private var strip: some View {
-        Card(padding: Metrics.space3) {
-            HStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                    dayTile(day, index: i)
-                }
+        HStack(spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                dayTile(day, index: i)
             }
         }
     }
@@ -403,140 +288,78 @@ struct WeekPlanner: View {
         .accessibilityLabel("\(day.name), \(day.title)\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
 
-    // MARK: Day card
+/// One day: when and how long, the title, and the workout from the first
+/// warm-up move to the last stretch.
+private struct DayTimeline: View {
+    let day: DayPlan
+    /// The session the pinned Start Workout starts.
+    let pinned: String?
+    var onStart: (String) -> Void
+    var onLog: ((String) -> Void)?
+    var onAction: ((String, SessionSheet.Mode) -> Void)?
+    var onPutBack: ((String) -> Void)?
 
-    /// Today's session still to do: it becomes the screen's hero card.
-    private func heroSession(_ day: DayPlan) -> DaySession? {
-        guard day.isToday else { return nil }
-        return day.sessions.first { $0.status == nil && $0.canStart }
-    }
-
-    @ViewBuilder
-    private func dayCard(_ day: DayPlan) -> some View {
-        if let hero = heroSession(day) {
-            VStack(spacing: Metrics.space3) {
-                heroCard(day, session: hero)
-                    .overlay(alignment: .topLeading) { droplet(Palette.hero) }
-                detailsCard(day, hero: hero)
-            }
-        } else {
-            plainCard(day)
-                .overlay(alignment: .topLeading) { droplet(Palette.card) }
-        }
-    }
-
-    /// The electric blue hero: the title and a line from the coach, the
-    /// session length rolling in beside them, and Start Workout.
-    private func heroCard(_ day: DayPlan, session: DaySession) -> some View {
-        HeroCard(padding: Metrics.space4) {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                HStack(alignment: .center, spacing: Metrics.space3) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(session.title).font(Typo.title)
-                        Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    if session.minutes > 0 {
-                        VStack(spacing: 0) {
-                            HeroNumber("\(session.minutes)")
-                            Text(session.minutes == 1 ? "minute" : "minutes").font(Typo.subhead)
-                                .foregroundStyle(Palette.onHeroSecondary)
-                        }
-                        .fixedSize()
-                        .accessibilityElement(children: .combine)
-                    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            if day.done { done }
+            if day.sessions.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(heading).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                    Text("Rest day").font(Typo.largeTitle)
                 }
-                StartWorkoutButton(onHero: true) { onStart(session.id) }
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 60 } action: { onStartScrolledAway?($0) }
-                    .onDisappear { onStartScrolledAway?(false) }
-            }
-        }
-    }
-
-    /// Under the hero: every exercise in full, why it's in the plan, log and
-    /// Move, Skip, Invite.
-    private func detailsCard(_ day: DayPlan, hero: DaySession) -> some View {
-        Card(padding: 0) {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                SessionDetails(session: hero, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
-                ForEach(day.sessions.filter { $0.id != hero.id }) { other in
-                    Divider().overlay(Palette.separator)
-                    sessionView(other)
-                }
-            }
-            .padding(.horizontal, Metrics.space4)
-            .padding(.top, Metrics.space1)
-            .padding(.bottom, Metrics.space3)
-        }
-    }
-
-    /// Any other day, or today once it's done.
-    private func plainCard(_ day: DayPlan) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                Text(day.isToday ? "Today · \(day.heading)" : day.heading)
-                    .font(Typo.caption)
-                    .foregroundStyle(day.isToday ? Palette.accentText : Palette.textSecondary)
-
-                // One place says the day is done: the coach's line turns into
-                // a solid green banner with a check.
-                if day.done {
-                    Label {
-                        Text(day.motivation).font(Typo.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill").font(Typo.title)
-                            .symbolEffect(.bounce, value: day.done)
-                    }
-                    .foregroundStyle(Palette.onAccent)
-                    .padding(Metrics.space3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.success, in: RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
-                    .accessibilityLabel("Done. \(day.motivation)")
-                } else {
+                HStack(spacing: Metrics.space3) {
+                    KindBadge(.rest)
                     Text(day.motivation).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
-                if day.sessions.isEmpty {
-                    HStack(spacing: Metrics.space3) {
-                        KindBadge(.rest)
-                        Text("Rest day").font(Typo.headline)
+            }
+            ForEach(day.sessions) { session in
+                VStack(alignment: .leading, spacing: Metrics.space2) {
+                    header(session)
+                    if let status = session.status { DoneBanner(status: status) }
+                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
+                    if session.canStart, session.status == nil, session.id != pinned {
+                        StartWorkoutButton { onStart(session.id) }
                     }
                 }
-                ForEach(day.sessions) { session in
-                    sessionView(session)
-                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heading: String { day.isToday ? "Today" : day.heading }
+
+    private func header(_ session: DaySession) -> some View {
+        HStack(spacing: Metrics.space2) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.minutes > 0 ? "\(heading) · \(counted(session.minutes, "minute"))" : heading)
+                    .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
+                Text(session.title).font(Typo.largeTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            if session.canEdit, let onAction {
+                SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
             }
         }
     }
 
-    private func droplet(_ color: Color) -> some View {
-        GeometryReader { geo in
-            Droplet()
-                .fill(color)
-                .frame(width: 28, height: 14)
-                .offset(x: tipX(width: geo.size.width) - 14, y: -13)
-                .animation(reduceMotion ? nil : Motion.smooth, value: selectedIndex)
+    /// One place says the day is done, on solid green with a check.
+    private var done: some View {
+        Label {
+            Text(day.motivation).font(Typo.headline)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "checkmark.circle.fill").font(Typo.title)
         }
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func sessionView(_ session: DaySession) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.space3) {
-            SessionHeader(title: session.title, kind: session.kind, minutes: session.minutes,
-                          exercises: session.steps.count)
-            if let status = session.status {
-                DoneBanner(status: status)
-            }
-            if session.status == nil && session.canStart {
-                StartWorkoutButton { onStart(session.id) }
-            }
-            SessionDetails(session: session, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
-        }
+        .foregroundStyle(Palette.onAccent)
+        .padding(Metrics.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.success, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .accessibilityLabel("Done. \(day.motivation)")
     }
 }
 
@@ -546,8 +369,16 @@ struct SessionHeader: View {
     let kind: TrainingKind
     let minutes: Int
     var exercises = 0
+    var menu: SessionMenu? = nil
 
     var body: some View {
+        HStack(spacing: Metrics.space3) {
+            words
+            menu
+        }
+    }
+
+    private var words: some View {
         HStack(spacing: Metrics.space3) {
             KindBadge(kind, size: 40)
             VStack(alignment: .leading, spacing: 2) {
@@ -583,22 +414,5 @@ struct DoneBanner: View {
             .foregroundStyle(skipped || partial ? Palette.textSecondary : Palette.greenText)
             .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
             .background(skipped || partial ? Palette.fill : Palette.greenTint, in: Capsule())
-    }
-}
-
-/// The drop's tip: a point at the top that swells into the card below.
-struct Droplet: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.midX, y: r.minY))
-        p.addCurve(to: CGPoint(x: r.maxX, y: r.maxY),
-                   control1: CGPoint(x: r.midX + r.width * 0.12, y: r.minY + r.height * 0.55),
-                   control2: CGPoint(x: r.maxX - r.width * 0.2, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-        p.addCurve(to: CGPoint(x: r.midX, y: r.minY),
-                   control1: CGPoint(x: r.minX + r.width * 0.2, y: r.maxY),
-                   control2: CGPoint(x: r.midX - r.width * 0.12, y: r.minY + r.height * 0.55))
-        p.closeSubpath()
-        return p
     }
 }

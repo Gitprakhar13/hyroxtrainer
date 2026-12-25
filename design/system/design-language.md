@@ -72,7 +72,7 @@ Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` re
 
 The Components tab has a live preview of each. In SwiftUI they live in `DesignSystem/Components.swift`.
 
-- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit beside them, and one white capsule button. Keep it under 170 points tall.
+- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit, and one white capsule button. For Progress, sharing and milestones; Today plans, so it has none.
 - **Button:** Primary (accent capsule, 44 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
@@ -80,7 +80,9 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Header button:** one 32 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
-- **Exercise row:** one design everywhere (Today, Plan, session sheet): 34 pt figure, name, its numbers on one 15 point line ("4 sets · 8 reps · 40 kg"), a one-line note. A tap opens the full note, the effort and how-to.
+- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
+- **Start Workout** (`PinnedStart`): a pale capsule pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
+- **Moving figure** (`MoveFigure`): thick rounded people in two tones of one colour, one for each move, with the kit in ink. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
 - **Chip:** 28 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
 - **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.

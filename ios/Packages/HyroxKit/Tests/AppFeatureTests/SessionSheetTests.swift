@@ -75,7 +75,8 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertEqual(steps.map(\.name), ["Jog"] + (1...6).map { "Part \($0)" })
         XCTAssertEqual(steps[0].amount, "8 rounds of 1 minute")
         XCTAssertEqual(steps[0].target, "Easy effort (4 of 10)")
-        XCTAssertEqual(steps[0].notes, "Walk 90 seconds after each jog")
+        XCTAssertEqual(steps[0].rest, "walk 90 seconds", "the rest is on the numbers line")
+        XCTAssertNil(steps[0].notes, "and not said twice")
         XCTAssertEqual(steps[0].metrics.map(\.value), ["8", "1", "Easy"])
         XCTAssertEqual(steps[0].metrics.map(\.caption), ["rounds", "minute each round", "effort 4 of 10"])
         // A pace-only block shows the pace once, not as its amount too.
@@ -112,16 +113,23 @@ final class SessionSheetTests: XCTestCase {
         XCTAssertFalse(session("Part of it · 3 minutes").isDone, "part of a session gets no tick")
     }
 
-    func testOnlyWallBallsThrowABall() {
-        for id in MoveLibrary.entries.keys where id != "wall_balls" {
-            XCTAssertNotEqual(MoveFigure.Move(exerciseID: id), .wallBall, id)
-        }
+    func testEveryMoveHasItsOwnFigure() {
+        for id in MoveLibrary.entries.keys { XCTAssertTrue(MoveFigure.exists(for: id), id) }
+        for move in PrepMove.all { XCTAssertTrue(MoveFigure.exists(for: move.id), move.id) }
     }
 
-    func testEveryStationHasAFigure() {
-        for id in ["skierg", "sled_push", "sled_pull", "burpee_broad_jump", "row", "farmers_carry", "sandbag_lunges", "wall_balls", "run"] {
-            XCTAssertNotNil(MoveFigure.Move(exerciseID: id), id)
+    func testAWorkoutReadsWarmUpMainWorkCoolDown() {
+        func step(_ name: String, minutes: Int?) -> DayStep {
+            DayStep(id: name, name: name, amount: "", seconds: minutes.map { $0 * 60 })
         }
+        let day = [step("Dynamic warm-up", minutes: 5), step("Goblet squat", minutes: nil), step("Dead bug", minutes: nil),
+                   step("Cool-down stretch", minutes: 5)]
+        let parts = DayPart.parts(day, minutes: 30)
+        XCTAssertEqual(parts.map(\.title), ["Warm-up", "Main work", "Cool-down"])
+        XCTAssertEqual(parts.map(\.minutes), [5, 20, 5])
+        XCTAssertEqual(parts.map(\.first), [1, 2, 4])
+        // A stretching day is the work itself.
+        XCTAssertEqual(DayPart.parts([step("Full-body stretch", minutes: 20)], minutes: 20).map(\.title), ["Main work"])
     }
 }
 

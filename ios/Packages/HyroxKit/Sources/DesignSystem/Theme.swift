@@ -101,6 +101,10 @@ public enum Palette {
     public static let tileDone = Color(hex: 0x248A3D)
     public static let tileDanger = Color(hex: 0xB4261A)
 
+    // The kit a figure uses: walls, benches, machines.
+    public static let figureKit = Color(light: 0xC9CFDB, dark: 0x48484C)
+    public static let figureKitDark = Color(light: 0xA6AFC0, dark: 0x6A6A70)
+
     /// Plan phases by type (base, build, peak, taper), from the station ramp.
     public static func phase(_ type: String) -> Color {
         switch type.lowercased() {
@@ -233,6 +237,8 @@ public enum Metrics {
     public static let smallButtonHeight: CGFloat = 36
     public static let chipHeight: CGFloat = 28
     public static let iconTile: CGFloat = 34
+    /// A moving figure on an exercise row.
+    public static let figure: CGFloat = 48
     public static let hitTarget: CGFloat = 44
 }
 

@@ -6,6 +6,7 @@ import WorkoutCore
 struct TodayView: View {
     @Environment(AppModel.self) private var app
     @State private var workout: WorkoutPlan?
+    @State private var toStart: String?
 
     var body: some View {
         if let own = app.plans.activePlan {
@@ -17,18 +18,21 @@ struct TodayView: View {
 
     private var sampleToday: some View {
         let plan = app.sample
-        return Screen(title: "Today", eyebrow: TodayHeader.line(
+        return Screen(title: "Today", compact: true, eyebrow: TodayHeader.line(
             weekday: plan.today.day, week: plan.currentWeek, of: plan.totalWeeks, daysToRace: plan.daysToRace())) {
             HStack(spacing: Metrics.space2) {
                 Pill("Sample")
                 ProfileAvatarButton()
             }
         } content: {
-            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) })
+            WeekPlanner(days: WeekDays.sample(plan), onStart: { _ in workout = WorkoutPlan(sample: plan.today) }, toStart: $toStart)
                 .riseIn()
 
             MakeItMineButton(compact: false)
                 .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if toStart != nil { PinnedStart { workout = WorkoutPlan(sample: plan.today) } }
         }
         .workoutCover(item: $workout) { workout in
             WorkoutView(plan: workout) { self.workout = nil }

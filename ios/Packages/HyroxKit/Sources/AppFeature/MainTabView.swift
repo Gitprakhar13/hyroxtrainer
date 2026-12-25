@@ -85,14 +85,17 @@ struct MakeItMineButton: View {
 /// ground, and content cards that rise in.
 struct Screen<Content: View, Trailing: View>: View {
     let title: String
+    /// Only the line above the title, for a screen whose content has its own.
+    let compact: Bool
     var eyebrow: String? = nil
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
-    init(title: String, eyebrow: String? = nil,
+    init(title: String, compact: Bool = false, eyebrow: String? = nil,
          @ViewBuilder trailing: () -> Trailing = { EmptyView() },
          @ViewBuilder content: () -> Content) {
         self.title = title
+        self.compact = compact
         self.eyebrow = eyebrow
         self.trailing = trailing()
         self.content = content()
@@ -101,7 +104,18 @@ struct Screen<Content: View, Trailing: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.cardSpacing) {
-                ScreenHeader(title, eyebrow: eyebrow) { trailing }
+                if compact {
+                    HStack(spacing: Metrics.space2) {
+                        Text(eyebrow ?? title).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .accessibilityLabel([title, eyebrow].compactMap { $0 }.joined(separator: ". "))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        trailing
+                    }
+                } else {
+                    ScreenHeader(title, eyebrow: eyebrow) { trailing }
+                }
                 content
             }
             .padding(.horizontal, Metrics.gutter)
@@ -209,7 +223,7 @@ struct ProfileAvatarButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 36, photo: app.profile.photo, seed: app.profile.me?.avatarSeed) }
+        Button { app.tab = .profile } label: { UserAvatar(user: app.auth.state.user, size: 32, photo: app.profile.photo, seed: app.profile.me?.avatarSeed) }
             .buttonStyle(.plain)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel("Profile")

@@ -63,7 +63,8 @@ public enum PrepRoutine {
         return steps(for: index, of: blocks)
     }
 
-    static func steps(for index: Int, of blocks: [PlanBlock]) -> [PrepStep] {
+    /// The same, for the block at `index` of a session's blocks in plan order.
+    public static func steps(for index: Int, of blocks: [PlanBlock]) -> [PrepStep] {
         let block = blocks[index]
         guard isPrep(block) else { return [] }
         let text = Self.text(block)
