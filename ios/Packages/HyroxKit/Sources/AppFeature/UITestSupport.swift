@@ -12,7 +12,8 @@ import HyroxCore
 ///     -uiTest usability          the same with a five-exercise workout today
 ///     -uiTest usabilityInvite    usability plus a friend's invite to answer
 ///     -uiTest recoveryGood       usability with Apple Health: a good night
-///     -uiTest recoveryLow        the same after a short night
+///     -uiTest recoveryLow        the same after a short night, and a new plan
+///                                takes 40 seconds to build
 ///
 /// Everything is in memory: no network, no Keychain, nothing saved.
 public extension AppModel {
@@ -41,7 +42,7 @@ public extension AppModel {
             backend: PreviewBackend(user: user),
             api: DemoCoreAPI(plans: plans, fullWorkout: scenario.hasPrefix("usability") || recovery,
                              invites: scenario != "usability" && !recovery, history: recovery,
-                             buildSeconds: scenario == "slowBuild" ? 40 : 0),
+                             buildSeconds: ["slowBuild", "recoveryLow"].contains(scenario) ? 40 : 0),
             planCache: .none,
             health: recovery ? HealthModel(source: DemoHealth(goodNight: scenario == "recoveryGood"), cache: .none) : nil
         )
