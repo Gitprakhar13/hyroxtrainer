@@ -3,19 +3,6 @@ import HyroxCore
 import SwiftUI
 import WorkoutCore
 
-/// One move in the session sheet's write-up.
-struct MoveCard: Identifiable, Equatable {
-    var id: String
-    var name: String
-    var amount: String
-    var target: String?
-    var exerciseID: String?
-    var kind: TrainingKind
-    /// How to do it in this session: "Conversational pace", "2 min easy jog between".
-    var notes: String? = nil
-    var metrics: [StepMetric] = []
-}
-
 /// A day the session can move to, with a note for the tile.
 struct MoveOption: Identifiable, Equatable {
     var day: LocalDay
@@ -31,26 +18,18 @@ struct SessionSheetModel: Identifiable, Equatable {
     var dayLabel: String
     var minutes: Int
     var rpe: Int?
-    var moves: [MoveCard]
+    var steps: [DayStep]
     var why: String?
     var canStart: Bool
     /// Empty for the sample plan: moving and skipping need your own plan.
     var moveOptions: [MoveOption]
     var canEdit: Bool
 
-    /// The moves as the exercise rows every screen shows.
-    var steps: [DayStep] {
-        moves.map {
-            DayStep(id: $0.id, name: $0.name, amount: $0.amount, target: $0.target, notes: $0.notes,
-                    exerciseID: $0.exerciseID, kind: $0.kind, metrics: $0.metrics)
-        }
-    }
-
     var headerLine: String {
         var parts = [dayLabel]
         if minutes > 0 { parts.append(counted(minutes, "minute")) }
         if let rpe { parts.append(Effort.label(rpe)) }
-        if !moves.isEmpty { parts.append(counted(moves.count, "exercise")) }
+        if !steps.isEmpty { parts.append(counted(steps.count, "exercise")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -111,7 +90,7 @@ struct SessionSheet: View {
         .background(Palette.background.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
+        .presentationCornerRadius(Metrics.cardRadius)
         .sheet(isPresented: $inviting) {
             if let trainTogether { TrainInviteSheet(session: trainTogether) }
         }
@@ -144,20 +123,10 @@ struct SessionSheet: View {
     private var writeUp: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.space3) {
-                if let why = model.why {
-                    VStack(alignment: .leading, spacing: Metrics.space2) {
-                        Label("Why it's in your plan", systemImage: "lightbulb.fill")
-                            .font(Typo.caption).foregroundStyle(Palette.accentText)
-                        Text(why).font(Typo.subhead)
-                    }
-                    .padding(Metrics.space4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                    .riseIn()
+                if !model.steps.isEmpty {
+                    WorkoutTimeline(steps: model.steps, minutes: model.minutes, kind: model.kind).riseIn()
                 }
-                if !model.moves.isEmpty {
-                    Card { SessionSteps(steps: model.steps) }.riseIn(1)
-                }
+                if let why = model.why { WhyLine(text: why) }
             }
             .padding(.bottom, Metrics.space2)
         }
@@ -169,8 +138,7 @@ struct SessionSheet: View {
     private var actions: some View {
         VStack(spacing: Metrics.space3) {
             if model.canStart {
-                Button { onStart() } label: { Label("Start Workout", systemImage: "play.fill") }
-                    .buttonStyle(.primary)
+                StartWorkoutButton(action: onStart)
             }
             if model.canEdit {
                 HStack(spacing: Metrics.space3) {
@@ -290,16 +258,10 @@ struct UndoBanner: View {
 extension SessionSheetModel {
     /// A planned session from the person's own plan.
     init(session: PlannedSession, week: PlanWeek, plan: PlanTree, isDone: Bool) {
-        let moves = session.blocks.sorted { $0.position < $1.position }.map { b in
-            MoveCard(id: b.id.uuidString, name: b.label, amount: Self.amount(b), target: Self.target(b),
-                     exerciseID: b.exerciseId, kind: Self.kind(of: b.exerciseId, in: session.kind),
-                     notes: PlainWords.clean(b.notes.flatMap { $0.isEmpty ? nil : $0 }),
-                     metrics: StepMetric.metrics(for: b))
-        }
         self.init(
             id: session.id.uuidString, title: session.title, kind: session.kind,
             dayLabel: session.scheduledOn.date().formatted(.dateTime.weekday(.wide)),
-            minutes: session.targetMinutes, rpe: session.targetRpe, moves: moves, why: PlainWords.clean(session.rationale),
+            minutes: session.targetMinutes, rpe: session.targetRpe, steps: DayStep.steps(for: session), why: PlainWords.clean(session.rationale),
             canStart: !isDone && session.status == .planned,
             moveOptions: isDone ? [] : Self.moveOptions(for: session, plan: plan),
             canEdit: !isDone)

@@ -146,7 +146,8 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
         // The day opens in place with its exercises and actions.
-        XCTAssertTrue(button("Move").exists)
+        button("More options").tap()
+        XCTAssertTrue(button("Move").waitForExistence(timeout: 3))
         button("Skip").tap()
         XCTAssertTrue(text("Why skip?").waitForExistence(timeout: 3))
         button("Tired").tap()
@@ -164,6 +165,7 @@ final class UserStoryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        button("More options").tap()
         button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
         let sameWeek = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "after rest", "rest day now")).firstMatch
@@ -181,6 +183,7 @@ final class UserStoryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Station work")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        button("More options").tap()
         button("Move").tap()
         XCTAssertTrue(text("Move to").waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "next week")).firstMatch.waitForExistence(timeout: 2), "never offers a next-week day")
@@ -203,9 +206,8 @@ final class UserStoryUITests: XCTestCase {
 
     func testSkipFromTodayCanBeUndone() {
         launch("usability")
-        let skip = button("Skip", timeout: 8)
-        while !skip.isHittable { app.swipeUp() }
-        skip.tap()
+        button("More options", timeout: 8).tap()
+        button("Skip").tap()
         button("Skip Session").tap()
         XCTAssertTrue(text("Skipped Strength and stations").waitForExistence(timeout: 5), "undo banner")
         button("Undo").tap()

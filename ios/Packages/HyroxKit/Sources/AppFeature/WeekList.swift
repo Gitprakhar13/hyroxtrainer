@@ -119,8 +119,15 @@ struct WeekList: View {
             .accessibilityHint(isOpen ? "Hides the exercises" : "Shows the exercises")
             if isOpen {
                 VStack(alignment: .leading, spacing: Metrics.space3) {
-                    if session.canStart { StartWorkoutButton { onStart(session.id) } }
-                    SessionDetails(session: session, onLog: onLog, onAction: onAction, onPutBack: onPutBack)
+                    SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
+                    if session.canStart || session.canEdit {
+                        HStack(spacing: Metrics.space2) {
+                            if session.canStart { StartWorkoutButton { onStart(session.id) } }
+                            if session.canEdit, let onAction {
+                                SessionMenu(canInvite: session.canInvite) { onAction(session.id, $0) }
+                            }
+                        }
+                    }
                 }
                 .transition(.opacity)
             }
@@ -165,25 +172,19 @@ struct WeekList: View {
 struct SessionDetails: View {
     let session: DaySession
     var onLog: ((String) -> Void)? = nil
-    var onAction: ((String, SessionSheet.Mode) -> Void)? = nil
     var onPutBack: ((String) -> Void)? = nil
 
     var body: some View {
         if !session.steps.isEmpty {
-            SessionSteps(steps: session.steps)
+            WorkoutTimeline(steps: session.steps, minutes: session.minutes, kind: session.kind)
         } else if !session.chips.isEmpty {
             FlowChips(chips: session.chips.map { PlainWords.clean($0) })
         }
         if let why = session.rationale {
-            Label(PlainWords.clean(why), systemImage: "lightbulb.fill")
-                .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            WhyLine(text: PlainWords.clean(why))
         }
         if session.canLog, let onLog {
             textButton("Already Done? Log It") { onLog(session.id) }
-        }
-        if session.canEdit, let onAction {
-            SessionActions(canInvite: session.canInvite) { onAction(session.id, $0) }
         }
         if session.isSkipped, let onPutBack {
             textButton("Put It Back") { onPutBack(session.id) }

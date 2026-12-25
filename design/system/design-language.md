@@ -39,7 +39,7 @@ Every style maps to a Dynamic Type text style, so it scales. Fixed `size:` fonts
 
 Rules:
 
-- One 40 point number per screen. Any other number takes the style of the words around it, with monospaced digits.
+- One 40 point number per screen. The live workout and the finish are the exception: one larger number, because you read it from the floor. Any other number takes the style of the words around it, with monospaced digits.
 - Exercise numbers read as one line, "4 sets · 8 reps · 40 kg weight": numbers in `ink`, units in `ink-2`.
 - Whole sentences are never semibold.
 - Do not add a size between two of these. If something needs to stand out, give it space or move it up.
@@ -72,7 +72,7 @@ Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` re
 
 The Components tab has a live preview of each. In SwiftUI they live in `DesignSystem/Components.swift`.
 
-- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit beside them, and one white capsule button. Keep it under 170 points tall.
+- **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit, and one white capsule button. For Progress, sharing and milestones; Today plans, so it has none.
 - **Button:** Primary (accent capsule, 44 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
 - **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
@@ -80,7 +80,12 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Header button:** one 32 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
-- **Exercise row:** one design everywhere (Today, Plan, session sheet): 34 pt figure, name, its numbers on one 15 point line ("4 sets · 8 reps · 40 kg"), a one-line note. A tap opens the full note, the effort and how-to.
+- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
+- **Start Workout** (`PinnedStart`): a pale capsule pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
+- **Moving figure** (`MoveFigure`): thick rounded people in two tones of one colour, one for each move, with the kit in ink. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
+- **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.
+- **Live workout:** deep electric blue, with a lighter blue rising up the whole screen as the step's time goes by. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
+- **Finish** (`FinishPoster`): electric blue in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
 - **Chip:** 28 pt capsule; neutral, tinted (kind), or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the metric colour; complete turns `success` with a check.
 - **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.
@@ -97,8 +102,8 @@ From the share card:
 - **Rolling numbers.** Hero numbers roll in digit by digit like an odometer, right to left, over 700 ms (`.contentTransition(.numericText(value:))` inside `withAnimation(.smooth)`, counting from 0 on first appear). Every other number uses the same transition when it changes.
 - **Bars rise.** Charts on hero grow from the baseline with a 30 ms stagger per bar.
 - **Hero to sheet.** Tapping a hero card expands it into its full screen with the zoom transition (`.navigationTransition(.zoom)`), and the white detail sheet slides up under the number.
-- **Outline words.** Share and milestone cards carry one huge outlined word (DONE, ON A ROLL) behind the number, sliding up 12 pt as the card settles. Texture, never information.
-- **Swipe cards.** After a workout, the finish summary and milestones are a horizontal stack of hero cards (scroll-snapping, the side cards scaled to 0.92) with Share under them. Haptics: light impact on Start, success notification on Finish. With Reduce Motion: a 200 ms fade, no bounce, figures pause. No confetti, sparkles or particles.
+- **Outline words.** The finish poster carries one outlined word (DONE) above the ring.
+- **Haptics:** light on Start, medium on each step, heavy when the finish lands. With Reduce Motion: a 200 ms fade, no bounce, figures pause. No confetti, sparkles or particles.
 
 ## Voice and copy
 
