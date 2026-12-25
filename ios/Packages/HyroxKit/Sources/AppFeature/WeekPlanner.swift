@@ -48,7 +48,6 @@ struct DaySession: Identifiable, Equatable {
     /// Ended early or logged as part of it: counted, but not ticked off.
     var isPartial: Bool { status?.hasPrefix(LogStatus.partial.label) ?? false }
     var isDone: Bool { status != nil && !isSkipped && !isPartial }
-    var startTitle: String { StartWorkoutButton.title(isDone: isDone) }
 
     /// "50 minutes · 5 exercises", "30 minutes · done", "Skipped".
     var summary: String {
@@ -186,22 +185,26 @@ struct SessionMenu: View {
 }
 
 /// Start Workout, in the blend of the tab it is on, always in the same place.
+/// A finished workout offers Do It Again, quietly.
 struct StartWorkoutButton: View {
-    var title = "Start Workout"
+    var isDone = false
     var action: () -> Void
     @State private var taps = 0
 
-    static func title(isDone: Bool) -> String { isDone ? "Do It Again" : "Start Workout" }
-
     var body: some View {
+        Group {
+            if isDone { button("Do It Again").buttonStyle(.secondary) } else { button("Start Workout").buttonStyle(.primary) }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    }
+
+    private func button(_ title: String) -> some View {
         Button {
             taps += 1
             action()
         } label: {
             Label(title, systemImage: "play.fill")
         }
-        .buttonStyle(.primary)
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
@@ -357,7 +360,8 @@ struct WeekPlanner: View {
                         }
                         if let status = session.status { DoneBanner(status: status) }
                         if session.canStart, session.id != next {
-                            StartWorkoutButton(title: session.startTitle) { onStart(session.id) }
+                            StartWorkoutButton(isDone: session.isDone) { onStart(session.id) }
+                                .padding(.bottom, Metrics.space2)
                         }
                         SessionDetails(session: session, onLog: onLog, onPutBack: onPutBack)
                     }

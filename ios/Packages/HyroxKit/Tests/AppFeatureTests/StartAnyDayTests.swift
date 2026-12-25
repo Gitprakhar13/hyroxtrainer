@@ -43,7 +43,6 @@ final class StartAnyDayTests: XCTestCase {
         let rows = days(app)
         XCTAssertEqual(rows.map(\.canStart), [true, true, true, false], "everything but the rest day")
         XCTAssertEqual(rows.map(\.canLog), [true, true, true, false])
-        XCTAssertEqual(rows.map(\.startTitle), Array(repeating: "Start Workout", count: 4))
     }
 
     func testAWorkoutDoneInAnotherWeekStaysDone() async {
@@ -57,7 +56,6 @@ final class StartAnyDayTests: XCTestCase {
         XCTAssertTrue(row.isDone)
         XCTAssertTrue(row.canStart)
         XCTAssertFalse(row.canLog)
-        XCTAssertEqual(row.startTitle, "Do It Again")
     }
 
     func testAPartialRepeatDoesNotUndoADoneWorkout() async {

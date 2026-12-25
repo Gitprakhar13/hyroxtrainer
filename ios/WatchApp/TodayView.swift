@@ -34,7 +34,7 @@ struct TodayView: View {
                 case .rest(let next):
                     Message(glyph: .rest, title: "Rest day", detail: Self.line(next))
                 }
-                OtherDays(title: "Coming Up", sessions: model.others.upcoming)
+                OtherDays(title: "More Workouts", sessions: model.others.upcoming)
                 OtherDays(title: "Earlier", sessions: model.others.earlier)
                 if !model.unsent.isEmpty {
                     Label("Saved here. It goes to your iPhone when it's nearby.", systemImage: "arrow.triangle.2.circlepath")
@@ -81,6 +81,7 @@ private struct OtherDays: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    .multilineTextAlignment(.leading)
                 }
             }
         }

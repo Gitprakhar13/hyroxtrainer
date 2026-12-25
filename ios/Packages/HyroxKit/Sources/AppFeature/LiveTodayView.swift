@@ -162,7 +162,7 @@ struct PrePlanCard: View {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .font(Typo.headline).foregroundStyle(Palette.textPrimary)
                 }
-                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(warmup))) { onStart(warmup) }
+                StartWorkoutButton(isDone: isDone(warmup)) { onStart(warmup) }
                 WorkoutTimeline(steps: DayStep.steps(for: warmup), minutes: warmup.targetMinutes, kind: warmup.kind)
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
@@ -181,7 +181,7 @@ struct PrePlanCard: View {
                 SessionHeader(title: session.title, kind: session.kind, minutes: session.targetMinutes,
                               exercises: session.blocks.count,
                               menu: isDone(session) ? nil : SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
-                StartWorkoutButton(title: StartWorkoutButton.title(isDone: isDone(session))) { onStart(session) }
+                StartWorkoutButton(isDone: isDone(session)) { onStart(session) }
                 WorkoutTimeline(steps: DayStep.steps(for: session), minutes: session.targetMinutes, kind: session.kind)
             }
         }
