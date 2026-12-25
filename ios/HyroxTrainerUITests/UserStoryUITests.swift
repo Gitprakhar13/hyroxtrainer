@@ -138,6 +138,7 @@ final class UserStoryUITests: XCTestCase {
 
     /// Kept with the test results, to look at the screens.
     private func shoot(_ name: String) {
+        Thread.sleep(forTimeInterval: 1) // let the fade finish
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

@@ -73,6 +73,7 @@ struct IntakeFlow: View {
                 }
             }
             .navigationBarTitleDisplayModeInlineIfAvailable()
+            .darkBarIfAvailable(isBuilding)
         }
         .tint(isBuilding ? ScreenColor.plan.onTop : Palette.accent)
         .onAppear {
@@ -644,6 +645,16 @@ struct Tile: View {
 }
 
 extension View {
+    /// The bar on the blue wait page: dark, so its white Cancel is readable.
+    @ViewBuilder
+    func darkBarIfAvailable(_ dark: Bool) -> some View {
+        #if os(iOS)
+        toolbarColorScheme(dark ? .dark : nil, for: .navigationBar)
+        #else
+        self
+        #endif
+    }
+
     /// Inline titles on iOS; nothing on macOS (where the package's tests build).
     @ViewBuilder
     func navigationBarTitleDisplayModeInlineIfAvailable() -> some View {

@@ -24,7 +24,10 @@ struct BuildingView: View {
                     if let scene = scenes[safe: index] {
                         BuildSceneView(scene: scene)
                             .id(scene.id)
-                            .transition(.opacity)
+                            // The old words leave before the new ones come,
+                            // so two titles never overlap.
+                            .transition(.asymmetric(insertion: .opacity.animation(Motion.reduced.delay(0.2)),
+                                                    removal: .opacity.animation(Motion.reduced)))
                     }
                     dots(index)
                 }
@@ -47,7 +50,6 @@ struct BuildingView: View {
                     }
                 }
                 .multilineTextAlignment(.center)
-                .animation(Motion.smooth, value: stage)
                 Button(action: onMinimize) { Label("Minimize", systemImage: "chevron.down") }
                     .buttonStyle(.onHero)
                     .accessibilityHint("Your plan keeps building while you use the app")
@@ -211,7 +213,6 @@ struct PlanBuildBar: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.vertical, Metrics.space2)
             .background(Palette.background)
-            .animation(Motion.smooth, value: title)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
