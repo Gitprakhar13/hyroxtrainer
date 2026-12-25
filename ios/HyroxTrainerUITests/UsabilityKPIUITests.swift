@@ -71,7 +71,8 @@ final class UsabilityKPIUITests: XCTestCase {
         let back = app.buttons["Previous step"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertFalse(back.isEnabled, "nothing before the first step")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next' OR label BEGINSWITH 'Done'")).firstMatch.tap()
+        // The button says what it does: Skip on a timed step, Done on any other.
+        app.buttons.matching(NSPredicate(format: "label IN {'Skip', 'Done'}")).firstMatch.tap()
         XCTAssertTrue(back.isEnabled)
         back.tap()
         XCTAssertFalse(back.isEnabled, "back on the first step")
