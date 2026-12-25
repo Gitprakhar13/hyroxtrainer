@@ -305,16 +305,40 @@ def test_an_easier_day_has_fewer_sets_too(conn):
     pid = job(conn, jid)[1]["plan_id"]
     with conn.cursor() as cur:
         cur.execute("""select b.session_id, b.id from plans.blocks b join plans.sessions s on s.id = b.session_id
-                         join plans.weeks w on w.id = s.week_id
-                        where w.plan_id = %s and b.reps is not null and b.duration_s is null and b.distance_m is null
-                        limit 1""", (pid,))
+                         join plans.weeks w on w.id = s.week_id where w.plan_id = %s limit 1""", (pid,))
         sid, bid = cur.fetchone()
         cur.execute("update plans.sessions set target_minutes = 50 where id = %s", (sid,))
-        for sets, factor, expected in ((4, 0.8, 3), (3, 0.8, 2), (1, 0.8, 1), (3, 1.1, 3), (3, 1.0, 3), (None, 0.8, None)):
-            cur.execute("update plans.blocks set sets = %s, reps = 8 where id = %s", (sets, bid))
+        # (sets, reps, metres, seconds) before, the factor, and after.
+        for before, factor, after in (
+                ((4, 8, None, None), 0.8, (3, 8, None, None)),
+                ((3, 15, None, None), 0.8, (2, 15, None, None)),
+                ((1, 8, None, None), 0.8, (1, 8, None, None)),
+                ((3, 8, None, None), 1.1, (3, 8, None, None)),
+                ((4, None, 25, None), 0.8, (3, None, 25, None)),  # a sled push never becomes 100 m
+                ((None, None, 50, None), 0.8, (None, None, 50, None)),
+                ((3, None, None, 30), 0.8, (2, None, None, 30)),  # nor a 30-second plank a minute
+                ((4, None, 1000, None), 0.8, (4, None, 800, None)),
+                ((None, None, 5000, None), 0.8, (None, None, 4000, None)),
+                ((None, None, None, 1500), 0.8, (None, None, None, 1200))):
+            cur.execute("update plans.blocks set sets = %s, reps = %s, distance_m = %s, duration_s = %s where id = %s",
+                        (*before, bid))
             assert _scale(cur, [str(sid)], factor, "test", rpe_cap=6) == 1
-            cur.execute("select sets, reps from plans.blocks where id = %s", (bid,))
-            assert cur.fetchone() == (expected, 8)
+            cur.execute("select sets, reps, distance_m, duration_s from plans.blocks where id = %s", (bid,))
+            assert cur.fetchone() == after, before
+
+        # And over a whole generated plan, no piece grows or disappears.
+        pieces = """select b.id, b.sets, b.distance_m, b.duration_s from plans.blocks b
+                      join plans.sessions s on s.id = b.session_id join plans.weeks w on w.id = s.week_id
+                     where w.plan_id = %s order by b.id"""
+        cur.execute(pieces, (pid,))
+        old = cur.fetchall()
+        cur.execute("""select s.id::text from plans.sessions s join plans.weeks w on w.id = s.week_id
+                        where w.plan_id = %s""", (pid,))
+        _scale(cur, [r[0] for r in cur.fetchall()], 0.8, "test", rpe_cap=6)
+        cur.execute(pieces, (pid,))
+        for was, now in zip(old, cur.fetchall(), strict=True):
+            for a, b in zip(was[1:], now[1:], strict=True):
+                assert (a is None) == (b is None) and (a is None or 0 < b <= a), (was, now)
 
 
 def test_without_the_ai_consent_nothing_goes_to_gemini(conn, monkeypatch):

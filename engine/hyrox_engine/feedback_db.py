@@ -249,12 +249,17 @@ def _scale(cur, ids: list[str], factor: float, reason: str, rpe_cap: int | None 
     if changed:
         cur.execute(
             """update plans.blocks
-                  -- Strength work by reps gets shorter by doing fewer sets.
-                  set sets = case when sets > 1 and duration_s is null and distance_m is null and %s < 1
+                  -- Sets of reps, short carries, sled pushes and holds get
+                  -- shorter by doing fewer sets; longer pieces get shorter
+                  -- themselves. A piece never grows on an easier day.
+                  set sets = case when sets > 1 and coalesce(duration_s, 0) < 120 and coalesce(distance_m, 0) < 400
+                                       and %s < 1
                                   then greatest(1, round(sets * %s))::smallint else sets end,
-                      duration_s = case when duration_s is null then null
+                      duration_s = case when duration_s is null or duration_s <= 60
+                                             or (sets > 1 and duration_s < 120) then duration_s
                                         else greatest(60, (duration_s * %s)::int) end,
-                      distance_m = case when distance_m is null then null
+                      distance_m = case when distance_m is null or distance_m < 200
+                                             or (sets > 1 and distance_m < 400) then distance_m
                                         else greatest(100, (round(distance_m * %s / 100.0) * 100)::int) end,
                       -- An easier step is also a slower one: about 8 percent off the pace.
                       target_pace_s_km = case when %s::int is not null and target_rpe > %s::int

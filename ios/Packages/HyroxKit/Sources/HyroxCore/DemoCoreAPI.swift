@@ -79,6 +79,11 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
                     for i in tree.phases[p].weeks[w].sessions.indices where tree.phases[p].weeks[w].sessions[i].id == id {
                         tree.phases[p].weeks[w].sessions[i].targetMinutes = 40
                         tree.phases[p].weeks[w].sessions[i].targetRpe = 6
+                        for b in tree.phases[p].weeks[w].sessions[i].blocks.indices {
+                            if let sets = tree.phases[p].weeks[w].sessions[i].blocks[b].sets, sets > 1 {
+                                tree.phases[p].weeks[w].sessions[i].blocks[b].sets = sets - 1
+                            }
+                        }
                     }
                 }
             }
