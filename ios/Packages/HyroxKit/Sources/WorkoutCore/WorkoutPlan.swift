@@ -185,7 +185,7 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
                                   dose: Dose(blockId: p.blockId)))
             } else {
                 steps.append(Step(id: steps.count, kind: .rest, part: i, tag: "Rest", title: "Breathe",
-                                  detail: "Shake it out and get ready for \(p.label.lowercased()).",
+                                  detail: "Shake it out and get ready \(!p.moves.isEmpty && p.label.lowercased().contains("cool") ? "to cool down" : "for \(p.label.lowercased())").",
                                   seconds: changeRestSeconds, isEasy: true))
             }
         }
@@ -261,14 +261,21 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
         for (n, step) in p.moves.enumerated() {
             let move = step.move
             let tag = "Move \(n + 1) of \(p.moves.count)"
-            let how = move.steps.joined(separator: ". ")
+            var how = move.steps.joined(separator: ". ")
+            // A hold swaps sides on its own step, so its steps don't ask for it.
+            if step.seconds != nil {
+                how = how.replacingOccurrences(of: ", then swap[^.]*", with: "", options: .regularExpression)
+            }
             // A counted move is followed by Next, so only a hold needs the pause.
             if n > 0, step.seconds != nil { ready("Next: \(move.name)", move.summary, PrepRoutine.changeSeconds) }
             // Holds go side by side; counted moves show "10 each side" at once.
             let turns = step.seconds == nil ? step.sets : step.rounds
             for turn in 1...max(1, turns) {
                 // Otherwise the same move twice in a row looks stuck.
-                let place = step.sets > 1 ? "\(tag) · Round \(step.seconds == nil ? turn : (turn - 1) / (step.rounds / step.sets) + 1) of \(step.sets)" : tag
+                let turnsEachRound = step.seconds == nil ? 1 : step.rounds / max(1, step.sets)
+                var place = tag
+                if step.sets > 1 { place += " · Round \((turn - 1) / turnsEachRound + 1) of \(step.sets)" }
+                if turnsEachRound > 1 { place += " · \(step.eachSide ? "Side" : "Way") \((turn - 1) % turnsEachRound + 1) of \(turnsEachRound)" }
                 if turn > 1, step.seconds != nil {
                     ready(step.eachSide ? "Swap sides" : "Once more", move.name, PrepRoutine.swapSeconds)
                 }

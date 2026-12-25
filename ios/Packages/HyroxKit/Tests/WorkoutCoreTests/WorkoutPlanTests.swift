@@ -166,7 +166,9 @@ final class WorkoutPlanTests: XCTestCase {
         warmUp.moves[1].sets = 2
         let work = WorkoutPlan.steps(for: [warmUp]).filter { $0.kind == .work }
         XCTAssertEqual(work.map(\.tag), (1...3).map { "Move 1 of 2 · Round \($0) of 3" }
-                       + [1, 1, 2, 2].map { "Move 2 of 2 · Round \($0) of 2" })
+                       + [(1, 1), (1, 2), (2, 1), (2, 2)].map { "Move 2 of 2 · Round \($0.0) of 2 · Side \($0.1) of 2" })
+        XCTAssertTrue(work[0].detail.contains("then swap legs"))
+        XCTAssertFalse(work[3].detail.contains("swap"), "the app swaps sides itself")
     }
 
     func testRestAndNoteForTheAmountsLine() {

@@ -218,7 +218,7 @@ public extension ProgressInsights {
         let detail: String = {
             guard let n = summary.planWeek else { return "Train with a plan and this tracks it." }
             if watchCount == 0 { return "Right where week \(n) should be." }
-            return watchCount == 1 ? "On course, with one thing to fix." : "A couple of things to fix this week."
+            return watchCount == 1 ? "One thing to fix this week." : "A couple of things to fix this week."
         }()
 
         return ProgressInsights(
@@ -416,7 +416,7 @@ public extension ProgressInsights {
             WeekBar(number: n, start: .today, done: n == current ? summary.thisWeekDone : 5, planned: 5, isCurrent: n == current, isFuture: false)
         }
         return ProgressInsights(
-            headline: "Building strength", headlineDetail: "On course, with one thing to fix.",
+            headline: "Building strength", headlineDetail: "On course for your goal.",
             pillars: [
                 Pillar(id: "showing", title: "Showing up", verdict: "On track", tone: .good, fraction: 0.9),
                 Pillar(id: "engine", title: "Engine", verdict: "Easy runs, just right", tone: .good, fraction: 0.99),

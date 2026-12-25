@@ -90,7 +90,7 @@ final class ProgressInsightsTests: XCTestCase {
         XCTAssertEqual(i.pillars[1].tone, .watch)
         XCTAssertEqual(i.pillars[2].verdict, "2 of 8 practised")
         XCTAssertEqual(i.headline, "Building your base")
-        XCTAssertEqual(i.headlineDetail, "On course, with one thing to fix.")
+        XCTAssertEqual(i.headlineDetail, "One thing to fix this week.")
     }
 
     func testThreeLinesSayWhatIsWorkingWhatToWatchAndWhatIsNext() {
