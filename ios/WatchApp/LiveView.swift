@@ -241,7 +241,7 @@ private struct ControlsPage: View {
     let live: LiveWorkout
     var onResume: () -> Void
     @State private var confirmEnd = false
-    @AppStorage(WorkoutAudio.Setting.level) private var voice = VoiceLevel.full
+    @AppStorage(WorkoutAudio.Setting.level) private var voice = VoiceLevel.standard
 
     var body: some View {
         ScrollView {

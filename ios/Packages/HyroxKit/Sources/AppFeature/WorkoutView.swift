@@ -135,6 +135,8 @@ struct WorkoutView: View {
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: current)
+        // A rest about to end, halfway through a hold.
+        .sensoryFeedback(.warning, trigger: run.taps)
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and Log It") { finish(completed: run.isLast) }
             Button("Discard Workout", role: .destructive) { onClose() }
@@ -363,7 +365,7 @@ private struct RepsDone: View {
 /// How much the guide says, and whether it goes on with the phone locked.
 private struct SoundMenu: View {
     #if os(iOS)
-    @AppStorage(WorkoutAudio.Setting.level) private var level = VoiceLevel.full
+    @AppStorage(WorkoutAudio.Setting.level) private var level = VoiceLevel.standard
     @AppStorage(WorkoutAudio.Setting.outLoud) private var outLoud = false
     @AppStorage(WorkoutKeeper.setting) private var keepsGoing = false
     @State private var isRefused = false

@@ -8,6 +8,9 @@ public enum VoiceLevel: String, CaseIterable, Codable, Sendable {
     case key
     case off
 
+    /// Vibration is enough for most people, so the voice is there to turn on.
+    public static let standard = VoiceLevel.off
+
     public var title: String {
         switch self {
         case .full: "Full"

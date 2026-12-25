@@ -13,7 +13,7 @@ public final class WorkoutAudio: NSObject {
     }
 
     public static var level: VoiceLevel {
-        UserDefaults.standard.string(forKey: Setting.level).flatMap { VoiceLevel(rawValue: $0) } ?? .full
+        UserDefaults.standard.string(forKey: Setting.level).flatMap { VoiceLevel(rawValue: $0) } ?? .standard
     }
 
     private lazy var voice: AVSpeechSynthesizer = {

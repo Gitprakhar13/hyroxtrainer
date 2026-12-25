@@ -17,6 +17,8 @@ import UserNotifications
 @Observable
 final class WorkoutRun {
     private(set) var clock: WorkoutClock
+    /// Goes up at each moment in a step worth feeling, for the screen to vibrate.
+    private(set) var taps = 0
     /// Whether the app is in the background, where the screen's own clock
     /// can't move the steps on.
     private var inBackground = false
@@ -156,6 +158,8 @@ final class WorkoutRun {
     private func play(_ cue: WorkoutClock.Cue, onTime: Bool, at date: Date) {
         if cue == .stepEnd { catchUp(to: max(.now, date)); return }
         guard onTime, canGuide else { return }
+        // The screen counts the last three seconds itself.
+        if cue != .countdown { taps += 1 }
         if let line = clock.line(for: cue, guide.level()) { guide.say(line) }
     }
 
