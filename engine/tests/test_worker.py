@@ -400,6 +400,33 @@ def test_logged_workout_queues_one_great_work_push_and_sends_it(conn):
         assert [r[0] for r in cur.fetchall()] == [good]  # Apple said the other is gone
 
 
+def test_a_finished_plan_sends_one_push_at_once(conn):
+    from datetime import date, datetime, timedelta, timezone
+    from hyrox_engine import notify
+    uid, gid = make_user_and_goal(conn)
+    # A zone where it is about 3 AM now: quiet hours don't hold this one back.
+    offset = (datetime.now(timezone.utc).hour - 3) % 24
+    zone = f"Etc/GMT+{offset}" if offset <= 12 else f"Etc/GMT-{24 - offset}"
+    with conn.cursor() as cur:
+        cur.execute("insert into notify.devices (token, user_id, environment, timezone) values (%s, %s, 'sandbox', %s)",
+                    ("12" * 32, uid, zone))
+    request = {**REQUEST, "start_date": date.today().isoformat(),
+               "race_date": (date.today() + timedelta(days=120)).isoformat()}
+    plans = []
+    for _ in range(2):
+        jid = enqueue(conn, uid, {"goal_id": str(gid), "request": request})
+        assert run_once(conn, "test")
+        plans.append(job(conn, jid)[1]["plan_id"])
+    with conn.cursor() as cur:  # the second is started before the push goes out
+        cur.execute("select plans.activate_plan(%s)", (plans[1],))
+    fake = FakeAPNs()
+    assert notify.send_due(conn, fake) == 1
+    body = fake.sent[0][2]
+    assert body["kind"] == "plan_ready" and body["plan_id"] == plans[0]
+    assert body["aps"]["alert"]["title"] == "Your plan is ready" and body["aps"]["sound"] == "default"
+    assert notify.send_due(conn, fake) == 0
+
+
 def test_without_a_phone_or_apns_nothing_piles_up(conn):
     from datetime import date
     from hyrox_engine import notify

@@ -76,7 +76,19 @@ public struct RootView: View {
             if app.plans.activePlan != nil { hasSeenWelcome = true }
         }) {
             IntakeFlow()
-                .interactiveDismissDisabled()
+                // Swiping down minimizes a build, and only that: the
+                // questions and the finished plan close with their buttons.
+                .interactiveDismissDisabled(app.plans.generation != .building)
+        }
+        // The plan is ready: felt wherever the person is in the app, also in
+        // the middle of a workout.
+        .sensoryFeedback(trigger: app.plans.generation) { old, new in
+            guard old == .building else { return nil }
+            return switch new {
+            case .ready: .success
+            case .failed: .error
+            default: nil
+            }
         }
         .tint(Palette.accent)
         .onChange(of: appearance, initial: true) { _, choice in choice.apply() }

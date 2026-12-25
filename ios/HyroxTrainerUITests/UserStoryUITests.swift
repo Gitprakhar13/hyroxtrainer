@@ -107,6 +107,43 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Make It Mine"].exists)
     }
 
+    func testABuildCanBeMinimizedAndOpenedWhenReady() {
+        launch("slowBuild")
+        tab("Plan")
+        button("Make It Mine", timeout: 8).tap()
+        for step in 2...5 {
+            button("Continue").tap()
+            XCTAssertTrue(text("Step \(step) of 5").waitForExistence(timeout: 3))
+        }
+        button("Skip and Build").tap()
+        XCTAssertTrue(text("weeks to race day").waitForExistence(timeout: 5))
+        shoot("building-weeks")
+        XCTAssertTrue(text("8 runs, 8 stations").waitForExistence(timeout: 8))
+        shoot("building-race")
+        XCTAssertTrue(text("days a week").waitForExistence(timeout: 8))
+        shoot("building-days")
+        button("Minimize").tap()
+        // The rest of the app works while it builds.
+        let bar = app.buttons["planBuildBar"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        tab("Today")
+        XCTAssertTrue(buttonContaining("Building your plan").exists)
+        shoot("minimized-today")
+        XCTAssertTrue(buttonContaining("Your plan is ready").waitForExistence(timeout: 45))
+        shoot("ready-today")
+        buttonContaining("Your plan is ready").tap()
+        button("Start This Plan").tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 10))
+    }
+
+    /// Kept with the test results, to look at the screens.
+    private func shoot(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testClosingTheQuestionsKeepsTheAnswers() {
         launch("signedIn")
         tab("Plan")

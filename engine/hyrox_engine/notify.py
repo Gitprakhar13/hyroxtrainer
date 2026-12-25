@@ -10,6 +10,9 @@ tune:
 - At most one motivational message (great_work or streak) per local day.
 - A suggestion push waits 30 minutes (the athlete is usually still in the
   app when it appears) and is dropped if it was decided or has expired.
+- "Your plan is ready" goes out at once, quiet hours or not: the person
+  asked for the plan a minute ago. It is dropped if the plan was already
+  started or thrown away.
 - Each suggestion, weekly review and day is sent at most once.
 
 Sending uses APNs with a token key (.p8) from Secret Manager. Without the
@@ -139,6 +142,12 @@ def weekly_message(week: str, summary: str | None, suggestions: int, now: dateti
                    {"suggestions": suggestions}, now)
 
 
+def plan_ready_message(plan_id: str, weeks: int, now: datetime) -> Message:
+    return Message("plan_ready", f"plan:{plan_id}", "Your plan is ready",
+                   f"All {weeks} weeks are written. Take a look and start when you like.",
+                   {"plan_id": plan_id}, now)
+
+
 # --- Database: queueing -------------------------------------------------------
 
 def _timezone(cur, user_id) -> str | None:
@@ -156,7 +165,7 @@ def queue(cur, user_id, msg: Message) -> bool:
     tz = _timezone(cur, user_id)
     if tz is None:
         return False
-    send_after = outside_quiet_hours(msg.send_after, tz)
+    send_after = msg.send_after if msg.kind == "plan_ready" else outside_quiet_hours(msg.send_after, tz)
     if msg.kind in MOTIVATION_KINDS:
         day = local_day(send_after, tz)
         cur.execute(
@@ -267,9 +276,9 @@ def default_sender() -> "APNs | None":
     return _apns
 
 
-# Keys a push may carry to the app: which suggestion, or for social pushes
+# Keys a push may carry to the app: which suggestion or plan, or for social pushes
 # which screen and person or invite to open. Nothing else leaves the server.
-PAYLOAD_KEYS = {"suggestion_id", "screen", "user_id", "invite_id", "log_id"}
+PAYLOAD_KEYS = {"suggestion_id", "plan_id", "screen", "user_id", "invite_id", "log_id"}
 
 
 def payload(kind: str, title: str, body: str, data: dict) -> dict:
@@ -302,6 +311,13 @@ def send_due(conn, sender=_DEFAULT, limit: int = 50, now: datetime | None = None
                 row = cur.fetchone()
                 if not row or not row[0]:
                     cur.execute("update notify.messages set status = 'skipped', error = 'already decided' where id = %s",
+                                (mid,))
+                    continue
+            if kind == "plan_ready":
+                cur.execute("select status = 'draft' from plans.plans where id = %s", (data.get("plan_id"),))
+                row = cur.fetchone()
+                if not row or not row[0]:
+                    cur.execute("update notify.messages set status = 'skipped', error = 'already opened' where id = %s",
                                 (mid,))
                     continue
             cur.execute("select token, environment from notify.devices where user_id = %s", (user_id,))

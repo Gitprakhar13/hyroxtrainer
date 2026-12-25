@@ -17,6 +17,23 @@ public final class PlanStore {
         case failed(String)
     }
 
+    /// Where a build is, as far as the server says.
+    public enum BuildStage: Equatable, Sendable {
+        /// The answers are on their way to the server.
+        case sending
+        /// The server has them; the coach hasn't started.
+        case waiting
+        /// The coach is writing the plan.
+        case writing
+    }
+
+    /// A build under way or a draft not yet looked at, kept on the phone so
+    /// it is picked up again if the app is closed meanwhile.
+    struct PendingBuild: Codable, Equatable {
+        var jobId: UUID
+        var started: Date
+    }
+
     public private(set) var activePlan: PlanTree?
     public private(set) var today: Today?
     public private(set) var plans: [PlanSummary] = []
@@ -49,6 +66,12 @@ public final class PlanStore {
     @ObservationIgnored private var lastAnswers: IntakeAnswers?
     @ObservationIgnored private var waitingJob: UUID?
     public private(set) var buildStarted: Date?
+    public private(set) var buildStage: BuildStage = .sending
+    /// The key of answers the server may not have, so sending them again
+    /// after a dropped connection never builds two plans.
+    @ObservationIgnored private var unconfirmedKey: String?
+    /// How many failed checks in a row end a build (about 20 seconds).
+    private static let patience = 20
 
     public init(api: (any CoreAPI)?, cache: PlanCache = PlanCache()) {
         self.api = api
@@ -290,27 +313,36 @@ public final class PlanStore {
     // MARK: - Building a plan
 
     /// Send the intake, then poll the job until the draft is ready
-    /// (usually under a minute; Gemini plans can take longer).
+    /// (usually under a minute; Gemini plans can take longer). It carries on
+    /// when its page is closed, and `resumeBuild` picks it up after the app
+    /// was closed.
     /// Every way out ends in a draft or `.failed`, never an endless spinner:
     /// a dead or failed job fails at once, and a job still running at the
     /// deadline fails with Try Again, which keeps polling that same job
     /// instead of sending the answers a second time.
     public func build(_ answers: IntakeAnswers, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(150)) async {
+        await send(answers, key: UUID().uuidString, pollEvery: pollEvery, timeout: timeout)
+    }
+
+    private func send(_ answers: IntakeAnswers, key: String, pollEvery: Duration, timeout: Duration) async {
         guard let api else { generation = .failed(CoreAPIError.notConfigured.message); return }
         lastAnswers = answers
         waitingJob = nil
-        let id = UUID()
-        currentBuild = id
-        generation = .building
-        buildStarted = .now
+        unconfirmedKey = key
+        let id = begin(.sending, since: .now)
         do {
             let request = answers.request()
             // Injuries and limits are health data: record the consent first.
             if request.constraints != nil || request.athlete != nil {
                 try await api.grantConsent("health_data", policyVersion: "v1")
             }
-            let created = try await api.createPlan(request, idempotencyKey: UUID().uuidString)
-            waitingJob = created.jobId
+            let created = try await api.createPlan(request, idempotencyKey: key)
+            if currentBuild == id {
+                unconfirmedKey = nil
+                waitingJob = created.jobId
+                buildStage = .waiting
+                cache.save(PendingBuild(jobId: created.jobId, started: buildStarted ?? .now), "pending-build")
+            }
             await poll(created.jobId, build: id, api: api, pollEvery: pollEvery, timeout: timeout)
         } catch {
             guard currentBuild == id else { return }
@@ -318,23 +350,63 @@ public final class PlanStore {
         }
     }
 
+    private func begin(_ stage: BuildStage, since started: Date) -> UUID {
+        let id = UUID()
+        currentBuild = id
+        buildStage = stage
+        buildStarted = started
+        generation = .building
+        return id
+    }
+
     /// Try Again after a failed build: keep waiting on a job that was still
     /// running, else send the same answers again.
     public func retryBuild(pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(150)) async {
         guard let api else { return }
         if let job = waitingJob {
-            let id = UUID()
-            currentBuild = id
-            generation = .building
-            buildStarted = .now
+            let id = begin(.waiting, since: .now)
             await poll(job, build: id, api: api, pollEvery: pollEvery, timeout: timeout)
         } else if let answers = lastAnswers {
-            await build(answers, pollEvery: pollEvery, timeout: timeout)
+            await send(answers, key: unconfirmedKey ?? UUID().uuidString, pollEvery: pollEvery, timeout: timeout)
         }
+    }
+
+    /// The app was closed during a build, or before its draft was looked at:
+    /// carry on with it. Does nothing when there is none.
+    @discardableResult
+    public func resumeBuild(pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(150)) -> Task<Void, Never>? {
+        guard let api, generation == .idle, let saved = cache.load(PendingBuild.self, "pending-build") else { return nil }
+        lastAnswers = intakeDraft?.toSend
+        waitingJob = saved.jobId
+        let id = begin(.waiting, since: saved.started)
+        return Task { await poll(saved.jobId, build: id, api: api, pollEvery: pollEvery, timeout: timeout) }
+    }
+
+    /// The build is over: started, thrown away or failed for good.
+    private func forgetBuild() {
+        waitingJob = nil
+        unconfirmedKey = nil
+        cache.remove("pending-build")
+    }
+
+    /// The draft was started or deleted from My Plans: nothing left to show.
+    private func draftSettled(_ planId: UUID) {
+        guard case .ready(let draft) = generation, draft.id == planId else { return }
+        forgetBuild()
+        generation = .idle
     }
 
     /// Whether Try Again has something to retry.
     public var canRetryBuild: Bool { waitingJob != nil || lastAnswers != nil }
+
+    /// Building, ready to look at, or failed with something to retry.
+    public var isBuildUnderWay: Bool {
+        switch generation {
+        case .idle: false
+        case .building, .ready: true
+        case .failed: canRetryBuild
+        }
+    }
 
     private func poll(_ jobId: UUID, build id: UUID, api: any CoreAPI, pollEvery: Duration, timeout: Duration) async {
         // Closing the questions (discardDraft) ends this build: it stops
@@ -343,32 +415,69 @@ public final class PlanStore {
         // Wall-clock deadline, so time the app spent suspended counts too.
         let parts = timeout.components
         let deadline = Date.now.addingTimeInterval(Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
-        do {
-            while true {
-                if abandoned { return await archiveWhenDone(jobId, api: api) }
+        var misses = 0
+        while true {
+            if abandoned { return await archiveWhenDone(jobId, api: api) }
+            do {
                 let job = try await api.job(jobId)
+                misses = 0
                 if abandoned { return await archiveWhenDone(jobId, api: api, job: job) }
                 if job.isFinished {
-                    waitingJob = nil
                     guard job.succeeded, let planId = job.result?.planId else {
+                        forgetBuild()
                         generation = .failed("Your coach couldn't build this plan. Try again, or change an answer.")
                         return
                     }
                     let draft = try await api.plan(planId)
                     if abandoned { _ = try? await api.archive(plan: planId); return }
-                    generation = .ready(draft)
+                    waitingJob = nil
+                    if draft.status == .draft {
+                        generation = .ready(draft)
+                    } else {
+                        // Picked up again after it was started elsewhere.
+                        forgetBuild()
+                        generation = .idle
+                    }
                     return
                 }
+                buildStage = job.status == "running" ? .writing : .waiting
+                // Only after a real answer: a plan that got ready while the
+                // app was asleep is shown, however long that was.
                 if Date.now > deadline {
                     generation = .failed("Building your plan is taking longer than usual. Try again to keep waiting.")
                     return
                 }
-                try await Task.sleep(for: pollEvery)
+            } catch {
+                if abandoned { continue }
+                misses += 1
+                if Self.isGone(error) {
+                    forgetBuild()
+                    generation = .failed("Your coach couldn't build this plan. Try again, or change an answer.")
+                    return
+                }
+                guard Self.mayPass(error), misses < Self.patience else {
+                    generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
+                    return
+                }
             }
-        } catch {
-            guard !abandoned else { return }
-            generation = .failed((error as? CoreAPIError)?.message ?? error.localizedDescription)
+            try? await Task.sleep(for: pollEvery)
         }
+    }
+
+    /// A dropped connection (iOS cuts it when the app goes to the
+    /// background), a session still loading or a server hiccup.
+    private static func mayPass(_ error: any Error) -> Bool {
+        switch error as? CoreAPIError {
+        case .offline, .signedOut: true
+        case .server(let status, _, _): status == 429 || status >= 500
+        default: false
+        }
+    }
+
+    /// The server no longer has the job or its plan.
+    private static func isGone(_ error: any Error) -> Bool {
+        if case .server(status: 404, _, _) = error as? CoreAPIError { return true }
+        return false
     }
 
     /// Edit Answers after a failed build: back to the questions.
@@ -376,17 +485,8 @@ public final class PlanStore {
         guard case .failed = generation else { return }
         // A slow build that still lands later is archived, not shown.
         if let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
-        waitingJob = nil
+        forgetBuild()
         generation = .idle
-    }
-
-    /// Back to foreground: a build whose deadline passed while the app was
-    /// away fails now with Try Again instead of spinning.
-    public func checkStalledBuild(timeout: TimeInterval = 150) {
-        guard generation == .building, let started = buildStarted,
-              Date.now.timeIntervalSince(started) > timeout + 30 else { return }
-        currentBuild = nil
-        generation = .failed("Building your plan is taking longer than usual. Try again to keep waiting.")
     }
 
     /// An abandoned build: keep polling quietly (a little while) and archive
@@ -411,6 +511,7 @@ public final class PlanStore {
         do {
             setActive(try await api.accept(plan: draft.id))
             generation = .idle
+            forgetBuild()
             intakeDraft = nil
             cache.remove("intake-draft")
             await refresh()
@@ -429,7 +530,7 @@ public final class PlanStore {
         // While building, the polling loop archives the draft itself; after a
         // timed-out build nothing is polling, so archive that job here.
         if case .failed = generation, let job = waitingJob, let api { Task { await archiveWhenDone(job, api: api) } }
-        waitingJob = nil
+        forgetBuild()
         lastAnswers = nil
         if case .ready(let draft) = generation, let api {
             Task { _ = try? await api.archive(plan: draft.id) }
@@ -449,6 +550,7 @@ public final class PlanStore {
         guard let api else { return }
         do {
             setActive(plan.status == .draft ? try await api.accept(plan: plan.id) : try await api.activate(plan: plan.id))
+            draftSettled(plan.id)
             await refresh()
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
@@ -495,6 +597,7 @@ public final class PlanStore {
         plans.removeAll { $0.id == plan.id }
         do {
             try await api.delete(plan: plan.id)
+            draftSettled(plan.id)
             return true
         } catch {
             plans = before
@@ -585,6 +688,7 @@ public final class PlanStore {
         generation = .idle
         currentBuild = nil
         waitingJob = nil
+        unconfirmedKey = nil
         lastAnswers = nil
         pendingLogKeys = [:]
         skipReasons = [:]

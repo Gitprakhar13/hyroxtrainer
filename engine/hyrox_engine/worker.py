@@ -41,7 +41,7 @@ from .generator import GeneratedPlan, generate_plan
 from .prediction import reprice
 from .health_box import open_request, seal_request, seal_stored
 from .requests import parse_request
-from . import feedback_db
+from . import feedback_db, notify
 
 KINDS = ["plan.generate", "feedback.evaluate", "suggestion.apply", "plan.benchmark"]
 
@@ -276,6 +276,12 @@ def generate(conn, job: dict, personalizer=None) -> str:
         cur.execute("update ops.jobs set status = 'succeeded', result = %s::jsonb, last_error = null, "
                     "locked_by = null where id = %s",
                     (json.dumps({"plan_id": plan_id, "generator": plan.generator, "ai": ai}), job["id"]))
+    try:  # the plan is saved either way
+        with conn.transaction(), conn.cursor() as cur:
+            notify.queue(cur, job["user_id"],
+                         notify.plan_ready_message(plan_id, len(plan.weeks), datetime.now(timezone.utc)))
+    except Exception as exc:
+        log("ERROR", f"Queueing the plan push failed: {type(exc).__name__}: {exc}"[:300], job_id=str(job["id"]))
     return plan_id
 
 
@@ -341,11 +347,13 @@ def main(argv: list[str]) -> int:
         if "--once" in argv:
             feedback_db.schedule_weekly(conn)
             while run_once(conn, worker_id):
-                pass
+                _send_notifications(conn)
             _send_notifications(conn)
             return 0
         while True:
-            if not run_once(conn, worker_id):
+            if run_once(conn, worker_id):
+                _send_notifications(conn)
+            else:
                 feedback_db.schedule_weekly(conn)
                 _send_notifications(conn)
                 time.sleep(poll)
@@ -364,6 +372,8 @@ def drain(url: str, worker_id: str, budget_seconds: float = 150.0) -> int:
         feedback_db.schedule_weekly(conn)
         while time.monotonic() < deadline and run_once(conn, worker_id):
             done += 1
+            # Now, not after the next job: someone may be waiting for a plan.
+            _send_notifications(conn)
         _send_notifications(conn)
     return done
 
@@ -389,7 +399,6 @@ def _purge(conn) -> None:
 
 def _send_notifications(conn) -> None:
     """Coach pushes that are due (notify.py). Never fails the drain."""
-    from . import notify
     try:
         notify.send_due(conn)
     except Exception as exc:

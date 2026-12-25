@@ -9,7 +9,6 @@ import SwiftUI
 struct IntakeFlow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Saved on every change, so closing the questions keeps the answers.
     @State private var draft = IntakeDraft()
@@ -21,6 +20,7 @@ struct IntakeFlow: View {
     @State private var checkingAI = false
 
     private var step: Int { draft.step }
+    private var isBuilding: Bool { app.plans.generation == .building }
 
     private let titles = ["What are you training for?", "What's your goal?", "How often can you train?",
                           "About you", "Your last Hyrox"]
@@ -46,7 +46,11 @@ struct IntakeFlow: View {
                     case .idle, .failed:
                         questions
                     case .building:
-                        BuildingView(started: app.plans.buildStarted ?? .now)
+                        BuildingView(scenes: BuildScene.scenes(for: draft.toSend), stage: app.plans.buildStage,
+                                     started: app.plans.buildStarted ?? .now, onMinimize: { dismiss() })
+                            // Asked here, where the reason is on screen: a
+                            // notification says when the plan is ready.
+                            .task { await app.notifications.requestPermission() }
                     case .ready(let draft):
                         PlanPreviewView(plan: draft, onAccept: accept, onBack: { app.plans.discardDraft() })
                     }
@@ -60,7 +64,8 @@ struct IntakeFlow: View {
             .toolbar {
                 if !askToSave {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") {
+                        // Swiping down or Minimize leaves a build running.
+                        Button(isBuilding ? "Cancel" : "Close") {
                             app.plans.discardDraft()
                             dismiss()
                         }
@@ -69,7 +74,7 @@ struct IntakeFlow: View {
             }
             .navigationBarTitleDisplayModeInlineIfAvailable()
         }
-        .tint(Palette.accent)
+        .tint(isBuilding ? ScreenColor.plan.onTop : Palette.accent)
         .onAppear {
             guard let saved = app.plans.intakeDraft else { return }
             draft = saved
@@ -79,9 +84,6 @@ struct IntakeFlow: View {
         // Normally agreed to at sign-up. Without an answer, ask before the
         // training answers are sent: they may go to Google's AI.
         .sheet(isPresented: $askAI) { AIConsentSheet { build() } }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { app.plans.checkStalledBuild() }
-        }
     }
 
     // MARK: - Questions
@@ -482,34 +484,6 @@ private extension View {
 }
 
 // MARK: - Building
-
-private struct BuildingView: View {
-    var started: Date = .now
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spin = false
-
-    var body: some View {
-        VStack(spacing: Metrics.space5) {
-            Spacer()
-            LogoMark()
-                .frame(width: 96, height: 96)
-                .rotationEffect(.degrees(spin ? 360 : 0))
-                .animation(reduceMotion ? nil : .linear(duration: 2.4).repeatForever(autoreverses: false), value: spin)
-            Text("Building your plan").font(Typo.largeTitle)
-            TimelineView(.periodic(from: started, by: 5)) { context in
-                Text(context.date.timeIntervalSince(started) > 25
-                     ? "Your coach is still writing every session. Thanks for waiting."
-                     : "Setting your targets, phases and every session. This takes about two minutes.")
-                    .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
-                    .animation(Motion.smooth, value: context.date.timeIntervalSince(started) > 25)
-            }
-            Spacer()
-        }
-        .padding(Metrics.gutter)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { spin = true }
-    }
-}
 
 /// A build that failed or ran long: say so, and offer Try Again (which
 /// keeps waiting on a slow build) or going back to the answers.
