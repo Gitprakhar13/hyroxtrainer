@@ -53,6 +53,9 @@ public struct WorkoutPlan: Identifiable, Sendable {
         /// What the plan asked for, saved with the step's time.
         var dose = Dose()
 
+        /// The exercise in the catalog (MoveLibrary id), when it is one.
+        public var exerciseID: String? { dose.exerciseId }
+
         public var isBreak: Bool { kind != .work }
         /// Whether the step counts as doing its exercise (work, or the
         /// recovery written into it).

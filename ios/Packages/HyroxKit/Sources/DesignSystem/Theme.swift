@@ -36,6 +36,8 @@ public enum Palette {
     // Hero: the one electric blue card per screen.
     public static let hero = Color(hex: 0x2F3CF4)
     public static let heroDeep = Color(hex: 0x1F2BD1)
+    /// The fill that rises behind the live workout (white on it is 5:1).
+    public static let heroRise = Color(hex: 0x4452F5)
     public static let onHero = Color.white
     /// Units and details on hero (4.7:1).
     public static let onHeroSecondary = Color(hex: 0xD0D4FD)
@@ -239,6 +241,10 @@ public enum Metrics {
     public static let iconTile: CGFloat = 34
     /// A moving figure on an exercise row.
     public static let figure: CGFloat = 48
+    /// The figure on the live workout screen.
+    public static let figureLarge: CGFloat = 104
+    /// Back, Pause and Next in a workout: big enough for tired hands.
+    public static let workoutButton: CGFloat = 56
     public static let hitTarget: CGFloat = 44
 }
 
@@ -257,6 +263,8 @@ public enum Motion {
     public static let roll = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.7)
     /// Timers: a linear fill over each second.
     public static let tick = Animation.linear(duration: 1)
+    /// Holding Finish, while it fills.
+    public static let hold = Animation.linear(duration: 0.8)
     public static let reduced = Animation.easeOut(duration: 0.2)
     /// Row stagger.
     public static let stagger: Double = 0.04

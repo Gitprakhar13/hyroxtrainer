@@ -4,11 +4,12 @@ import SwiftUI
 import WorkoutActivity
 import WorkoutCore
 
-/// The live workout (V4): one step at a time on a gradient (each rep, each
-/// recovery and the rests between exercises), a ring that fills over the
-/// step's planned time, what's up next, Back, Pause and Next. Timed steps move on
-/// by themselves at 0. Finish opens a summary that saves the log. The same
-/// clock shows on the lock screen and in the Dynamic Island (WorkoutRun).
+/// The live workout: one step at a time on electric blue (each rep, each
+/// recovery and the rests between exercises). A lighter blue rises up the
+/// whole screen over the step's planned time. The moving figure, one big
+/// number, what's up next, Back, Pause and Next. Timed steps move on by
+/// themselves at 0. Holding Finish opens a summary that saves the log. The
+/// same clock shows on the lock screen and in the Dynamic Island (WorkoutRun).
 struct WorkoutView: View {
     let plan: WorkoutPlan
     var onClose: () -> Void
@@ -63,7 +64,7 @@ struct WorkoutView: View {
                     }
                     .accessibilityLabel("End workout")
                     Spacer()
-                    Text(plan.title).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
+                    Text(plan.title).font(Typo.subhead).lineLimit(1)
                     Spacer()
                     Text(Self.clock(elapsed(at: context.date)))
                         .font(Typo.subheadStrong).monospacedDigit()
@@ -71,19 +72,13 @@ struct WorkoutView: View {
                         .accessibilityLabel("Elapsed time")
                 }
 
-                HStack(spacing: Metrics.space1) {
-                    ForEach(plan.parts.indices, id: \.self) { i in
-                        PartBar(fill: fill(ofPart: i, at: context.date), isCurrent: i == step.part)
-                    }
-                }
+                TrackLine(plan.track { fill(ofPart: $0, at: context.date) }, current: step.part)
                 .animation(Motion.smooth, value: current)
-                .padding(.top, Metrics.space4)
+                .padding(.top, Metrics.space3)
                 .accessibilityHidden(true)
 
                 Spacer(minLength: 12)
-                BlockFace(step: step, progress: progress(of: step, at: context.date),
-                          remaining: remaining(of: step, at: context.date),
-                          spent: run.spent(at: context.date))
+                StepFace(step: step, remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date))
                     .sensoryFeedback(.impact(weight: .light), trigger: countdownTick(of: step, at: context.date)) { _, new in
                         new > 0
                     }
@@ -94,7 +89,7 @@ struct WorkoutView: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: Metrics.space3) {
-                    Text("Up next").font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
+                    Text("Up next").font(Typo.caption)
                     Text(current + 1 < plan.steps.count ? Self.upNext(plan.steps[current + 1]) : "Finish and log")
                         .font(Typo.subheadStrong).lineLimit(1)
                     Spacer(minLength: 0)
@@ -102,13 +97,13 @@ struct WorkoutView: View {
                 .padding(.horizontal, Metrics.space4)
                 .padding(.vertical, Metrics.space3)
                 .background(Palette.onHeroFill, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                .padding(.bottom, Metrics.space5)
+                .padding(.bottom, Metrics.space4)
 
                 HStack(spacing: Metrics.space3) {
                     Button(action: goBack) {
                         Image(systemName: "arrow.left")
                             .font(Typo.title)
-                            .frame(width: 64, height: 64)
+                            .frame(width: Metrics.workoutButton, height: Metrics.workoutButton)
                             .background(Palette.onHeroFill, in: Circle())
                     }
                     .accessibilityLabel("Previous step")
@@ -117,19 +112,23 @@ struct WorkoutView: View {
                     Button(action: togglePause) {
                         Image(systemName: run.isPaused ? "play.fill" : "pause.fill")
                             .font(Typo.title)
-                            .frame(width: 64, height: 64)
+                            .frame(width: Metrics.workoutButton, height: Metrics.workoutButton)
                             .background(Palette.onHeroFill, in: Circle())
                     }
                     .accessibilityLabel(run.isPaused ? "Resume" : "Pause")
-                    Button(action: advance) {
-                        HStack(spacing: Metrics.space2) {
-                            Text(nextLabel(step)).lineLimit(1)
-                            Image(systemName: isLast ? "checkmark" : "arrow.right").font(Typo.headline)
+                    if isLast {
+                        HoldButton("Hold to Finish", spoken: "Finish", action: advance)
+                    } else {
+                        Button(action: advance) {
+                            HStack(spacing: Metrics.space2) {
+                                Text(nextLabel(step)).lineLimit(1)
+                                Image(systemName: "arrow.right")
+                            }
+                            .font(Typo.headline)
+                            .foregroundStyle(Palette.hero)
+                            .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
+                            .background(Palette.onHero, in: Capsule())
                         }
-                        .font(Typo.headline)
-                        .foregroundStyle(Palette.hero)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(Palette.onHero, in: Capsule())
                     }
                 }
             }
@@ -137,7 +136,7 @@ struct WorkoutView: View {
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space2)
             .padding(.bottom, Metrics.space5)
-            .background(background(for: step).ignoresSafeArea())
+            .background { RisingFill(progress: progress(of: step, at: context.date), step: step.id).ignoresSafeArea() }
             .animation(Motion.smooth, value: current)
             .onChange(of: context.date) { _, now in catchUp(to: now) }
         }
@@ -154,7 +153,6 @@ struct WorkoutView: View {
     private var isLast: Bool { run.isLast }
 
     private func nextLabel(_ step: WorkoutPlan.Step) -> String {
-        if isLast { return "Finish" }
         if step.kind == .changeover { return "Go" }
         if step.isBreak { return "Skip rest" }
         return step.seconds == nil ? "Done" : "Next"
@@ -224,79 +222,136 @@ struct WorkoutView: View {
 
     private func remaining(of step: WorkoutPlan.Step, at date: Date) -> TimeInterval? { run.remaining(of: step, at: date) }
 
-    /// The whole screen is the hero: electric blue while you work, the deep
-    /// blue during rests.
-    private func background(for step: WorkoutPlan.Step) -> Color {
-        step.isBreak ? Palette.heroDeep : Palette.hero
-    }
-
     static func clock(_ seconds: TimeInterval) -> String {
         WorkoutActivityAttributes.clock(seconds)
     }
 }
 
-/// One exercise's segment of the top bar, filling as its reps go by.
-private struct PartBar: View {
-    let fill: Double
-    let isCurrent: Bool
+/// The lighter blue that rises behind a step as its time goes by.
+private struct RisingFill: View {
+    let progress: Double
+    /// A new step starts from the bottom again.
+    let step: Int
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(isCurrent ? Palette.onHeroFill : Palette.heroDeep)
-                Capsule().fill(.white).frame(width: geo.size.width * fill)
-                    .animation(Motion.tick, value: fill)
-            }
+            Palette.heroDeep
+                .overlay(alignment: .bottom) {
+                    Palette.heroRise.frame(height: geo.size.height * progress)
+                        .animation(Motion.tick, value: progress)
+                        .id(step)
+                        .transition(.opacity)
+                }
         }
-        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 
-/// The current step: tag, a ring filling over its planned time, and what to do.
-private struct BlockFace: View {
+/// The current step: the figure doing it, its name, the big number and one
+/// line on how.
+private struct StepFace: View {
     let step: WorkoutPlan.Step
-    let progress: Double
     let remaining: TimeInterval?
     let spent: TimeInterval
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 76
 
     /// A changeover counts up; other steps count down or show their amount.
     private var isChangeover: Bool { step.kind == .changeover }
+    private var number: String {
+        isChangeover ? WorkoutView.clock(spent) : remaining.map(WorkoutView.clock) ?? step.amount ?? "Go"
+    }
 
     var body: some View {
-        VStack(spacing: Metrics.space5) {
-            Text(step.tag)
-                .font(Typo.subhead)
-                .padding(.horizontal, Metrics.space4).frame(minHeight: 30)
-                .background(Palette.onHeroFill, in: Capsule())
-            ZStack {
-                Circle().stroke(Palette.onHeroFill, lineWidth: 14)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(Motion.tick, value: progress)
-                VStack(spacing: 2) {
-                    HeroNumber(isChangeover ? WorkoutView.clock(spent) : remaining.map(WorkoutView.clock) ?? step.amount ?? "Go")
-                    Text(isChangeover ? "so far" : remaining != nil ? "left" : step.amountCaption ?? "at your pace")
-                        .font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                }
-                .padding(.horizontal, Metrics.space6)
+        VStack(spacing: Metrics.space3) {
+            if let figure = MoveFigure(step.isBreak ? nil : step.moveID ?? step.exerciseID, size: Metrics.figureLarge,
+                                       color: Palette.hero, ground: .white) {
+                figure
+                    .background(.white, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+                    // White in both themes, so the kit stays dark ink.
+                    .environment(\.colorScheme, .light)
             }
-            .frame(width: 230, height: 230)
-            .accessibilityElement(children: .combine)
-            VStack(spacing: Metrics.space2) {
+            VStack(spacing: Metrics.space1) {
+                Text(step.tag).font(Typo.subhead)
                 Text(step.title).font(Typo.largeTitle)
-                if !step.detail.isEmpty {
-                    Text(step.detail).font(Typo.body).foregroundStyle(Palette.onHeroSecondary)
-                }
+                if !step.detail.isEmpty { Text(step.detail).font(Typo.body) }
             }
-            .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                Text(number)
+                    .font(.system(size: numberSize, weight: .bold)) // fixed art: read from the floor, at arm's length
+                    .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .contentTransition(.numericText())
+                Text(isChangeover ? "so far" : remaining != nil ? "left" : step.amountCaption ?? "at your pace").font(Typo.body)
+            }
+            .accessibilityElement(children: .combine)
+            if !step.isBreak, step.moveID == nil, let how = MoveLibrary.entry(step.exerciseID)?.summary {
+                Text(how).font(Typo.subhead)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Finish can't be undone by a stray tap: hold it while it fills, under a
+/// second. VoiceOver and Switch Control finish with one press.
+private struct HoldButton: View {
+    static let seconds = 0.8
+    let title: String
+    let spoken: String
+    let action: () -> Void
+    @State private var holding = false
+    @State private var done = 0
+
+    init(_ title: String, spoken: String, action: @escaping () -> Void) {
+        self.title = title
+        self.spoken = spoken
+        self.action = action
+    }
+
+    var body: some View {
+        Text(title)
+            .font(Typo.headline)
+            .foregroundStyle(Palette.hero)
+            .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
+            .background {
+                GeometryReader { geo in
+                    Palette.onHero
+                        .overlay(alignment: .leading) {
+                            Palette.heroRise.opacity(0.35)
+                                .frame(width: holding ? geo.size.width : 0)
+                                .animation(holding ? Motion.hold : Motion.snappy, value: holding)
+                        }
+                }
+                .clipShape(Capsule())
+            }
+            .scaleEffect(holding ? 0.98 : 1)
+            .animation(Motion.snappy, value: holding)
+            .contentShape(Capsule())
+            .onLongPressGesture(minimumDuration: Self.seconds, maximumDistance: 60) {
+                done += 1
+                action()
+            } onPressingChanged: { holding = $0 }
+            .sensoryFeedback(.impact(weight: .heavy), trigger: done)
+            .accessibilityElement()
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}
+
+private extension WorkoutPlan {
+    /// The session as a track: runs are thin, everything else is thick.
+    func track(_ fill: (Int) -> Double) -> [TrackPart] {
+        parts.indices.map { i in
+            TrackPart(isRun: steps.contains { $0.part == i && $0.exerciseID == "run" }, fill: fill(i))
         }
     }
 }
 
-/// "Workout done!": a burst, stat tiles, how it felt, an optional pain
-/// flag, and Save Workout (which logs it and returns to Today).
+/// Done: the whole screen is electric blue. The track closes part by part,
+/// the time lands in the middle, three facts sit under it. Then how it felt,
+/// an optional pain flag, and Save Workout (which logs it).
 private struct WorkoutSummary: View {
     let plan: WorkoutPlan
     let minutes: Int
@@ -310,53 +365,40 @@ private struct WorkoutSummary: View {
     @State private var feel = Feel.justRight
     @State private var pain = false
     @State private var saving = false
-    @State private var shown = false
+    @State private var landed = false
     @State private var saved = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Swipeable hero cards: the workout, then this week and any
-            // milestone. Numbers roll in as each card settles. No confetti.
-            TabView {
-                ForEach(cards) { card in
-                    ShareCard(card: card)
-                        .padding(.horizontal, Metrics.gutter)
-                        .padding(.bottom, Metrics.space8)
+        VStack(spacing: Metrics.space4) {
+            HStack {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(Typo.subhead)
+                Spacer()
+                ShareLink(item: shareImage, preview: SharePreview("My workout", image: shareImage)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .font(Typo.subheadStrong)
+                        .padding(.horizontal, Metrics.space4)
+                        .frame(minHeight: Metrics.smallButtonHeight)
+                        .foregroundStyle(Palette.hero)
+                        .background(Palette.onHero, in: Capsule())
+                        .contentShape(Rectangle().inset(by: -Metrics.space1))
                 }
             }
-            .tabViewStyleIfAvailable()
-            .frame(height: 380)
-            .padding(.top, Metrics.space6)
-
-            ShareLink(item: shareImage, preview: SharePreview("My workout", image: shareImage)) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.secondary)
             .padding(.top, Metrics.space2)
 
-            Card {
-                VStack(alignment: .leading, spacing: Metrics.space3) {
-                    Text("How did it feel?").font(Typo.headline)
-                    FeelPicker(feel: $feel)
-                    Button(pain ? "Pain noted. Your check-in will suggest easing off." : "Something hurt? Tell us") {
-                        pain.toggle()
-                    }
+            Spacer(minLength: 0)
+            FinishPoster(poster: poster, drawn: landed)
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: Metrics.space2) {
+                Text("How did it feel?").font(Typo.headline)
+                FeelPicker(feel: $feel)
+                Button(pain ? "Pain noted. Your check-in will suggest easing off." : "Something hurt? Tell us") { pain.toggle() }
                     .font(Typo.subhead)
                     .foregroundStyle(Palette.accentText)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: Metrics.hitTarget)
+                if let message = app.plans.errorMessage, saving == false, saved == 0, plan.session != nil {
+                    Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                 }
-            }
-            .padding(.top, Metrics.space4)
-            .riseIn(delay: 0.3)
-
-            if let message = app.plans.errorMessage, saving == false, saved == 0, plan.session != nil {
-                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
-                    .padding(.top, Metrics.space2)
-            }
-
-            Spacer()
-
-            VStack(spacing: Metrics.space1) {
                 Button(action: save) {
                     if saving { ProgressView().tint(Palette.onAccent) } else { Text(plan.session == nil ? "Done" : "Save Workout") }
                 }
@@ -364,46 +406,39 @@ private struct WorkoutSummary: View {
                 .disabled(saving)
                 if plan.session == nil {
                     Text("This is the sample plan. Tap Make It Mine to save your workouts.")
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        .frame(maxWidth: .infinity)
                 }
             }
+            .padding(Metrics.space4)
+            .foregroundStyle(Palette.textPrimary)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         }
-        .padding(.horizontal, Metrics.space5)
-        .padding(.bottom, Metrics.space5)
-        .foregroundStyle(Palette.textPrimary)
-        .background(Palette.background.ignoresSafeArea())
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.bottom, Metrics.space3)
+        .foregroundStyle(Palette.onHero)
+        .background(Palette.hero.ignoresSafeArea())
         .sensoryFeedback(.success, trigger: saved)
-        .sensoryFeedback(.success, trigger: shown)
-        .onAppear { shown = true }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
+        .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { landed = true } }
     }
 
     /// Ended before the last exercise: said so, and saved as part of it.
     private var isPartial: Bool { partsDone < plan.parts.count }
 
-    /// The cards to swipe through.
-    private var cards: [ShareCard.Model] {
-        let onPlan = !isPartial && minutes <= plan.targetMinutes + 5
-        let over = minutes > plan.targetMinutes + 5
-        var out = [ShareCard.Model(
-            id: "workout", chip: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)), word: isPartial ? "PART DONE" : "DONE",
-            number: "\(minutes)", unit: minutes == 1 ? "minute" : "minutes", detail: plan.title,
-            stats: [(isPartial ? "\(partsDone) of \(plan.parts.count)" : "\(plan.parts.count)",
-                     plan.parts.count == 1 ? "exercise" : "exercises"),
-                    over ? ("+\(minutes - plan.targetMinutes)", "minutes over plan")
-                         : (onPlan ? "On plan" : "\(plan.targetMinutes)", onPlan ? "\(plan.targetMinutes) minutes planned" : "minutes planned")])]
-        if let week = weekLine {
-            out.append(ShareCard.Model(id: "week", chip: "This week", word: week.done >= week.due ? "WEEK DONE" : "KEEP GOING",
-                                       number: "\(week.done)", unit: "of \(week.due) sessions",
-                                       detail: week.done >= week.due ? "Every session this week. That's how race day gets easier."
-                                                                     : "\(week.due - week.done) to go this week.",
-                                       stats: []))
-        }
+    private var poster: FinishPoster.Model {
+        let over = minutes - plan.targetMinutes
+        var facts = [(isPartial ? "\(partsDone) of \(plan.parts.count)" : "\(plan.parts.count)", plan.parts.count == 1 ? "exercise" : "exercises")]
+        facts.append(over > 5 ? ("+\(over)", "minutes over plan") : ("\(plan.targetMinutes)", "minutes planned"))
+        if let week = weekLine { facts.append(("\(week.done) of \(week.due)", "this week")) }
+        return FinishPoster.Model(word: isPartial ? "PART DONE" : "DONE", minutes: minutes, title: plan.title,
+                                  track: plan.track { $0 < partsDone ? 1 : 0 }, facts: facts, milestone: milestone)
+    }
+
+    /// Every so often the number of sessions is worth a line.
+    private var milestone: String? {
         let total = app.plans.history.count + (plan.session == nil ? 0 : 1)
-        if [10, 25, 50, 75, 100, 150, 200, 250, 300].contains(total) {
-            out.append(ShareCard.Model(id: "milestone", chip: "Milestone", word: "\(total) CLUB",
-                                       number: "\(total)", unit: "sessions", detail: "That's a habit now.", stats: []))
-        }
-        return out
+        return [10, 25, 50, 75, 100, 150, 200, 250, 300].contains(total) ? "That was session number \(total)." : nil
     }
 
     /// This week's sessions done (counting this one) and due, when there's a plan.
@@ -415,10 +450,11 @@ private struct WorkoutSummary: View {
         return due.isEmpty ? nil : (done, due.count)
     }
 
-    /// The workout card as a picture, for Share.
+    /// The finish as a poster, for Share.
     @MainActor
     private var shareImage: Image {
-        let renderer = ImageRenderer(content: ShareCard(card: cards[0], animated: false).frame(width: 360))
+        let renderer = ImageRenderer(content: FinishPoster(poster: poster, drawn: true, animated: false)
+            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(Palette.hero))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
         return Image(systemName: "photo")
@@ -445,69 +481,54 @@ private struct WorkoutSummary: View {
     return WorkoutView(plan: WorkoutPlan(sample: SamplePlan.racer().today)) {}.environment(app)
 }
 
-/// One swipeable finish card (design system: the step-counter share card):
-/// an outlined word behind, a chip, one huge rolling number, its unit, a line,
-/// and up to two small stats.
-struct ShareCard: View {
-    struct Model: Identifiable {
-        var id: String
-        var chip: String
+/// The finish: an outlined word, the track closing around the time, and up to
+/// three facts. Also the picture you share.
+struct FinishPoster: View {
+    struct Model {
         var word: String
-        var number: String
-        var unit: String
-        var detail: String
-        var stats: [(String, String)]
+        var minutes: Int
+        var title: String
+        var track: [TrackPart]
+        var facts: [(String, String)]
+        var milestone: String?
     }
 
-    let card: Model
+    let poster: Model
+    let drawn: Bool
     var animated = true
-    @State private var settled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HeroCard(padding: Metrics.space6) {
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                HeroChip(card.chip)
-                Text(card.word)
-                    .font(.system(size: 64, weight: .bold)) // fixed art: texture, not information
-                    .foregroundStyle(Palette.onHero.opacity(0.14))
-                    .lineLimit(2).minimumScaleFactor(0.5)
-                    .offset(y: settled || !animated || reduceMotion ? 0 : 12)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                if animated { HeroNumber(card.number) } else {
-                    Text(card.number).font(.system(size: 48, weight: .semibold)).monospacedDigit() // fixed art: share image
+        VStack(spacing: Metrics.space4) {
+            OutlinedWord(poster.word)
+            TrackRing(poster.track, drawn: drawn, animated: animated) {
+                VStack(spacing: 0) {
+                    Text("\(poster.minutes)")
+                        .font(.system(size: 60, weight: .bold)) // fixed art: the share poster
+                        .monospacedDigit()
+                    Text(poster.minutes == 1 ? "minute" : "minutes").font(Typo.subhead)
                 }
-                Text(card.unit).font(Typo.body)
-                Text(card.detail).font(Typo.subhead).foregroundStyle(Palette.onHeroSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !card.stats.isEmpty {
-                    HStack(spacing: Metrics.space6) {
-                        ForEach(card.stats.indices, id: \.self) { i in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(card.stats[i].0).font(Typo.title).monospacedDigit()
-                                Text(card.stats[i].1).font(Typo.caption).foregroundStyle(Palette.onHeroSecondary)
-                            }
-                        }
+                // The number lands with one heavy tap of the phone.
+                .scaleEffect(drawn || reduceMotion ? 1 : 1.5)
+                .opacity(drawn ? 1 : 0)
+                .accessibilityElement(children: .combine)
+            }
+            .frame(width: 190, height: 190)
+            VStack(spacing: Metrics.space1) {
+                Text(poster.title).font(Typo.title)
+                if let milestone = poster.milestone { Text(milestone).font(Typo.subhead) }
+            }
+            .multilineTextAlignment(.center)
+            HStack(alignment: .top, spacing: Metrics.space2) {
+                ForEach(poster.facts.indices, id: \.self) { i in
+                    VStack(spacing: 2) {
+                        Text(poster.facts[i].0).font(Typo.title).monospacedDigit()
+                        Text(poster.facts[i].1).font(Typo.caption).multilineTextAlignment(.center)
                     }
-                    .padding(.top, Metrics.space1)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         }
-        .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { settled = true } }
-    }
-}
-
-extension View {
-    /// Paged, with dots, where the platform has it.
-    @ViewBuilder
-    func tabViewStyleIfAvailable() -> some View {
-        #if os(iOS)
-        tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-        #else
-        self
-        #endif
     }
 }
