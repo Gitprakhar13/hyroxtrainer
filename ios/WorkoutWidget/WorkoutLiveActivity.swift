@@ -12,10 +12,13 @@ import WorkoutActivity
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
+            // Picked in the app, which runs apart from the lock screen.
+            let _ = ColorTheme.follow(context.state.theme)
             LockScreenView(state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Palette.hero)
                 .activitySystemActionForegroundColor(Palette.onHero)
         } dynamicIsland: { context in
+            let _ = ColorTheme.follow(context.state.theme)
             let state = context.state
             let stale = context.isStale
             return DynamicIsland {
@@ -32,7 +35,7 @@ struct WorkoutLiveActivity: Widget {
                 }
             } compactLeading: {
                 Text(state.isFinished ? "Done" : state.shortName).font(Typo.caption).lineLimit(1)
-                    .foregroundStyle(WorkoutColors.island)
+                    .foregroundStyle(Palette.island)
                     .frame(maxWidth: 72)
             } compactTrailing: {
                 if state.isFinished {
@@ -49,7 +52,7 @@ struct WorkoutLiveActivity: Widget {
                     StepNumber(state: state, isStale: stale).font(Typo.caption)
                 }
             }
-            .keylineTint(WorkoutColors.island)
+            .keylineTint(Palette.island)
         }
     }
 }
@@ -66,7 +69,7 @@ private struct LockScreenView: View {
         .padding(.horizontal, Metrics.space4)
         .padding(.vertical, Metrics.space3)
         // On an always-on screen the card goes dark and the words stay.
-        .background { if isDimmed { Color.black } else { ScreenColor.blue.top } }
+        .background { if isDimmed { Color.black } else { ScreenColor.main.top } }
     }
 }
 
@@ -174,7 +177,7 @@ private struct StepButton: View {
 
     private func label(_ text: String) -> some View {
         Text(text).font(Typo.headline).lineLimit(1)
-            .foregroundStyle(Palette.hero)
+            .foregroundStyle(Palette.onHeroLabel)
             .frame(width: 124, height: Metrics.buttonHeight)
             .background(Palette.onHero, in: Capsule())
     }
@@ -239,11 +242,6 @@ private struct StepBar: View {
         .tint(Palette.onHero)
         .labelsHidden()
     }
-}
-
-/// The Dynamic Island is always black, so its accent is the lighter blue.
-enum WorkoutColors {
-    static let island = Color(hex: 0xAAB0FF)
 }
 
 private extension WorkoutActivityAttributes.ContentState {

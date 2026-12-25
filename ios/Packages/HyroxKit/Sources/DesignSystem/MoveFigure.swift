@@ -83,7 +83,7 @@ public struct MoveFigure: View {
         self.init(moveID, size: size, color: color, optionalGround: ground, isStill: false)
     }
 
-    /// White on the live workout's blend. `isStill` is one telling moment,
+    /// White, or ink on a light theme, on the live workout's blend. `isStill` is one telling moment,
     /// for the lock screen, where iOS plays no animation.
     public init?(onHero moveID: String?, size: CGFloat, isStill: Bool = false) {
         self.init(moveID, size: size, color: Palette.onHero, optionalGround: nil, isStill: isStill)

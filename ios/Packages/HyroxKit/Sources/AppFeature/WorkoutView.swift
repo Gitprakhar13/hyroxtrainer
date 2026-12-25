@@ -119,14 +119,14 @@ struct WorkoutView: View {
                         Button(action: advance) {
                             Text(words.action).lineLimit(1)
                                 .font(Typo.title)
-                                .foregroundStyle(Palette.hero)
+                                .foregroundStyle(Palette.onHeroLabel)
                                 .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
                                 .background(Palette.onHero, in: Capsule())
                         }
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.onHero)
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space2)
             .padding(.bottom, Metrics.space5)
@@ -244,7 +244,7 @@ private struct SceneBackground: View {
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
                     // Slides up whole, so its soft edge stays soft from the first second.
-                    ScreenColor.blue.top
+                    ScreenColor.main.top
                         .frame(height: geo.size.height + Self.soft)
                         .mask {
                             VStack(spacing: 0) {
@@ -258,9 +258,9 @@ private struct SceneBackground: View {
                         .transition(.opacity)
                 }
                 .overlay(alignment: .top) {
-                    ScreenColor.blue.top
+                    ScreenColor.main.top
                         .overlay {
-                            RadialGradient(colors: [Palette.onHero.opacity(0.3), Palette.onHero.opacity(0)],
+                            RadialGradient(colors: [.white.opacity(0.3), .white.opacity(0)],
                                            center: .center, startRadius: 0, endRadius: geo.size.width * 0.55)
                         }
                         .frame(height: geo.size.height * 0.6)
@@ -427,7 +427,7 @@ private struct HoldButton: View {
     var body: some View {
         Text(title)
             .font(Typo.headline)
-            .foregroundStyle(Palette.hero)
+            .foregroundStyle(Palette.onHeroLabel)
             .frame(maxWidth: .infinity, minHeight: Metrics.workoutButton)
             .background {
                 GeometryReader { geo in
@@ -464,7 +464,7 @@ private extension WorkoutPlan {
     }
 }
 
-/// Done: the whole screen is electric blue. The track closes part by part,
+/// Done: the whole screen is in the main colour. The track closes part by part,
 /// the time lands in the middle, three facts sit under it. Then how it felt,
 /// an optional pain flag, and Save Workout (which logs it).
 private struct WorkoutSummary: View {
@@ -493,7 +493,7 @@ private struct WorkoutSummary: View {
                         .font(Typo.subheadStrong)
                         .padding(.horizontal, Metrics.space4)
                         .frame(minHeight: Metrics.smallButtonHeight)
-                        .foregroundStyle(Palette.hero)
+                        .foregroundStyle(Palette.onHeroLabel)
                         .background(Palette.onHero, in: Capsule())
                         .contentShape(Rectangle().inset(by: -Metrics.space1))
                 }
@@ -521,7 +521,7 @@ private struct WorkoutSummary: View {
                     Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
                 }
                 Button(action: save) {
-                    if saving { ProgressView().tint(Palette.onAccent) } else { Text(plan.session == nil ? "Done" : "Save Workout") }
+                    if saving { ProgressView() } else { Text(plan.session == nil ? "Done" : "Save Workout") }
                 }
                 .buttonStyle(.primary)
                 .disabled(saving)
@@ -538,7 +538,7 @@ private struct WorkoutSummary: View {
         .padding(.horizontal, Metrics.gutter)
         .padding(.bottom, Metrics.space3)
         .foregroundStyle(Palette.onHero)
-        .background(ScreenColor.blue.top, ignoresSafeAreaEdges: .all)
+        .background(ScreenColor.main.top, ignoresSafeAreaEdges: .all)
         .sensoryFeedback(.success, trigger: saved)
         .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
         .onAppear { withAnimation(reduceMotion ? Motion.reduced : Motion.bouncy) { landed = true } }
@@ -577,7 +577,7 @@ private struct WorkoutSummary: View {
     @MainActor
     private var shareImage: Image {
         let renderer = ImageRenderer(content: FinishPoster(poster: poster, drawn: true, animated: false)
-            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(ScreenColor.blue.top))
+            .padding(Metrics.space8).frame(width: 360, height: 450).foregroundStyle(Palette.onHero).background(ScreenColor.main.top))
         renderer.scale = 3
         if let cg = renderer.cgImage { return Image(decorative: cg, scale: 3) }
         return Image(systemName: "photo")

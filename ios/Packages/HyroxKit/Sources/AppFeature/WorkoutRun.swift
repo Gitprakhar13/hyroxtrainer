@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import HyroxCore
 import Observation
@@ -208,7 +209,8 @@ final class WorkoutRun {
                      elapsedFrom: clock.startedAt.addingTimeInterval(clock.pausedTotal), pausedAt: clock.pausedAt,
                      canPause: step.kind == .work && step.seconds != nil && !isLast,
                      upNext: isLast ? nil : WorkoutView.upNext(plan.steps[current + 1]),
-                     isLast: isLast, isFinished: finishRequested, look: Self.look(of: step))
+                     isLast: isLast, isFinished: finishRequested, look: Self.look(of: step),
+                     theme: ColorTheme.current.rawValue)
     }
 
     /// A buzz at the end of each timed step while the phone is locked,

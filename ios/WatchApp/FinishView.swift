@@ -64,7 +64,7 @@ struct FinishView: View {
                     isSaving = true
                     Task { await live.save(rpe: feels[feel].1, hurt: hurt) }
                 } label: {
-                    if isSaving { ProgressView().tint(Palette.hero) } else { Text("Save Workout") }
+                    if isSaving { ProgressView().tint(Palette.onHeroLabel) } else { Text("Save Workout") }
                 }
                 .buttonStyle(.onHero)
                 .handGestureShortcut(.primaryAction)

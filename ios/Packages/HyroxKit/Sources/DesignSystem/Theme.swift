@@ -10,7 +10,8 @@ import AppKit
 /// - action: `accent`
 /// - each tab: `ScreenColor`, on its top and on what you tap
 /// - state: `success` (with a check), `danger` (with an icon)
-/// - the live workout and sign-up: `hero`, electric blue in both themes.
+/// - the live workout and sign-up: `hero`, the same in light and dark.
+/// The person picks the colours (`ColorTheme`); state never follows them.
 public enum Palette {
     // Ground and ink
     public static let background = Color(light: 0xFFFFFF, dark: 0x000000)
@@ -26,22 +27,28 @@ public enum Palette {
     public static let fill = Color(light: 0xE8ECF2, dark: 0x2C2C2E)
     public static let separator = Color(light: 0xD1D1D6, dark: 0x38383A)
 
-    // Action (blue). Also the Run colour.
-    public static let accent = Color(light: 0x2F3CF4, dark: 0x5262FF)
-    public static let onAccent = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
-    public static let accentText = Color(light: 0x2430DB, dark: 0x8E99FF)
-    public static let blueTint = Color(light: 0xE8EAFF, dark: 0x171C52)
+    // Action, in the theme's main colour. Follows `ColorTheme`.
+    public static var accent: Color { ScreenColor.main.accent }
+    public static let onAccent = Color.white
+    public static var accentText: Color { ScreenColor.main.text }
+    public static var accentTint: Color { ScreenColor.main.tint }
 
-    // Hero: the one electric blue card per screen.
-    public static let hero = Color(hex: 0x2F3CF4)
-    public static let heroDeep = Color(hex: 0x1F2BD1)
-    /// The fill that rises behind the live workout (white on it is 5:1).
-    public static let heroRise = Color(hex: 0x4452F5)
-    public static let onHero = Color.white
-    /// Units and details on hero (4.7:1).
-    public static let onHeroSecondary = Color(hex: 0xD0D4FD)
+    // Hero: the live workout and the finish.
+    private static var theme: ThemeColors { ColorTheme.current.colors }
+    public static var hero: Color { Color(hex: theme.main.blend.leading) }
+    public static var heroDeep: Color { Color(hex: theme.heroDeep) }
+    /// Fills the Finish button while it is held.
+    public static var heroRise: Color { Color(hex: theme.heroRise) }
+    /// White on a deep theme, ink on a light one.
+    public static var onHero: Color { theme.main.onTop }
+    /// Words on a button filled with `onHero`.
+    public static var onHeroLabel: Color { theme.main.onTopLabel }
+    /// Units and details on hero.
+    public static var onHeroSecondary: Color { theme.onHeroSecondary.map { Color(hex: $0) } ?? onHero }
     /// Chips and secondary buttons on hero.
-    public static let onHeroFill = Color.black.opacity(0.18)
+    public static var onHeroFill: Color { theme.main.onTopFill }
+    /// Words in the Dynamic Island, which is always black.
+    public static var island: Color { Color(hex: theme.island) }
 
     // Rest days
     public static let rest = Color(light: 0x8E8E93, dark: 0x98989D)
@@ -63,7 +70,7 @@ public enum Palette {
     public static let figureKit = Color(light: 0xC9CFDB, dark: 0x48484C)
     public static let figureKitDark = Color(light: 0xA6AFC0, dark: 0x6A6A70)
     /// The same on the live workout's blend.
-    public static let figureKitOnHero = Color(hex: 0x141A7A)
+    public static var figureKitOnHero: Color { Color(hex: theme.figureKit) }
 
     /// Splash and app icon only: electric blue to violet.
     public static let brandGradient = LinearGradient(

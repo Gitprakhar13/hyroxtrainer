@@ -10,14 +10,17 @@ public struct WatchSchedule: Codable, Equatable, Sendable {
     /// they can still be done.
     public var sessions: [PlannedSession]
     public var doneIds: Set<UUID>
+    /// The colours picked on the iPhone (ColorTheme). Nil from an older app.
+    public var theme: String?
 
     public static let daysBack = 7
     public static let daysAhead = 7
 
-    public init(accountId: UUID?, sessions: [PlannedSession] = [], doneIds: Set<UUID> = []) {
+    public init(accountId: UUID?, sessions: [PlannedSession] = [], doneIds: Set<UUID> = [], theme: String? = nil) {
         self.accountId = accountId
         self.sessions = sessions
         self.doneIds = doneIds
+        self.theme = theme
     }
 
     /// Picks the days the Watch needs out of the whole plan.

@@ -1,3 +1,4 @@
+import DesignSystem
 import XCTest
 import WorkoutCore
 @testable import AppFeature
@@ -43,7 +44,18 @@ final class WatchBridgeTests: XCTestCase {
         bridge.sendSchedule()
         XCTAssertEqual(watch.sent.count, 1)
         bridge.accountChanged(to: nil)
-        XCTAssertEqual(watch.sent.last, WatchSchedule(accountId: nil))
+        XCTAssertEqual(watch.sent.last, WatchSchedule(accountId: nil, theme: ColorTheme.current.rawValue))
+    }
+
+    func testNewColorsAreSentToTheWatch() {
+        let before = ColorTheme.current
+        defer { ColorTheme.choose(before) }
+        ColorTheme.choose(.ocean)
+        let bridge = WatchBridge(plans: PlanStore(api: FakeAPI(), cache: .none), transport: watch, defaults: defaults)
+        bridge.accountChanged(to: account)
+        ColorTheme.choose(.lime)
+        bridge.sendSchedule()
+        XCTAssertEqual(watch.sent.map(\.theme), ["ocean", "lime"])
     }
 
     func testAWorkoutThatArrivesBeforeSignInIsLoggedAfter() async {

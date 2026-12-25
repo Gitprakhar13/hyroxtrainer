@@ -54,7 +54,7 @@ struct PlanPreviewView: View {
                     accepting = true
                     onAccept()
                 } label: {
-                    if accepting && app.plans.errorMessage == nil { ProgressView().tint(Palette.onAccent) } else { Text("Start This Plan") }
+                    if accepting && app.plans.errorMessage == nil { ProgressView() } else { Text("Start This Plan") }
                 }
                 .buttonStyle(.primary)
                 Button("Change My Answers", action: onBack)
@@ -151,7 +151,7 @@ struct JourneyCard: View {
                     Text(current.map { "\($0.name) phase" } ?? "\(totalWeeks)-week journey").font(Typo.headline)
                     Spacer()
                     if let shown {
-                        Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.blueTint)
+                        Pill("Week \(shown) of \(totalWeeks)", foreground: Palette.accentText, background: Palette.accentTint)
                     }
                 }
                 WeekBars(totalWeeks: totalWeeks, currentWeek: currentWeek, shown: shown, onSelect: onSelect)
@@ -346,7 +346,7 @@ struct SessionRowView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(Typo.title)
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Palette.accent)
+                                .foregroundStyle(.white, Palette.success)
                                 .popIn(delay: 0.3)
                                 .accessibilityLabel("Done")
                         } else if isToday {

@@ -56,10 +56,13 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
         /// Finish was pressed: the workout waits in the app to be saved.
         public var isFinished: Bool
         public var look: Look
+        /// The colours picked in the app (ColorTheme). The lock screen runs
+        /// outside the app and can't read the choice itself.
+        public var theme: String?
 
         public init(step: Int, stepCount: Int, tag: String, title: String, detail: String, cue: String = "",
                     action: String, figure: String? = nil, amount: String?, caption: String, stepStartedAt: Date, seconds: Int?, elapsedFrom: Date, pausedAt: Date?,
-                    canPause: Bool, upNext: String?, isLast: Bool, isFinished: Bool, look: Look) {
+                    canPause: Bool, upNext: String?, isLast: Bool, isFinished: Bool, look: Look, theme: String? = nil) {
             self.step = step
             self.stepCount = stepCount
             self.tag = tag
@@ -79,6 +82,7 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
             self.isLast = isLast
             self.isFinished = isFinished
             self.look = look
+            self.theme = theme
         }
 
         public var isPaused: Bool { pausedAt != nil }

@@ -221,7 +221,7 @@ private struct RisingFill: View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
-                    ScreenColor.blue.top.frame(height: geo.size.height * progress).id(step)
+                    ScreenColor.main.top.frame(height: geo.size.height * progress).id(step)
                 }
         }
         .accessibilityHidden(true)

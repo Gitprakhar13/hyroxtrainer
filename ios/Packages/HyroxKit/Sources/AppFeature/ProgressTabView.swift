@@ -538,7 +538,7 @@ struct HistoryCard: View {
                     }
                     Spacer(minLength: 4)
                     if log.status == .completed {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(ScreenColor.progress.text)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.successText)
                             .accessibilityLabel("Done")
                     }
                     Image(systemName: "chevron.down").font(Typo.caption).foregroundStyle(Palette.textSecondary)
