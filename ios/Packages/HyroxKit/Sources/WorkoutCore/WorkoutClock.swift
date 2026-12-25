@@ -125,6 +125,32 @@ public struct WorkoutClock: Codable, Sendable {
         return stepStartedAt.addingTimeInterval(TimeInterval(seconds))
     }
 
+    /// A moment in a timed step worth a tap on the wrist.
+    public enum Cue: Equatable, Sendable {
+        /// Ten seconds of rest left: time to get back in place.
+        case restEnding
+        /// Three, two and one second left.
+        case countdown
+        case stepEnd
+    }
+
+    /// A shorter rest has no early warning. It would come right after the
+    /// tap that started the rest.
+    static let shortestRestWithWarning = 20
+
+    /// The cues of the step on now, in order. Empty while paused and on a
+    /// step without a clock.
+    public var cues: [(cue: Cue, at: Date)] {
+        guard !isPaused, !isFinished, let seconds = step.seconds else { return [] }
+        let end = stepStartedAt.addingTimeInterval(TimeInterval(seconds))
+        var out: [(cue: Cue, at: Date)] = []
+        if step.isBreak, seconds >= Self.shortestRestWithWarning { out.append((.restEnding, end.addingTimeInterval(-10))) }
+        // Not in the step's first second, which has its own tap.
+        for left in [3, 2, 1] where left < seconds { out.append((.countdown, end.addingTimeInterval(TimeInterval(-left)))) }
+        out.append((.stepEnd, end))
+        return out
+    }
+
     /// Finished time by what it was spent on, for the summary.
     public struct Totals: Equatable, Sendable {
         public var runs: TimeInterval = 0
