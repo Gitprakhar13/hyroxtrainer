@@ -27,7 +27,8 @@ struct LiveView: View {
         // Behind both pages. A page can't colour the whole screen itself.
         .background {
             TimelineView(.periodic(from: live.clock.stepStartedAt, by: 1)) { context in
-                RisingFill(progress: live.clock.progress(at: context.date), step: live.clock.current)
+                // Reps and distance have no time to fill, so the blend is there from the start.
+                RisingFill(progress: live.clock.step.seconds == nil ? 1 : live.clock.progress(at: context.date), step: live.clock.current)
             }
             .ignoresSafeArea()
         }

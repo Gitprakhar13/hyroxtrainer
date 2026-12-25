@@ -116,6 +116,8 @@ private struct StepCard: View {
                     Text(state.isPaused ? "paused" : isTimeUp ? "" : state.caption).font(Typo.caption).lineLimit(1)
                 }
                 .frame(maxWidth: 110, alignment: .trailing)
+                // The words shorten before the clock shrinks.
+                .layoutPriority(1)
             }
             if state.seconds != nil { StepBar(state: state, isStale: isStale) }
             HStack(spacing: Metrics.space3) {
