@@ -171,7 +171,6 @@ struct SectionTitle: View {
             Spacer()
             if let detail { Text(detail).font(Typo.subhead).foregroundStyle(Palette.textSecondary) }
         }
-        .padding(.horizontal, Metrics.space1)
         .padding(.top, Metrics.space1)
     }
 }

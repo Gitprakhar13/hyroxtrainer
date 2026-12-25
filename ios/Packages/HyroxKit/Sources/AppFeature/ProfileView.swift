@@ -44,7 +44,7 @@ struct ProfileView: View {
             // have it too: their plan and workouts are on the server.
             if app.auth.state.user != nil {
                 VStack(spacing: Metrics.space1) { deleteButton(isGuest ? "Delete My Data" : "Delete Account") }
-                    .padding(.top, Metrics.space8)
+                    .padding(.top, Metrics.space2)
             }
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
@@ -70,7 +70,7 @@ struct ProfileView: View {
         return HeroCard {
             VStack(alignment: .leading, spacing: Metrics.space4) {
                 HStack(spacing: Metrics.space4) {
-                    UserAvatar(user: user, size: 62, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
+                    UserAvatar(user: user, size: 48, onGradient: true, photo: app.profile.photo, seed: app.profile.me?.avatarSeed)
                         .popIn(delay: 0.08)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName(user)).font(Typo.title)
@@ -154,6 +154,7 @@ struct ProfileView: View {
             }
             .tint(Palette.accent)
             .padding(.horizontal, Metrics.space3)
+            .padding(.vertical, Metrics.space2)
             .frame(minHeight: Metrics.hitTarget)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
@@ -187,6 +188,7 @@ struct ProfileView: View {
             }
             .tint(Palette.accent)
             .padding(.horizontal, Metrics.space3)
+            .padding(.vertical, Metrics.space2)
             .frame(minHeight: Metrics.hitTarget)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .accessibilityIdentifier("aiRow")

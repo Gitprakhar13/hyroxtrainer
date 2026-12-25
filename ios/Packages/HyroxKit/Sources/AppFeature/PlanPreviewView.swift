@@ -223,12 +223,7 @@ struct WeekBars: View {
                 Capsule()
                     .fill(Palette.phase(phase?.type ?? "base"))
                     .opacity(past ? 1 : 0.28)
-                    .frame(height: 10)
-                    .overlay {
-                        if week == shown {
-                            Capsule().stroke(Palette.accent, lineWidth: 2).padding(-3)
-                        }
-                    }
+                    .frame(height: week == shown ? 16 : 8)
                     .animation(Motion.snappy, value: shown)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())

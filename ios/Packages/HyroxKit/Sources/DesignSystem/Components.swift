@@ -340,16 +340,17 @@ public struct ScreenHeader<Trailing: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let eyebrow {
-                    Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 0) {
+            if let eyebrow {
+                Text(eyebrow).font(Typo.subhead).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer(minLength: 8)
-            trailing.padding(.bottom, 6)
+            HStack {
+                Text(title).font(Typo.largeTitle).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                // Level with the title; the 44-point tap area doesn't make the row taller.
+                trailing.padding(.vertical, -Metrics.space2)
+            }
         }
         .padding(.top, Metrics.space2)
     }
