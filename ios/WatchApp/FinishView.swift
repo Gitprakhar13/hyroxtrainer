@@ -25,7 +25,7 @@ struct FinishView: View {
                     VStack(spacing: 0) {
                         Text(isPartial ? "Part done" : "Done").font(Typo.subheadStrong)
                         Text(WorkoutClock.text(clock.elapsed(at: .now)))
-                            .font(Typo.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                            .font(Typo.numberLarge).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .padding(.horizontal, Metrics.space6)
                     .accessibilityElement(children: .combine)
@@ -52,7 +52,9 @@ struct FinishView: View {
                             }
                             .padding(.horizontal, Metrics.space4)
                         }
-                        .buttonStyle(OnHeroButtonStyle(secondary: feel != i))
+                        // Save stays the only white button.
+                        .buttonStyle(.onHeroSecondary)
+                        .overlay { if feel == i { Capsule().stroke(Palette.onHero, lineWidth: 2) } }
                         .accessibilityAddTraits(feel == i ? .isSelected : [])
                     }
                     Toggle(isOn: $hurt) { Text("Something hurt").lineLimit(1).minimumScaleFactor(0.7) }.font(Typo.subhead)
