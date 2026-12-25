@@ -152,7 +152,13 @@ private struct FigureDrawing {
         switch prop {
         case .wall: box(85, 6, 6, 89, 2, kit)
         // Standing sideways to it, so the wall is the surface behind the figure.
-        case .sideWall: box(12, 3, 76, 92, 5, kit.opacity(0.45))
+        case .sideWall:
+            box(12, 3, 76, 92, 3, kit.opacity(0.38))
+            // A few bricks, so it reads as a wall and not a background.
+            for (row, y) in [18.0, 34, 50, 66, 82].enumerated() {
+                line([p(12, y), p(88, y)], 1.4, ground)
+                for x in row % 2 == 0 ? [31.0, 69] : [50] { line([p(x, y), p(x, y + (row == 4 ? 13 : 16))], 1.4, ground) }
+            }
         case .backWall: box(36, 2, 6, 93, 2, kit)
         case .backWallNear: box(22, 14, 6, 81, 2, kit)
         case .post: box(33, 2, 6, 93, 2, kit)
