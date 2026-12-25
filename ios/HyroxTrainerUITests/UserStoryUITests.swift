@@ -287,6 +287,24 @@ final class UserStoryUITests: XCTestCase {
         shoot("4b Today, made easier")
     }
 
+    func testTheEasierOfferCanBeSwipedAway() {
+        launch("recoveryLow")
+        let easier = button("Make It Easier", timeout: 8)
+        Thread.sleep(forTimeInterval: 2) // the first offer peeks aside once
+        // Starts on the button, which must not count as a tap on it.
+        let from = easier.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        // A short pull comes back.
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 50, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(easier.isHittable)
+        XCTAssertTrue(text("Today · 50 minutes").exists)
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)))
+        XCTAssertTrue(easier.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(text("Today · 50 minutes").exists, "the plan stays as it was")
+        XCTAssertTrue(buttonContaining("Not fully recovered").exists)
+        shoot("3b Today, offer swiped away")
+    }
+
     func testTrainingLoadOpensFromProgress() {
         launch("recoveryGood")
         tab("Progress")

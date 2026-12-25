@@ -133,6 +133,7 @@ jobs:
             -only-testing:HyroxTrainerUITests/UsabilityKPIUITests \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testAGoodMorningShowsTheSignsBehindIt \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testABadNightCanMakeTodayEasier \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testTheEasierOfferCanBeSwipedAway \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testTrainingLoadOpensFromProgress \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testTodayCanBeMadeEasierWhileANewPlanIsBuilt \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testABuildCanBeMinimizedAndOpenedWhenReady \

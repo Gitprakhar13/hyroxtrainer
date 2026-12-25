@@ -36,8 +36,7 @@ struct RecoveryNotice: View {
                 .accessibilityHint("Shows each body sign")
                 .accessibilityIdentifier("recoveryLine")
                 if let offer = app.coach.easierToday {
-                    // Under the words above it, past the bars.
-                    EasierTodayOffer(offer: offer).padding(.leading, Metrics.space6 + Metrics.space3)
+                    EasierTodayOffer(offer: offer)
                 }
             }
             .animation(Motion.smooth, value: app.coach.easierToday)
@@ -66,10 +65,23 @@ private struct SignBars: View {
 
 /// "Make today easier?" with the reason, straight on the page as the second
 /// half of the recovery line. Nothing changes without a tap. Its buttons are
-/// quieter than Start Workout, which stays the loud one.
+/// quieter than Start Workout, which stays the loud one. Swiping it right
+/// keeps the plan, as on the coach's suggestions.
 private struct EasierTodayOffer: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let offer: CoachModel.EasierToday
+
+    /// How far it is dragged to the right.
+    @State private var offset: CGFloat = 0
+    /// Decided on the first move of a drag, so scrolling the page never
+    /// drags the offer sideways.
+    @State private var horizontal: Bool?
+    @State private var dismissed = false
+    @AppStorage("easierSwipeHintShown") private var hintShown = false
+
+    /// Past this, or flicked fast enough, letting go keeps the plan.
+    private let threshold: CGFloat = 110
 
     var body: some View {
         let busy = app.coach.working != nil
@@ -81,11 +93,11 @@ private struct EasierTodayOffer: View {
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: Metrics.space2) {
-                Button { Task { await app.coach.makeEasier(offer) } } label: {
+                Button { tapped { Task { await app.coach.makeEasier(offer) } } } label: {
                     if busy { ProgressView() } else { Text("Make It Easier") }
                 }
                 .buttonStyle(.secondary)
-                Button("Keep the Plan") { Task { await app.coach.keepPlan(offer) } }
+                Button("Keep the Plan") { tapped { keep() } }
                     .buttonStyle(.outline)
             }
             .disabled(busy)
@@ -93,8 +105,79 @@ private struct EasierTodayOffer: View {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
+        // Under the words of the line above, past its bars.
+        .padding(.leading, Metrics.space6 + Metrics.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Covers the words behind it until it moves.
+        .background(Palette.background)
+        .offset(x: offset)
+        .opacity(dismissed ? 0 : 1)
+        .background(alignment: .leading) {
+            Label("Keep the plan", systemImage: "xmark.circle.fill")
+                .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)
+                .opacity(Double(min(1, max(0, offset / threshold))))
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(drag(busy: busy))
+        .sensoryFeedback(.impact(weight: .light), trigger: offset >= threshold) { _, crossed in crossed }
         .transition(.opacity)
         .accessibilityIdentifier("easierToday")
+        .task { await nudgeOnce() }
+    }
+
+    /// A swipe that starts on a button is a swipe, not a tap.
+    private func tapped(_ action: () -> Void) {
+        guard horizontal != true, !dismissed else { return }
+        action()
+    }
+
+    private func drag(busy: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !busy, !dismissed else { return }
+                if horizontal == nil {
+                    horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
+                }
+                guard horizontal == true else { return }
+                let x = value.translation.width
+                // Rubber band to the left: it only goes right.
+                offset = x > 0 ? x : x / 5
+            }
+            .onEnded { value in
+                // The button under the finger hears about the release too.
+                defer { Task { try? await Task.sleep(for: .milliseconds(100)); horizontal = nil } }
+                guard horizontal == true, !busy, !dismissed else { return }
+                if offset > threshold || value.predictedEndTranslation.width > threshold * 2.2 {
+                    withAnimation(Motion.snappy) {
+                        offset = 520
+                        dismissed = true
+                    }
+                    keep(after: .milliseconds(220))
+                } else {
+                    withAnimation(Motion.snappy) { offset = 0 }
+                }
+            }
+    }
+
+    private func keep(after delay: Duration = .zero) {
+        hintShown = true
+        Task {
+            try? await Task.sleep(for: delay)
+            await app.coach.keepPlan(offer)
+        }
+    }
+
+    /// The first offer ever shown peeks right and comes back, once.
+    private func nudgeOnce() async {
+        guard !hintShown, !reduceMotion else { return }
+        try? await Task.sleep(for: .seconds(1.2))
+        guard !Task.isCancelled, !hintShown, offset == 0, horizontal == nil else { return }
+        hintShown = true
+        withAnimation(Motion.snappy) { offset = 44 }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard horizontal == nil, !dismissed else { return }
+        withAnimation(Motion.snappy) { offset = 0 }
     }
 
     private var detail: String {
