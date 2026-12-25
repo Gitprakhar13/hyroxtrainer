@@ -113,6 +113,7 @@ struct WorkoutTimeline: View {
     @State private var open: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.screenColor) private var screenColor
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let folded = DayStep.folded(steps)
@@ -174,8 +175,8 @@ struct WorkoutTimeline: View {
             }
         }
         .tappable(isOpen: isOpen, enabled: entry != nil || step.notes != nil,
-                  label: Self.spoken(number, step.name, amount.text, step.stillRest, isOpen ? nil : entry?.summary)
-                      + Self.spoken((isOpen ? entry?.steps ?? [] : []) + [step.notes])) { toggle(step.id) }
+                  label: Self.spoken(number, step.name, amount.text, step.stillRest, isOpen ? nil : help)
+                      + Self.spoken(isOpen ? (entry?.steps ?? []) + [step.notes] : [])) { toggle(step.id) }
     }
 
     /// One move of a warm-up, stretch or cool-down.
@@ -218,7 +219,9 @@ struct WorkoutTimeline: View {
                         .font(Typo.subhead).monospacedDigit()
                 }
                 if !caption.isEmpty {
-                    Text(caption).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                    Text(caption).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        // Larger text gets the room it needs.
+                        .lineLimit(typeSize > .large ? nil : 2)
                 }
                 detail()
                     .padding(.top, Metrics.space1)
