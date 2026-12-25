@@ -32,5 +32,11 @@ while read -r udid name; do
     running=$(xcrun simctl spawn "$udid" launchctl list </dev/null)
     grep -q "$id" <<< "$running" || { echo "::error::The Watch app closed on $screen"; exit 1; }
   done
+  # Lime is the one theme with dark words, so it can go wrong by itself.
+  for screen in today reps run finish; do
+    xcrun simctl launch --terminate-running-process "$udid" "$id" -demo "$screen" -colorTheme lime </dev/null
+    sleep 5
+    xcrun simctl io "$udid" screenshot "$out/$name-lime-$screen.png" </dev/null
+  done
   xcrun simctl shutdown "$udid" </dev/null
 done <<< "$watches"
