@@ -173,23 +173,22 @@ final class LiveWorkout {
     private func changed() {
         persist()
         stepTimer?.cancel()
-        guard !clock.isPaused, !clock.isFinished, let seconds = clock.step.seconds else { return }
-        let end = clock.stepStartedAt.addingTimeInterval(TimeInterval(seconds))
+        let cues = clock.cues
+        guard !cues.isEmpty else { return }
         stepTimer = Task { [weak self] in
-            // Three light taps, then the step ends.
-            for left in [3.0, 2, 1] {
-                guard await Self.wait(until: end.addingTimeInterval(-left)) else { continue }
+            for (cue, date) in cues {
+                let onTime = await Self.wait(until: date)
                 if Task.isCancelled { return }
-                self?.tap(.click)
+                switch cue {
+                case .restEnding: if onTime { self?.tap(.notification) }
+                case .countdown: if onTime { self?.tap(.directionDown) }
+                case .stepEnd: self?.stepRanOut(at: date, onTime: onTime)
+                }
             }
-            await Self.wait(until: end)
-            if Task.isCancelled { return }
-            self?.stepRanOut(at: end)
         }
     }
 
     /// False if the time had passed already.
-    @discardableResult
     private static func wait(until date: Date) async -> Bool {
         let left = date.timeIntervalSinceNow
         guard left > 0 else { return false }
@@ -197,9 +196,10 @@ final class LiveWorkout {
         return true
     }
 
-    private func stepRanOut(at end: Date) {
-        // Finishing stays the person's call.
-        guard !clock.isLast else { tap(.notification); return }
+    private func stepRanOut(at end: Date, onTime: Bool) {
+        // Finishing stays the person's call. Reopening the app later
+        // doesn't tap for it again.
+        guard !clock.isLast else { if onTime { tap(.notification) }; return }
         // A sleep can end a hair early.
         guard clock.catchUp(to: max(.now, end)) else { return }
         movedAt = .now
@@ -207,6 +207,8 @@ final class LiveWorkout {
         changed()
     }
 
+    /// Felt with the wrist down too, as long as the Health workout is running:
+    /// watchOS ignores taps from any other app in the background.
     private func tap(_ type: WKHapticType) {
         WKInterfaceDevice.current().play(type)
     }
