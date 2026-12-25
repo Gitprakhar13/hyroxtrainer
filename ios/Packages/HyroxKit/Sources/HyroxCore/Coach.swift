@@ -4,16 +4,16 @@ import Foundation
 // daily health summary after consent, the server keeps an athlete state and
 // suggests plan changes, and the athlete accepts or declines each one.
 
-/// How ready the body looks today, from HRV and resting heart rate against
-/// the athlete's own baseline.
+/// The server's view of today's recovery, from the shared summary. The phone
+/// shows its own `Recovery`, which also has how the athlete feels.
 public struct Readiness: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable { case green, amber, red }
 
     public var date: LocalDay
     public var status: Status
-    /// Today's HRV against the 28-day baseline, in percent.
+    /// Today's HRV against the athlete's 60-day usual, in percent.
     public var hrvVsBaselinePct: Double?
-    /// Today's resting heart rate against the 28-day baseline, in bpm.
+    /// Today's resting heart rate against the athlete's 60-day usual, in bpm.
     public var restingHrVsBaselineBpm: Double?
 
     public init(date: LocalDay, status: Status, hrvVsBaselinePct: Double? = nil, restingHrVsBaselineBpm: Double? = nil) {
@@ -21,30 +21,6 @@ public struct Readiness: Codable, Equatable, Sendable {
         self.status = status
         self.hrvVsBaselinePct = hrvVsBaselinePct
         self.restingHrVsBaselineBpm = restingHrVsBaselineBpm
-    }
-
-    /// One line for the Today card.
-    public var line: String {
-        switch status {
-        case .green: "Recovered. Train as planned."
-        case .amber: "A little under-recovered. Ease off a notch today."
-        case .red: "Your body is under strain. Go easy or rest today."
-        }
-    }
-
-    public var detail: String? {
-        var parts: [String] = []
-        if let hrv = hrvVsBaselinePct {
-            let pct = Int(hrv.rounded())
-            parts.append(pct == 0 ? "heart rate variability normal for you"
-                         : "heart rate variability \(abs(pct))% \(pct > 0 ? "above" : "below") your normal")
-        }
-        if let rhr = restingHrVsBaselineBpm {
-            let beats = Int(rhr.rounded())
-            parts.append(beats == 0 ? "resting heart rate normal"
-                         : "resting heart rate \(beats > 0 ? "up" : "down") \(abs(beats)) beat\(abs(beats) == 1 ? "" : "s") a minute")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 
@@ -146,6 +122,14 @@ public struct DailyMetrics: Codable, Equatable, Sendable {
     public var vo2max: Double?
     public var activeEnergyKcal: Int?
     public var sources: [String]
+    /// When last night's sleep began and ended. Stays on this phone: it is
+    /// not in the summary the terms describe, so it is never encoded.
+    public var sleepStart: Date?
+    public var sleepEnd: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case date, restingHr, hrvMs, sleepMinutes, vo2max, activeEnergyKcal, sources
+    }
 
     public init(date: LocalDay, restingHr: Int? = nil, hrvMs: Double? = nil, sleepMinutes: Int? = nil,
                 vo2max: Double? = nil, activeEnergyKcal: Int? = nil, sources: [String] = ["apple_health"]) {
@@ -221,82 +205,25 @@ public extension FitnessMath {
         }
     }
 
-    /// Minutes asleep per night, counted on the day the sleep ends (so last
-    /// night's sleep belongs to this morning). Overlapping intervals, as when
-    /// the Watch and iPhone both record, are merged before adding up.
-    static func sleepMinutes(_ intervals: [(Date, Date)], calendar: Calendar = .current) -> [LocalDay: Double] {
-        let sorted = intervals.filter { $0.1 > $0.0 }.sorted { $0.0 < $1.0 }
-        var merged: [(Date, Date)] = []
-        for interval in sorted {
-            if let last = merged.last, interval.0 <= last.1 {
-                merged[merged.count - 1].1 = max(last.1, interval.1)
-            } else {
-                merged.append(interval)
-            }
-        }
-        var byDay: [LocalDay: Double] = [:]
-        for (start, end) in merged {
-            byDay[LocalDay(end, calendar: calendar), default: 0] += end.timeIntervalSince(start) / 60
-        }
-        return byDay
-    }
-
     /// Builds the upload, oldest first, keeping only values in the ranges the
     /// server accepts and leaving out empty days.
-    static func dailyMetrics(restingHR: [LocalDay: Double], hrv: [LocalDay: Double], sleep: [LocalDay: Double],
+    static func dailyMetrics(restingHR: [LocalDay: Double], hrv: [LocalDay: Double], sleep: [LocalDay: SleepNight],
                              vo2Max: [LocalDay: Double], activeEnergy: [LocalDay: Double]) -> [DailyMetrics] {
         let days = Set(restingHR.keys).union(hrv.keys).union(sleep.keys).union(vo2Max.keys).union(activeEnergy.keys)
         func inRange(_ v: Double?, _ range: ClosedRange<Double>) -> Double? { v.flatMap { range.contains($0) ? $0 : nil } }
         return days.sorted().compactMap { day in
-            let m = DailyMetrics(
+            var m = DailyMetrics(
                 date: day,
                 restingHr: inRange(restingHR[day], 30...120).map { Int($0.rounded()) },
                 hrvMs: inRange(hrv[day], 5...300).map { ($0 * 10).rounded() / 10 },
-                sleepMinutes: inRange(sleep[day], 0...1080).map { Int($0.rounded()) },
+                sleepMinutes: inRange(sleep[day]?.minutes, 0...1080).map { Int($0.rounded()) },
                 vo2max: inRange(vo2Max[day], 10...90).map { ($0 * 10).rounded() / 10 },
                 activeEnergyKcal: inRange(activeEnergy[day], 0...10000).map { Int($0.rounded()) })
+            if m.sleepMinutes != nil {
+                m.sleepStart = sleep[day]?.start
+                m.sleepEnd = sleep[day]?.end
+            }
             return m.isEmpty ? nil : m
         }
-    }
-
-    /// A night under this much sleep is a low-recovery day (the server's
-    /// short_sleep_minutes).
-    static let shortSleepMinutes = 360
-
-    /// On-phone readiness when the server has none yet, using the server's
-    /// rule: a day is low when HRV is down 15% or more, or resting HR is up
-    /// 7 bpm or more, against the mean of the 7 days before it (at least 3),
-    /// or when last night's sleep was under 6 hours.
-    /// Amber when today is low, red when today and yesterday are both low.
-    /// The coach review of these thresholds is still open.
-    static func readiness(_ days: [DailyMetrics], today: LocalDay, calendar: Calendar = .current) -> Readiness? {
-        guard let current = deltas(days, on: today, calendar: calendar) else { return nil }
-        let status: Readiness.Status
-        if !current.low {
-            status = .green
-        } else if deltas(days, on: today.adding(days: -1, calendar: calendar), calendar: calendar)?.low == true {
-            status = .red
-        } else {
-            status = .amber
-        }
-        return Readiness(date: today, status: status, hrvVsBaselinePct: current.hrvPct, restingHrVsBaselineBpm: current.rhrDelta)
-    }
-
-    private static func deltas(_ days: [DailyMetrics], on day: LocalDay,
-                               calendar: Calendar) -> (hrvPct: Double?, rhrDelta: Double?, low: Bool)? {
-        guard let current = days.first(where: { $0.date == day }) else { return nil }
-        let start = day.adding(days: -7, calendar: calendar)
-        let baseline = days.filter { $0.date >= start && $0.date < day }
-        let hrvBase = baseline.compactMap(\.hrvMs)
-        let rhrBase = baseline.compactMap(\.restingHr).map(Double.init)
-        let hrvPct: Double? = current.hrvMs.flatMap { hrv in
-            hrvBase.count >= 3 ? (hrv / (hrvBase.reduce(0, +) / Double(hrvBase.count)) - 1) * 100 : nil
-        }
-        let rhrDelta: Double? = current.restingHr.flatMap { rhr in
-            rhrBase.count >= 3 ? Double(rhr) - rhrBase.reduce(0, +) / Double(rhrBase.count) : nil
-        }
-        let shortSleep = current.sleepMinutes.map { $0 < shortSleepMinutes } ?? false
-        guard hrvPct != nil || rhrDelta != nil || current.sleepMinutes != nil else { return nil }
-        return (hrvPct, rhrDelta, (hrvPct ?? 0) <= -15 || (rhrDelta ?? 0) >= 7 || shortSleep)
     }
 }

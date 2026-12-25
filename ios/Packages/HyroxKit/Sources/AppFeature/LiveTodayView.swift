@@ -37,6 +37,9 @@ struct LiveTodayView: View {
                 .riseIn()
             }
         } content: {
+            if days.chosen(selection)?.isToday ?? true {
+                RecoveryNotice(restDay: days.first(where: \.isToday)?.kind == .rest)
+            }
             TodayNotices(invites: app.social.forToday(day))
 
             if let first = start {
@@ -83,7 +86,7 @@ struct LiveTodayView: View {
         .refreshable {
             await app.plans.refresh()
             await app.plans.refreshHistory()
-            await app.coach.refresh()
+            await app.coach.refresh(force: true)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let session = plan.weeks.flatMap(\.sessions).first(where: { $0.id.uuidString == toStart }) {

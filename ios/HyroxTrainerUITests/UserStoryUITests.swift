@@ -214,6 +214,59 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(buttonContaining("Start Workout").waitForExistence(timeout: 5), "the session is back")
     }
 
+    // MARK: Recovery, sleep and training load
+
+    func testAGoodMorningShowsTheSignsBehindIt() {
+        launch("recoveryGood")
+        XCTAssertTrue(buttonContaining("Recovered. Train as planned").waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Make It Easier"].exists)
+        picture("1 Today, good morning")
+        buttonContaining("Recovered. Train as planned").tap()
+        XCTAssertTrue(text("3 of 3 body signs").waitForExistence(timeout: 5))
+        button("Normal").tap()
+        XCTAssertTrue(text("4 of 4 body signs").waitForExistence(timeout: 3))
+        picture("2 This morning")
+        buttonContaining("Goal met").tap()
+        XCTAssertTrue(text("You average").waitForExistence(timeout: 5))
+        picture("6 Sleep")
+    }
+
+    func testABadNightCanMakeTodayEasier() {
+        launch("recoveryLow")
+        XCTAssertTrue(buttonContaining("Not fully recovered").waitForExistence(timeout: 8))
+        XCTAssertTrue(text("40 minutes instead of 50").waitForExistence(timeout: 3))
+        picture("3 Today, bad night")
+        buttonContaining("Not fully recovered").tap()
+        XCTAssertTrue(text("Too short").waitForExistence(timeout: 5))
+        picture("4 This morning, bad night")
+        app.navigationBars.buttons.firstMatch.tap()
+        button("Make It Easier").tap()
+        XCTAssertTrue(app.buttons["Make It Easier"].waitForNonExistence(timeout: 8))
+        XCTAssertTrue(text("Today · 40 minutes").waitForExistence(timeout: 5))
+        picture("4b Today, made easier")
+    }
+
+    func testTrainingLoadOpensFromProgress() {
+        launch("recoveryGood")
+        tab("Progress")
+        let card = app.buttons["trainingLoad"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        picture("5a Progress")
+        card.tap()
+        XCTAssertTrue(text("Is it working").waitForExistence(timeout: 5))
+        picture("5 Training load")
+    }
+
+    /// Kept with the test results, to look at.
+    private func picture(_ name: String) {
+        Thread.sleep(forTimeInterval: 1.2)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testAnInviteOpensFromItsLineOnToday() {
         launch("usabilityInvite")
         let line = buttonContaining("invited you")

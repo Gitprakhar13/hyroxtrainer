@@ -72,7 +72,6 @@ final class ProgressInsightsTests: XCTestCase {
         f.restingHeartRate = rhr.enumerated().map { i, v in
             .init(date: monday.addingTimeInterval(Double(i - rhr.count + 1) * 7 * 86_400), value: v)
         }
-        f.hrv = [40, 41, 39, 40].enumerated().map { i, v in .init(date: monday.addingTimeInterval(Double(i) * 86_400), value: v) }
         f.maxHeartRate = 190
         return f
     }
@@ -116,7 +115,7 @@ final class ProgressInsightsTests: XCTestCase {
         XCTAssertEqual(i.fitnessVerdict, "Up 7 beats a minute")
         XCTAssertEqual(i.fitnessTone, .watch)
         XCTAssertEqual(i.lines.first { $0.kind == .watch }?.text, "Resting heart rate is up 7 beats a minute. Sleep well and keep today easy.")
-        XCTAssertEqual(i.extraSignals.first, "Heart rate variability 40 ms, normal for you")
+        XCTAssertTrue(i.extraSignals.isEmpty, "heart rate variability is one of the morning's body signs now")
     }
 
     func testWithoutHealthTheCardsAskForIt() {

@@ -86,6 +86,16 @@ final class FakeAPI: CoreAPI, @unchecked Sendable {
         return SuggestionAccepted(jobId: UUID(), suggestion: pendingSuggestions[i])
     }
 
+    /// An older server doesn't have this route.
+    var canEase = true
+    func ease(session id: UUID) async throws -> SuggestionAccepted {
+        try check(); calls.append("ease")
+        guard canEase else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Not found") }
+        jobsUntilDone = 1
+        return SuggestionAccepted(jobId: UUID(), suggestion: Suggestion(ruleId: "ME-ease", group: .safety, scope: .today,
+                                                                       title: "Make today easier", reason: "", status: .applying))
+    }
+
     func decline(suggestion id: UUID, reason: String?) async throws -> Suggestion {
         try check(); calls.append("declineSuggestion")
         guard let i = pendingSuggestions.firstIndex(where: { $0.id == id }) else { throw CoreAPIError.offline }

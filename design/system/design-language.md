@@ -89,7 +89,7 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Week line** (`WeekList`): the week as one grey line down the page, a stop per day. Today's icon is filled with the screen's blend, a done day is a tick. A tap opens the day in place.
 - **Header button:** one 32 pt see-through circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
-- **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
+- **How it felt:** a choice row of Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
 - **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
 - **Start Workout** (`PinnedStart`): a capsule in the Today blend, pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
 - **Moving figure** (`MoveFigure`): thick rounded people in ink, one for each move, with the kit in grey. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
@@ -98,6 +98,11 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Finish** (`FinishPoster`): the blue to violet blend in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
 - **Chip:** 28 pt capsule; neutral, or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the screen's `accent`; complete adds a check.
+- **Recovery line** (`RecoveryNotice`): under Today's top, above the workout. One small bar for each body sign, ink when normal and grey when not, a headline and one line. Never a score, a ring, or red, yellow and green.
+- **Easier today** (`EasierTodayCard`): only when two or more signs are off and today is hard. The screen's tint, what would change, why, and two buttons: Make It Easier and Keep the Plan. Accepting it changes the same workout timeline; it never swaps in a different layout.
+- **Range bar** (`RangeBar`): a grey track, a dark band for the person's own normal range, and a dot for today, hollow when it is outside.
+- **Page behind a line** (`ColorPage`): pushed from a tab, in that tab's blend, with the finding as its headline and one line under it. Recovery, Sleep and Training load use it.
+- **Choice row** (`ChoiceRow`): two or three capsules with one chosen, in the screen's colour. How a workout felt and how you feel this morning.
 - **Notice:** what is waiting on Today, one 44 pt line each (symbol, one line, chevron); a tap opens it in full.
 
 ## Motion
@@ -122,6 +127,8 @@ From the share card:
 | RPE 6 | Moderate effort (6 of 10) |
 | HR 150 bpm | 150 beats a minute |
 | HRV down 12% | Your recovery signal is lower than usual |
+| Strain 14.2 | 760 points this week (minutes × effort) |
+| Recovery 41% | 2 of 4 body signs are normal for you |
 | 5:30/km | 5:30 per km |
 | 90s rest | 90 seconds rest |
 | 30 min, 2 h ago | 30 minutes, 2 hours ago |

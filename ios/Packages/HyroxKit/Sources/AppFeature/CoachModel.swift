@@ -3,14 +3,24 @@ import HyroxCore
 import Observation
 
 /// The coach on the phone: the health-sharing consent, the daily summary
-/// upload, today's readiness, and the coach's suggestions with Accept and
+/// upload, today's recovery and sleep, and the coach's suggestions with Accept and
 /// Decline. Every plan change waits for the athlete's tap.
 @MainActor
 @Observable
 public final class CoachModel {
     public private(set) var suggestions: [Suggestion] = []
-    /// From the server when it has one, otherwise worked out on the phone.
-    public private(set) var localReadiness: Readiness?
+    /// The last 60 days from Health, what recovery and sleep are read from.
+    private var days: [DailyMetrics] = []
+    private var day = LocalDay.today
+    /// How they said they feel today. Never leaves the phone.
+    public private(set) var feel: BodyFeel?
+    /// The night's sleep they aim for, in minutes. Their choice: the app
+    /// doesn't work out how much they need.
+    public var sleepGoal: Int {
+        didSet { defaults.set(sleepGoal, forKey: Self.sleepGoalKey) }
+    }
+    /// They chose for today: made it easier, or kept the plan.
+    private var easeDecided: String?
     public private(set) var isSharing: Bool
     /// Sharing was turned off here but the server hasn't confirmed yet, so
     /// it still has the uploads. Nothing new is sent; each refresh retries.
@@ -42,6 +52,14 @@ public final class CoachModel {
     private static let notificationsOfferedKey = "coachNotificationsOffered"
     private static let sharingKey = "coachSharing"
     private static let sharingVersionKey = "coachSharingTermsVersion"
+    private static let feelKey = "recoveryFeel"
+    private static let easeKey = "recoveryEaseDecided"
+    private static let sleepGoalKey = "sleepGoalMinutes"
+    private static let uploadMethodKey = "coachUploadMethod"
+    /// How the summary's numbers are made. 2: heart rate variability only
+    /// while asleep. A change sends the 60 days again, so the server never
+    /// compares new nights with days measured the old way.
+    private static let uploadMethod = 2
     private static let lastUploadKey = "coachLastUpload"
     /// The account whose sharing still has to be stopped on the server.
     private static let stoppingKey = "coachStopPending"
@@ -53,6 +71,9 @@ public final class CoachModel {
         self.plans = plans
         self.notifications = notifications
         self.defaults = defaults
+        let goal = defaults.integer(forKey: Self.sleepGoalKey)
+        sleepGoal = SleepSummary.goalRange.contains(goal) ? goal : SleepSummary.defaultGoal
+        easeDecided = defaults.string(forKey: Self.easeKey)
         // Agreed to an older version of the terms: ask again before sharing.
         isSharing = defaults.bool(forKey: Self.sharingKey)
             && defaults.string(forKey: Self.sharingVersionKey) == CoachTerms.version
@@ -66,7 +87,11 @@ public final class CoachModel {
             setSharing(false)
             termsChanged = false
             suggestions = []
-            localReadiness = nil
+            days = []
+            feel = nil
+            easeDecided = nil
+            defaults.removeObject(forKey: Self.feelKey)
+            defaults.removeObject(forKey: Self.easeKey)
             gone = []
         }
         account = id
@@ -91,8 +116,78 @@ public final class CoachModel {
         defaults.removeObject(forKey: Self.stoppingKey)
     }
 
-    /// Today's readiness: the server's, or the phone's estimate.
-    public var readiness: Readiness? { plans.today?.readiness ?? localReadiness }
+    // MARK: Recovery and sleep
+
+    /// This morning's body signs, worked out on the phone. Nil without Health data.
+    public var recovery: Recovery? { FitnessMath.recovery(days, today: day, feel: feel) }
+
+    public var sleep: SleepSummary { SleepSummary.make(days, goal: sleepGoal, today: day) }
+
+    /// A second tap on the same answer takes it back.
+    public func setFeel(_ value: BodyFeel) {
+        feel = feel == value ? nil : value
+        defaults.set(feel.map { "\(day.iso):\($0.rawValue)" }, forKey: Self.feelKey)
+    }
+
+    private func loadFeel() {
+        let parts = defaults.string(forKey: Self.feelKey)?.split(separator: ":").map(String.init) ?? []
+        feel = parts.count == 2 && parts[0] == day.iso ? BodyFeel(rawValue: parts[1]) : nil
+    }
+
+    /// Two or more signs are off and today is a hard day: the workout that
+    /// could be easier, and the coach's own suggestion for it if there is one.
+    public struct EasierToday: Equatable {
+        public var session: PlannedSession
+        public var suggestion: Suggestion?
+        /// 80 percent of the time, to 5 minutes, as the server does it.
+        public var minutes: Int { max(15, Int((Double(session.targetMinutes) * 0.8 / 5).rounded()) * 5) }
+    }
+
+    /// Above this effort a workout is worth easing (the server's amber_rpe_cap).
+    static let easedEffort = 6
+
+    public var easierToday: EasierToday? {
+        guard recovery?.isLow == true, easeDecided != day.iso, plans.hasOwnPlan, api != nil,
+              let session = plans.activePlan?.weeks.flatMap(\.sessions).first(where: {
+                  $0.scheduledOn == day && $0.status == .planned && ($0.targetRpe ?? 0) > Self.easedEffort && !plans.isLogged($0.id)
+              }) else { return nil }
+        return EasierToday(session: session, suggestion: pending.first { $0.scope == .today && ["W1", "W3"].contains($0.ruleId) })
+    }
+
+    private func decideEase() {
+        easeDecided = day.iso
+        defaults.set(easeDecided, forKey: Self.easeKey)
+    }
+
+    public func makeEasier(_ offer: EasierToday, pollEvery: Duration = .seconds(1), timeout: Duration = .seconds(60)) async {
+        if let suggestion = offer.suggestion {
+            await accept(suggestion, pollEvery: pollEvery, timeout: timeout)
+            if errorMessage == nil { decideEase() }
+            return
+        }
+        guard let api, working == nil else { return }
+        working = offer.session.id
+        errorMessage = nil
+        defer { working = nil }
+        do {
+            let accepted = try await api.ease(session: offer.session.id)
+            try await finish(accepted.jobId, pollEvery: pollEvery, timeout: timeout)
+            await plans.refresh()
+            if errorMessage == nil { decideEase() }
+        } catch CoreAPIError.server(let status, _, _) where status == 404 || status == 409 {
+            // Done or moved meanwhile, or a server without this yet.
+            errorMessage = "This workout can't be changed right now. You can still move or skip it from the \u{201C}…\u{201D} button."
+            await plans.refresh()
+        } catch {
+            errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    public func keepPlan(_ offer: EasierToday) async {
+        decideEase()
+        errorMessage = nil
+        if let suggestion = offer.suggestion { await decline(suggestion, reason: "Kept the plan") }
+    }
 
     /// Pending suggestions, the newest first, including the one on Today.
     public var pending: [Suggestion] {
@@ -170,9 +265,11 @@ public final class CoachModel {
 
     /// On launch and each return to the app: upload the summary at most
     /// once a day, then fetch suggestions.
-    public func refresh(today: LocalDay = .today) async {
-        let days = await health.dailyMetrics(days: 35, today: today)
-        localReadiness = FitnessMath.readiness(days, today: today)
+    public func refresh(today: LocalDay = .today, force: Bool = false) async {
+        let days = await health.dailyMetrics(days: HealthModel.dailyWindow, today: today, force: force)
+        self.days = days
+        day = today
+        loadFeel()
         await finishStopping()
         await syncSharing()
         if isSharing {
@@ -193,14 +290,16 @@ public final class CoachModel {
     private func upload(days: [DailyMetrics], today: LocalDay, force: Bool = false) async {
         guard let api, isSharing else { return }
         let last = defaults.string(forKey: Self.lastUploadKey).flatMap(LocalDay.init(iso:))
-        if !force, last == today { return }
+        if !force, last == today, defaults.integer(forKey: Self.uploadMethodKey) == Self.uploadMethod { return }
         // First upload sends up to 60 days; after that, the days since the last one plus two for late Watch syncs.
-        let from = last.map { $0.adding(days: -2) } ?? today.adding(days: -59)
+        let sameMethod = defaults.integer(forKey: Self.uploadMethodKey) == Self.uploadMethod
+        let from = last.flatMap { sameMethod ? $0.adding(days: -2) : nil } ?? today.adding(days: -59)
         let batch = days.filter { $0.date >= from && $0.date <= today }
         guard !batch.isEmpty else { return }
         do {
             let stored = try await api.uploadDailyMetrics(Array(batch.suffix(60)))
             defaults.set(today.iso, forKey: Self.lastUploadKey)
+            defaults.set(Self.uploadMethod, forKey: Self.uploadMethodKey)
             if let job = stored.jobId { await waitForCoach(job) }
         } catch CoreAPIError.server(let status, let code, _) where status == 403 && code == "consent_required" {
             // The server lost the consent (revoked on another phone): ask again.
@@ -243,22 +342,28 @@ public final class CoachModel {
         do {
             let accepted = try await api.accept(suggestion: suggestion.id, idempotencyKey: "accept-\(suggestion.id.apiString)")
             replace(accepted.suggestion)
-            let clock = ContinuousClock()
-            let deadline = clock.now + timeout
-            while clock.now < deadline {
-                let job = try await api.job(accepted.jobId)
-                if job.isFinished {
-                    if !job.succeeded { errorMessage = "Your coach couldn't apply that change. Your plan is unchanged." }
-                    break
-                }
-                try await Task.sleep(for: pollEvery)
-            }
+            try await finish(accepted.jobId, pollEvery: pollEvery, timeout: timeout)
             await plans.refresh()
             await loadSuggestions()
         } catch CoreAPIError.server(let status, _, _) where status == 409 {
             await dropStale(suggestion)
         } catch {
             errorMessage = (error as? CoreAPIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    /// Waits for the server to apply a change to the plan.
+    private func finish(_ jobId: UUID, pollEvery: Duration, timeout: Duration) async throws {
+        guard let api else { return }
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            let job = try await api.job(jobId)
+            if job.isFinished {
+                if !job.succeeded { errorMessage = "Your coach couldn't apply that change. Your plan is unchanged." }
+                return
+            }
+            try await Task.sleep(for: pollEvery)
         }
     }
 

@@ -2,7 +2,7 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-/// The coach in full, opened from Today: readiness, then the newest suggestion (Accept, or
+/// The coach in full, opened from Today: the newest suggestion (Accept, or
 /// swipe right to dismiss), or an offer to share health data with the coach.
 struct CoachCard: View {
     @Environment(AppModel.self) private var app
@@ -10,9 +10,6 @@ struct CoachCard: View {
     var body: some View {
         let coach = app.coach
         VStack(spacing: Metrics.rowSpacing) {
-            if let readiness = coach.readiness {
-                ReadinessRow(readiness: readiness, estimated: app.plans.today?.readiness == nil)
-            }
             if let suggestion = coach.pending.first {
                 SuggestionCard(suggestion: suggestion, more: coach.pending.count - 1)
                     .id(suggestion.id)
@@ -44,41 +41,6 @@ struct CoachCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-struct ReadinessRow: View {
-    let readiness: Readiness
-    /// Worked out on the phone, before the coach has a baseline.
-    var estimated: Bool
-
-    var body: some View {
-        HStack(spacing: Metrics.space3) {
-            Circle().fill(readiness.color).frame(width: 14, height: 14)
-                .overlay(Circle().stroke(readiness.color.opacity(0.3), lineWidth: 6))
-                .padding(.horizontal, Metrics.space3)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(readiness.line).font(Typo.subheadStrong)
-                if let detail = readiness.detail {
-                    Text(estimated ? "\(detail) · estimate" : detail)
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, Metrics.space2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Readiness \(readiness.status.rawValue). \(readiness.line)")
-    }
-}
-
-extension Readiness {
-    var color: Color {
-        switch status {
-        case .green: Palette.success
-        case .amber: Palette.textSecondary
-        case .red: Palette.danger
-        }
     }
 }
 

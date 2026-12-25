@@ -28,18 +28,33 @@ struct FeelPicker: View {
     @Binding var feel: Feel
 
     var body: some View {
+        ChoiceRow(options: Feel.allCases, selected: feel, label: \.label) { feel = $0 }
+    }
+}
+
+/// A row of capsules with one chosen, in the colour of the screen: how a
+/// workout felt, and how you feel this morning.
+struct ChoiceRow<Option: Hashable>: View {
+    let options: [Option]
+    let selected: Option?
+    let label: (Option) -> String
+    let onSelect: (Option) -> Void
+    @Environment(\.screenColor) private var screen
+
+    var body: some View {
         HStack(spacing: Metrics.space2) {
-            ForEach(Feel.allCases, id: \.self) { option in
-                Button(option.label) { withAnimation(Motion.snappy) { feel = option } }
+            ForEach(options, id: \.self) { option in
+                let isOn = selected == option
+                Button(label(option)) { withAnimation(Motion.snappy) { onSelect(option) } }
                     .buttonStyle(.plain)
                     .font(Typo.subheadStrong)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
-                    .foregroundStyle(feel == option ? Palette.accentText : Palette.textPrimary)
-                    .background(feel == option ? Palette.blueTint : Palette.surface2, in: Capsule())
-                    .overlay(Capsule().stroke(feel == option ? Palette.accent : Palette.fill, lineWidth: 2))
+                    .foregroundStyle(isOn ? screen.text : Palette.textPrimary)
+                    .background(isOn ? screen.tint : Palette.surface2, in: Capsule())
+                    .overlay(Capsule().stroke(isOn ? screen.accent : Palette.fill, lineWidth: 2))
                     .contentShape(Capsule())
-                    .accessibilityAddTraits(feel == option ? .isSelected : [])
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
     }

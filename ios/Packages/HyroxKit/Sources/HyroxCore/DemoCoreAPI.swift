@@ -22,8 +22,9 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
 
     /// `plans`: how many plans the person already has (the first is active).
     /// `fullWorkout`: today is a five-exercise workout, as the usability KPIs
-    /// measure. `invites`: a friend's invite is waiting.
-    public init(plans: Int = 0, today: LocalDay = .today, fullWorkout: Bool = false, invites: Bool = true) {
+    /// measure. `invites`: a friend's invite is waiting. `history`: eight
+    /// weeks of finished workouts, and a hard one today.
+    public init(plans: Int = 0, today: LocalDay = .today, fullWorkout: Bool = false, invites: Bool = true, history: Bool = false) {
         self.today = today
         hasInvites = invites
         for i in 0..<plans {
@@ -32,6 +33,55 @@ public final class DemoCoreAPI: CoreAPI, @unchecked Sendable {
             if fullWorkout { Self.fillWorkout(in: &tree, on: today) }
             trees[tree.id] = tree
             if i == 0 { activeID = tree.id }
+        }
+        if history { addHistory() }
+    }
+
+    private func addHistory() {
+        guard let id = activeID, var tree = trees[id] else { return }
+        for p in tree.phases.indices {
+            for w in tree.phases[p].weeks.indices {
+                for i in tree.phases[p].weeks[w].sessions.indices where tree.phases[p].weeks[w].sessions[i].scheduledOn == today {
+                    tree.phases[p].weeks[w].sessions[i].targetRpe = 7
+                }
+            }
+        }
+        trees[id] = tree
+        let monday = tree.startDate
+        func add(_ day: LocalDay, _ minutes: Int, _ effort: Int, _ kind: TrainingKind, session: UUID? = nil) {
+            let log = WorkoutLog(id: UUID(), planId: id, sessionId: session, completedAt: day.date().addingTimeInterval(8 * 3600),
+                                 status: .completed, kind: kind.rawValue, durationMinutes: minutes, rpe: effort, painFlag: false,
+                                 notes: nil, load: minutes * effort, source: "manual", followersSee: true)
+            logsByID[log.id] = log
+        }
+        for (week, minutes) in [44, 50, 48, 56, 61, 64, 49].enumerated() {
+            let start = monday.adding(days: (week - 7) * 7)
+            add(start, minutes, 4, .run)
+            add(start.adding(days: 2), minutes, 7, .strength)
+            add(start.adding(days: 4), minutes, 8, .stations)
+        }
+        for (i, session) in tree.weeks[0].sessions.filter({ $0.scheduledOn < today }).enumerated() {
+            add(session.scheduledOn, 45, 4 + 2 * i, session.kind, session: session.id)
+        }
+    }
+
+    /// Shorter and easier, as the server does it.
+    public func ease(session id: UUID) async throws -> SuggestionAccepted {
+        try locked {
+            guard let plan = activeID, var tree = trees[plan] else { throw CoreAPIError.server(status: 404, code: "not_found", message: "Not found") }
+            for p in tree.phases.indices {
+                for w in tree.phases[p].weeks.indices {
+                    for i in tree.phases[p].weeks[w].sessions.indices where tree.phases[p].weeks[w].sessions[i].id == id {
+                        tree.phases[p].weeks[w].sessions[i].targetMinutes = 40
+                        tree.phases[p].weeks[w].sessions[i].targetRpe = 6
+                    }
+                }
+            }
+            trees[plan] = tree
+            let job = UUID()
+            jobs[job] = plan
+            return SuggestionAccepted(jobId: job, suggestion: Suggestion(ruleId: "ME-ease", group: .safety, scope: .today,
+                                                                         title: "Make today easier", reason: "", status: .applying))
         }
     }
 

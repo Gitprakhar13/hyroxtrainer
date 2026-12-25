@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Progress (B + C revamp, Prakhar 2026-12-06). Each card leads with what it
 /// means and what to do: race readiness (three pillars), this week in three
-/// lines, the latest workouts, easy running, stations, fitness signal,
+/// lines, the training load, the latest workouts, easy running, stations, fitness signal,
 /// streak, then badges and training partners. Pull down to refresh.
 struct ProgressTabView: View {
     @Environment(AppModel.self) private var app
@@ -38,12 +38,13 @@ struct ProgressTabView: View {
         let summary = ProgressSummary.make(plan: plan, logs: app.plans.history)
         let insights = ProgressInsights.make(summary: summary, plan: plan, logs: app.plans.history,
                                              fitness: app.health.snapshot)
+        let load = TrainingLoad.make(plan: plan, logs: app.plans.history, zones: app.health.snapshot?.workoutZones ?? [])
         return Screen(title: "Progress", compact: true, eyebrow: "Progress · \(plan.name)") {
             EmptyView()
         } top: {
             ProgressTop(summary: summary, insights: insights).riseIn()
         } content: {
-            ProgressCards(summary: summary, insights: insights,
+            ProgressCards(summary: summary, insights: insights, load: load.isEmpty ? nil : load,
                           history: HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs))
             PartnersCard().padding(.top, Metrics.space5)
         }
@@ -65,6 +66,7 @@ struct ProgressTabView: View {
 struct ProgressCards: View {
     let summary: ProgressSummary
     let insights: ProgressInsights
+    var load: TrainingLoad?
     var sample = false
     var history: HistoryCard?
 
@@ -74,6 +76,7 @@ struct ProgressCards: View {
         VStack(alignment: .leading, spacing: Metrics.space8) {
             ReadinessCard(summary: summary, insights: insights).riseIn(1)
             ThisWeekCard(lines: insights.lines).riseIn(2)
+            if let load { TrainingLoadCard(load: load, insights: insights).riseIn(3) }
             history
             EasyRunningCard(insights: insights, sample: sample).riseIn(3)
             StationsInsightCard(summary: summary, insights: insights).riseIn(4)
