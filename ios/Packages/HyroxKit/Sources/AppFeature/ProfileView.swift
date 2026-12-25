@@ -390,6 +390,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, Metrics.space3)
+        .padding(.vertical, Metrics.space2)
         .frame(minHeight: Metrics.hitTarget)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityElement(children: .combine)
