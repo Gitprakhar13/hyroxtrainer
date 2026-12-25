@@ -12,6 +12,8 @@ import HyroxCore
 /// - A `changeRestSeconds` rest sits between two different exercises.
 /// - Simulations and run-and-station sessions have no such rest: the time
 ///   between a run and a station is an open changeover, as in a race.
+/// - A warm-up or cool-down runs its moves one by one, each side of a hold
+///   on its own clock, with a few seconds to change position.
 /// - "1 km after each station" runs alternate with the stations above them.
 ///
 /// Shared by the iPhone and the Watch app, so it only needs HyroxCore.
@@ -46,6 +48,8 @@ public struct WorkoutPlan: Identifiable, Sendable {
 
         /// The rep, set or round this is, from 1. Nil when there's only one.
         public var round: Int?
+        /// The warm-up or cool-down move this step is (PrepMove id), for its figure.
+        public var moveID: String?
         /// What the plan asked for, saved with the step's time.
         var dose = Dose()
 
@@ -77,6 +81,8 @@ public struct WorkoutPlan: Identifiable, Sendable {
         var targetPaceSKm: Int?
         var targetRpe: Int?
         var notes: String?
+        /// A warm-up or cool-down's moves. Empty for one exercise.
+        var moves: [PrepStep] = []
 
         init(label: String, exerciseId: String? = nil, sets: Int? = nil, reps: Int? = nil, distanceM: Int? = nil,
              durationS: Int? = nil, loadKg: Double? = nil, targetPaceSKm: Int? = nil, targetRpe: Int? = nil,
@@ -102,9 +108,10 @@ public struct WorkoutPlan: Identifiable, Sendable {
     }
 
     /// Recovery between reps, read from a block's notes.
-    struct Recovery: Equatable {
-        var title: String
-        var seconds: Int
+    public struct Recovery: Equatable, Sendable {
+        /// "Rest", "Walk" or "Easy jog".
+        public var title: String
+        public var seconds: Int
     }
 
     /// The breather whenever the exercise changes.
@@ -128,7 +135,11 @@ public struct WorkoutPlan: Identifiable, Sendable {
         kind = session.kind
         targetMinutes = session.targetMinutes
         self.session = session
-        var parts = session.blocks.sorted { $0.position < $1.position }.map(Part.init)
+        var parts = session.blocks.sorted { $0.position < $1.position }.map { block in
+            var part = Part(block)
+            part.moves = PrepRoutine.steps(for: block, in: session)
+            return part
+        }
         if parts.isEmpty {
             parts = [Part(label: session.title, durationS: session.targetMinutes > 0 ? session.targetMinutes * 60 : nil)]
         }
@@ -196,6 +207,10 @@ public struct WorkoutPlan: Identifiable, Sendable {
             }
             last = unit.main
             let p = parts[unit.main]
+            if !p.moves.isEmpty {
+                steps += moveSteps(p, part: unit.main, firstID: steps.count)
+                continue
+            }
             let sets = max(1, p.sets ?? 1)
 
             // Stations and runs in turn: station, run, next station, run.
@@ -227,6 +242,36 @@ public struct WorkoutPlan: Identifiable, Sendable {
             }
         }
         return steps
+    }
+
+    /// A warm-up or cool-down, move by move. Counted moves wait for Next;
+    /// holds run on the clock, one side at a time.
+    static func moveSteps(_ p: Part, part: Int, firstID: Int) -> [Step] {
+        var out: [Step] = []
+        func ready(_ title: String, _ detail: String, _ seconds: Int) {
+            out.append(Step(id: firstID + out.count, kind: .rest, part: part, tag: "Get ready", title: title,
+                            detail: detail, seconds: seconds, isEasy: true))
+        }
+        for (n, step) in p.moves.enumerated() {
+            let move = step.move
+            let tag = "Move \(n + 1) of \(p.moves.count)"
+            let how = move.steps.joined(separator: ". ")
+            // A counted move is followed by Next, so only a hold needs the pause.
+            if n > 0, step.seconds != nil { ready("Next: \(move.name)", move.summary, PrepRoutine.changeSeconds) }
+            // Holds go side by side; counted moves show "10 each side" at once.
+            let turns = step.seconds == nil ? step.sets : step.rounds
+            for turn in 1...max(1, turns) {
+                if turn > 1, step.seconds != nil {
+                    ready(step.eachSide ? "Swap sides" : "Once more", move.name, PrepRoutine.swapSeconds)
+                }
+                let caption = "reps" + (step.eachSide ? " each side" : step.eachWay ? " each way" : "")
+                out.append(Step(id: firstID + out.count, kind: .work, part: part, tag: tag, title: move.name, detail: how,
+                                seconds: step.seconds, amount: step.reps.map { "\($0)" },
+                                amountCaption: step.reps == nil ? nil : caption, isEasy: true,
+                                round: turns > 1 ? turn : nil, moveID: move.id, dose: Dose(blockId: p.blockId)))
+            }
+        }
+        return out
     }
 
     /// One exercise done on its own, or a run done after each of the
@@ -315,6 +360,21 @@ public struct WorkoutPlan: Identifiable, Sendable {
     }
 
     // MARK: Reading recovery from notes
+
+    /// The rest between sets for the amounts line: what the plan wrote, or
+    /// the timer's own rest between strength sets. Nil when there is none.
+    public static func rest(for block: PlanBlock) -> Recovery? {
+        guard (block.sets ?? 1) > 1 else { return nil }
+        return splitRecovery(block.notes).0
+            ?? (isCardio(Part(block)) ? nil : Recovery(title: "Rest", seconds: setRestSeconds))
+    }
+
+    /// The block's note without the rest sentence, in plain words. Nil when
+    /// nothing else is written.
+    public static func note(for block: PlanBlock) -> String? {
+        let note = (block.sets ?? 1) > 1 ? splitRecovery(block.notes).1 : block.notes ?? ""
+        return note.isEmpty ? nil : PlainWords.clean(note)
+    }
 
     /// Splits block notes into the recovery between reps and the rest of the
     /// text. "Walk 90 s after each jog. Talk-test pace." gives Walk 90 s and
