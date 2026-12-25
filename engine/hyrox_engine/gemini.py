@@ -7,7 +7,7 @@ metadata server, so there is no API key. Settings (environment):
     GEMINI_MODEL      default gemini-3.5-flash
     GEMINI_LITE_MODEL a cheaper model for the bulk writing (session details)
                       and the weekly review; default: the same as GEMINI_MODEL
-    GEMINI_LOCATION   default global
+    GEMINI_LOCATION   default global; us keeps the processing in the United States
     GEMINI_PROJECT    default: GOOGLE_CLOUD_PROJECT, else the metadata server's
     GEMINI_DISABLED   1 turns the AI step off (the rule plan is used)
     GEMINI_BUDGET_S   seconds a plan may spend on Gemini before the rule plan
@@ -115,7 +115,12 @@ class GeminiClient:
                 "project": self.project}
 
     def url(self, model: str) -> str:
-        host = "aiplatform.googleapis.com" if self.location == "global" else f"{self.location}-aiplatform.googleapis.com"
+        if self.location == "global":
+            host = "aiplatform.googleapis.com"
+        elif self.location in ("us", "eu"):  # Processed inside that area only.
+            host = f"aiplatform.{self.location}.rep.googleapis.com"
+        else:
+            host = f"{self.location}-aiplatform.googleapis.com"
         return (f"https://{host}/v1/projects/{self.project}/locations/{self.location}"
                 f"/publishers/google/models/{model}:generateContent")
 

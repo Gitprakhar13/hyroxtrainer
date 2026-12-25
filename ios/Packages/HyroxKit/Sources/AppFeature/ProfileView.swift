@@ -282,6 +282,7 @@ struct ProfileView: View {
                     .buttonStyle(.outline)
                     .padding(.top, Metrics.space2)
             }
+            YourDataRows()
         }
         .confirmationDialog("Sign out of HyroxTrainer?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out") {

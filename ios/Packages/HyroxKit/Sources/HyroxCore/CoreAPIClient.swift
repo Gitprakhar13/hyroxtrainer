@@ -38,6 +38,7 @@ public extension CoreAPI {
     func setFiveK(plan id: UUID, seconds: Int) async throws -> JobQueued { throw CoreAPIError.notConfigured }
     func logs(after cursor: UUID) async throws -> LogPage { LogPage(logs: []) }
     func deleteLog(_ id: UUID) async throws { throw CoreAPIError.notConfigured }
+    func exportData() async throws -> Data { throw CoreAPIError.notConfigured }
     func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog { throw CoreAPIError.notConfigured }
     // Coach notifications.
     func registerPushToken(_ token: String, environment: String, timeZone: String) async throws {}
@@ -83,6 +84,8 @@ public protocol CoreAPI: Sendable {
     func logs(after cursor: UUID) async throws -> LogPage
     /// Deletes a workout for good.
     func deleteLog(_ id: UUID) async throws
+    /// Everything stored about the person, as a JSON file.
+    func exportData() async throws -> Data
     /// Shows one workout to followers, or hides it from them.
     func shareLog(_ id: UUID, on: Bool) async throws -> WorkoutLog
     // Account (profile edit, photo, delete).
@@ -314,6 +317,8 @@ public final class CoreAPIClient: CoreAPI, @unchecked Sendable {
         struct Saved: Decodable {}
         let _: Saved = try await send("PUT", "/v1/me/photo", body: Upload(contentType: "image/jpeg", data: jpeg.base64EncodedString()))
     }
+
+    public func exportData() async throws -> Data { try await raw("GET", "/v1/me/export") }
 
     public func deleteLog(_ id: UUID) async throws {
         let _: Nothing = try await send("DELETE", "/v1/logs/\(id.apiString)")

@@ -21,6 +21,7 @@ from .feedback import (DEFAULT_FEEDBACK, DayMetrics, FeedbackConfig, LogRow, Pla
                        compute_state, evaluate)
 from .model import SESSION_KINDS, Session, Week
 from .program import rebuild_from
+from .health_box import open_request
 from .requests import parse_request
 
 # Weekly review: Sunday from 6 PM US Eastern [Guess; user time zones later].
@@ -135,6 +136,7 @@ def evaluate_job(conn, job: dict) -> dict:
             return {"state_day": today.isoformat(), "suggestions": 0}
 
         plan_id, tier, request, version = plan
+        request = open_request(request, user_id)
         cur.execute("""select rule_id from engine.suggestions
                         where plan_id = %s and status in ('pending', 'applying')""", (plan_id,))
         open_rules = {r[0] for r in cur.fetchall()}
@@ -361,9 +363,9 @@ def _regenerate(cur, plan_id, request: dict | None, change: dict) -> int:
                     (sid, pos, b.exercise_id, b.label, b.sets, b.reps, b.distance_m, b.duration_s,
                      b.load_kg, b.target_pace_s_km, b.target_rpe, b.notes))
     if "days_per_week" in change:
-        new_request = {**request, "days_per_week": change["days_per_week"]}
-        cur.execute("update plans.plans set request = %s::jsonb where id = %s",
-                    (json.dumps(new_request), plan_id))
+        # Only this key: the stored health answers stay encrypted.
+        cur.execute("update plans.plans set request = request || %s::jsonb where id = %s",
+                    (json.dumps({"days_per_week": change["days_per_week"]}), plan_id))
     return count
 
 
@@ -392,7 +394,7 @@ def apply_job(conn, job: dict) -> dict:
         elif op == "scale":
             changed = _scale(cur, change["session_ids"], float(change["factor"]), reason, change.get("rpe_cap"))
         elif op == "regenerate":
-            changed = _regenerate(cur, plan_id, request, change)
+            changed = _regenerate(cur, plan_id, open_request(request, job["user_id"]), change)
         else:
             raise ValueError(f"unknown change op {op}")
 

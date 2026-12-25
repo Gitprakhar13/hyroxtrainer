@@ -24,6 +24,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The public address on the privacy policy pages. To change it, edit this
+# line and run this script again; the app and the policy text stay as they are.
+CONTACT_EMAIL="${CONTACT_EMAIL:-prakhar1390@gmail.com}"
+
 # Pick the Google region closest to your Supabase project's region
 # (Supabase us-east-2 Ohio -> us-east5 Columbus, us-east-1 -> us-east4,
 # us-west-1 -> us-west2). SCHEDULER_REGION overrides where the sweep lives.
@@ -65,7 +69,14 @@ if ! secret_exists hyrox-worker-token; then
   openssl rand -hex 32 | tr -d '\n' | gcloud secrets create hyrox-worker-token --data-file=- --replication-policy=automatic --quiet
 fi
 
-# Cloud Run runs as the default compute service account; let it read the two secrets.
+if ! secret_exists hyrox-health-key; then
+  echo "==> Creating the key for health answers"
+  # Never delete it or add a new version: without this exact key the stored
+  # answers can't be read any more.
+  openssl rand -hex 32 | tr -d '\n' | gcloud secrets create hyrox-health-key --data-file=- --replication-policy=automatic --quiet
+fi
+
+# Cloud Run runs as the default compute service account; let it read these secrets.
 NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 RUNTIME_SA="${NUMBER}-compute@developer.gserviceaccount.com"
 # Source deploys build with the same account on newer projects.
@@ -74,7 +85,7 @@ gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUNT
 # The engine calls Gemini on Vertex AI as this account.
 gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUNTIME_SA" \
   --role=roles/aiplatform.user --condition=None --quiet >/dev/null
-for s in hyrox-database-url hyrox-worker-token; do
+for s in hyrox-database-url hyrox-worker-token hyrox-health-key; do
   gcloud secrets add-iam-policy-binding "$s" --member="serviceAccount:$RUNTIME_SA" \
     --role=roles/secretmanager.secretAccessor --quiet >/dev/null
 done
@@ -82,7 +93,15 @@ done
 # Coach push notifications: on once scripts/setup-apns.sh has stored the key.
 APNS_TEAM_ID="${APNS_TEAM_ID:-U5GLJARWCZ}"
 APNS_TOPIC="${APNS_TOPIC:-com.prakharsrivastava.hyroxtrainer}"
-ENGINE_SECRETS="DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest"
+SHARED_SECRETS="DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest,HEALTH_DATA_KEY=hyrox-health-key:1"
+if secret_exists hyrox-database-ca; then
+  gcloud secrets add-iam-policy-binding hyrox-database-ca --member="serviceAccount:$RUNTIME_SA" \
+    --role=roles/secretmanager.secretAccessor --quiet >/dev/null
+  SHARED_SECRETS="$SHARED_SECRETS,DATABASE_CA_CERT=hyrox-database-ca:latest"
+else
+  echo "The database's certificate isn't checked yet: see scripts/setup-database-ca.sh"
+fi
+ENGINE_SECRETS="$SHARED_SECRETS"
 ENGINE_PUSH_ENV=""
 if secret_exists hyrox-apns-key; then
   gcloud secrets add-iam-policy-binding hyrox-apns-key --member="serviceAccount:$RUNTIME_SA" \
@@ -97,7 +116,7 @@ fi
 
 # Delete Account disconnects Sign in with Apple once
 # scripts/setup-apple-signin.sh has stored that key.
-API_SECRETS="DATABASE_URL=hyrox-database-url:latest,WORKER_TOKEN=hyrox-worker-token:latest"
+API_SECRETS="$SHARED_SECRETS"
 API_APPLE_ENV=""
 if secret_exists hyrox-apple-signin-key; then
   gcloud secrets add-iam-policy-binding hyrox-apple-signin-key --member="serviceAccount:$RUNTIME_SA" \
@@ -108,6 +127,18 @@ if secret_exists hyrox-apple-signin-key; then
   echo "Sign in with Apple is disconnected on Delete Account (key $APPLE_KEY_ID)"
 else
   echo "Delete Account won't disconnect Sign in with Apple yet: see scripts/setup-apple-signin.sh"
+fi
+
+# Keep AI processing in the United States when Google offers the model
+# there, else use the global endpoint. GEMINI_LOCATION overrides.
+MODEL="${GEMINI_MODEL:-gemini-3.5-flash}"
+if [[ -z "${GEMINI_LOCATION:-}" ]]; then
+  US_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+    -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    -d '{"contents":[{"role":"user","parts":[{"text":"Say ok"}]}],"generationConfig":{"maxOutputTokens":16}}' \
+    "https://aiplatform.us.rep.googleapis.com/v1/projects/$PROJECT/locations/us/publishers/google/models/$MODEL:generateContent" || true)"
+  if [[ "$US_STATUS" == 200 ]]; then GEMINI_LOCATION=us; else GEMINI_LOCATION=global; fi
+  echo "Gemini location: $GEMINI_LOCATION (United States endpoint answered $US_STATUS)"
 fi
 
 echo "==> Setting up the wake queue"
@@ -127,14 +158,14 @@ echo "==> Deploying the engine worker"
 gcloud run deploy hyrox-engine --source engine --region "$REGION" --quiet \
   --allow-unauthenticated \
   --set-secrets "$ENGINE_SECRETS" \
-  --set-env-vars "GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash},GEMINI_LITE_MODEL=${GEMINI_LITE_MODEL:-},GEMINI_LOCATION=${GEMINI_LOCATION:-global},GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-110}$ENGINE_PUSH_ENV" \
+  --set-env-vars "GEMINI_MODEL=$MODEL,GEMINI_LITE_MODEL=${GEMINI_LITE_MODEL:-},GEMINI_LOCATION=$GEMINI_LOCATION,GEMINI_PROJECT=$PROJECT,GEMINI_BUDGET_S=${GEMINI_BUDGET_S:-110}$ENGINE_PUSH_ENV" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 3 --concurrency 4 --timeout 300
 WORKER_URL="$(gcloud run services describe hyrox-engine --region "$REGION" --format='value(status.url)')"
 
 echo "==> Deploying the Core API"
 gcloud run deploy hyrox-api --source api --region "$REGION" --quiet \
   --allow-unauthenticated \
-  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL,WORKER_QUEUE=projects/$PROJECT/locations/$TASKS_REGION/queues/$QUEUE$API_APPLE_ENV" \
+  --set-env-vars "SUPABASE_URL=$SUPABASE_URL,WORKER_URL=$WORKER_URL,WORKER_QUEUE=projects/$PROJECT/locations/$TASKS_REGION/queues/$QUEUE,CONTACT_EMAIL=$CONTACT_EMAIL$API_APPLE_ENV" \
   --set-secrets "$API_SECRETS" \
   --cpu 1 --memory 512Mi --min-instances 0 --max-instances 5 --timeout 60
 API_URL="$(gcloud run services describe hyrox-api --region "$REGION" --format='value(status.url)')"

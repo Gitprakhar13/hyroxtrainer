@@ -110,6 +110,12 @@ paths:
       responses:
         "204": { description: Removed }
 
+  /v1/me/export:
+    get:
+      summary: Download My Data. Everything stored about the person, as one JSON file.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+
   /v1/me/consents:
     get:
       summary: Live consents

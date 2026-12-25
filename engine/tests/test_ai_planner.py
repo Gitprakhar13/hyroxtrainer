@@ -210,6 +210,9 @@ def test_gemini_off_reason(monkeypatch):
     client, reason = GeminiClient.from_env_with_reason()
     assert reason is None and client.project == "p"
     assert client.url(client.model) == "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-3.5-flash:generateContent"
+    monkeypatch.setenv("GEMINI_LOCATION", "us")
+    client, _ = GeminiClient.from_env_with_reason()
+    assert client.url("m") == "https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/us/publishers/google/models/m:generateContent"
 
 
 def test_client_sends_a_vertex_generate_content_request():
