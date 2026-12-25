@@ -153,10 +153,8 @@ struct ProfileView: View {
                 }
             }
             .tint(Palette.accent)
-            .padding(.horizontal, Metrics.space3)
-            .padding(.vertical, Metrics.space2)
+            .padding(.vertical, Metrics.space1)
             .frame(minHeight: Metrics.hitTarget)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         }
     }
 
@@ -187,10 +185,8 @@ struct ProfileView: View {
                 }
             }
             .tint(Palette.accent)
-            .padding(.horizontal, Metrics.space3)
-            .padding(.vertical, Metrics.space2)
+            .padding(.vertical, Metrics.space1)
             .frame(minHeight: Metrics.hitTarget)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .accessibilityIdentifier("aiRow")
         }
     }
@@ -230,16 +226,14 @@ struct ProfileView: View {
             .labelsHidden()
             .fixedSize()
         }
-        .padding(.horizontal, Metrics.space3)
         .frame(minHeight: Metrics.hitTarget)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 
     // MARK: Account
 
     @ViewBuilder
     private var account: some View {
-        VStack(spacing: Metrics.rowSpacing) {
+        VStack(spacing: Metrics.space1) {
             fiveKRow
             healthRow
             coachRow
@@ -390,10 +384,9 @@ struct ProfileView: View {
                 Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
         }
-        .padding(.horizontal, Metrics.space3)
-        .padding(.vertical, Metrics.space2)
+        .padding(.vertical, Metrics.space1)
         .frame(minHeight: Metrics.hitTarget)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

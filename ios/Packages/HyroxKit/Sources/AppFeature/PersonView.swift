@@ -214,7 +214,7 @@ struct PersonView: View {
     }
 
     private var lockedCard: some View {
-        Card(background: Palette.blueTint) {
+        Card {
             HStack(spacing: Metrics.space3) {
                 Image(systemName: "lock.fill").font(Typo.title).foregroundStyle(Palette.accentText)
                 Text(lockedText).font(Typo.subhead)

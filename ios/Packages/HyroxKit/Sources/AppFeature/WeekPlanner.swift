@@ -358,7 +358,7 @@ private struct DayTimeline: View {
         .foregroundStyle(Palette.onAccent)
         .padding(Metrics.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.success, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .background(Palette.doneFill, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .accessibilityLabel("Done. \(day.motivation)")
     }
 }

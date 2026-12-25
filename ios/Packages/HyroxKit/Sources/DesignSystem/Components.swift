@@ -3,26 +3,22 @@ import SwiftUI
 
 // MARK: - Cards
 
-/// The one container: `card` fill, 28 pt continuous corners, 16 padding,
-/// a soft shadow in light mode only.
+/// A group of content on the page itself: no box, no shadow, only space
+/// around it. `background` is for a warning that must stand out.
 public struct Card<Content: View>: View {
-    private let background: Color
-    private let padding: CGFloat
+    private let background: Color?
     private let content: Content
-    @Environment(\.colorScheme) private var scheme
 
-    public init(background: Color = Palette.card, padding: CGFloat = Metrics.cardPadding, @ViewBuilder content: () -> Content) {
+    public init(background: Color? = nil, @ViewBuilder content: () -> Content) {
         self.background = background
-        self.padding = padding
         self.content = content()
     }
 
     public var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(padding)
-            .background(background, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .cardShadow()
+            .padding(background == nil ? 0 : Metrics.cardPadding)
+            .background(background ?? .clear, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }
 
@@ -84,12 +80,6 @@ struct CardShadow: ViewModifier {
 public extension View {
     /// The card shadow (light mode only; dark mode relies on surface contrast).
     func cardShadow() -> some View { modifier(CardShadow()) }
-
-    /// Row-card background: `card`, 20 pt continuous corners, card shadow.
-    func rowCard(_ background: Color = Palette.card) -> some View {
-        self.background(background, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-            .cardShadow()
-    }
 
     /// Tile background inside a card: `surface2`, 12 pt continuous corners.
     func tileBackground(_ background: Color = Palette.surface2) -> some View {
@@ -265,7 +255,7 @@ public struct IconTile: View {
                 shape.fill(Palette.restTint)
             } else {
                 shape.fill(color)
-                shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+                shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.08)], startPoint: .top, endPoint: .bottom))
             }
         }
         .accessibilityHidden(true)

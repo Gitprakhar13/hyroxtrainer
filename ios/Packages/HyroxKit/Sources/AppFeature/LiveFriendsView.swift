@@ -95,7 +95,7 @@ struct LiveFriendsView: View {
         }
         .padding(.horizontal, Metrics.space4)
         .frame(minHeight: Metrics.hitTarget)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
         .animation(Motion.snappy, value: searching)
     }
 
@@ -130,7 +130,7 @@ struct LiveFriendsView: View {
         NavigationLink(value: PeopleList.requests) {
             HStack(spacing: Metrics.space3) {
                 HStack(spacing: -10) {
-                    ForEach(social.requests.prefix(3)) { PersonAvatar(person: $0, size: 34).overlay(Circle().stroke(Palette.card, lineWidth: 2)) }
+                    ForEach(social.requests.prefix(3)) { PersonAvatar(person: $0, size: 34).overlay(Circle().stroke(Palette.background, lineWidth: 2)) }
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(social.requests.count == 1 ? "1 follow request" : "\(social.requests.count) follow requests")
@@ -140,8 +140,8 @@ struct LiveFriendsView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.separator)
             }
-            .padding(Metrics.space3)
-            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .padding(.vertical, Metrics.space1)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -247,8 +247,7 @@ struct LiveFriendsView: View {
             .disabled(social.isLoading)
         }
         .frame(maxWidth: .infinity)
-        .padding(Metrics.space5)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.vertical, Metrics.space5)
     }
 }
 
@@ -363,8 +362,7 @@ struct PeopleListView: View {
                 }
                 .font(Typo.subheadStrong).foregroundStyle(Palette.accentText).frame(minHeight: 44)
             }
-            .padding(.horizontal, Metrics.space3).padding(.vertical, Metrics.space2)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .padding(.vertical, Metrics.space2)
         }
     }
 

@@ -16,7 +16,7 @@ struct PlanPreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.space4) {
+                VStack(alignment: .leading, spacing: Metrics.space6) {
                     VStack(spacing: Metrics.space4) {
                         StationRing(lit: Array(repeating: true, count: 8), lineWidth: 12) {
                             VStack(spacing: 0) {
@@ -81,7 +81,7 @@ struct PlanPreviewView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: Metrics.space3) {
                     ForEach(weeks) { week in
-                        VStack(spacing: Metrics.rowSpacing) {
+                        VStack(spacing: 0) {
                             if week.isDeload {
                                 Label("Lighter week to absorb the training", systemImage: "arrow.down.right")
                                     .font(Typo.caption).foregroundStyle(Palette.tealText)
@@ -192,8 +192,7 @@ struct JourneyCard: View {
                     ForEach(phases) { phase in
                         Text(phase.name)
                             .font(Typo.caption)
-                            .foregroundStyle(Palette.phase(phase.type))
-                            .brightness(-0.12)
+                            .foregroundStyle(Palette.textSecondary)
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(width: max(unit * Double(phase.lastWeek - phase.firstWeek + 1), 36), alignment: .leading)
                             .offset(x: min(unit * Double(phase.firstWeek - 1), geo.size.width - 36))
@@ -277,7 +276,7 @@ struct TargetsCard: View {
     }
 }
 
-/// One planned session as a list row card.
+/// One planned session as a row on the page.
 struct PlannedSessionRow: View {
     let session: PlannedSession
     /// The session's week, for the "Day 1 of 4" badge.
@@ -336,7 +335,7 @@ struct SessionRowLine: Hashable {
     var detail: String
 }
 
-/// Row card shared by the sample and live plans. Exercise lines, when
+/// Row shared by the sample and live plans. Exercise lines, when
 /// given, each get their own line so nothing is cut off mid-phrase.
 struct SessionRowView: View {
     let kind: TrainingKind
@@ -407,13 +406,14 @@ struct SessionRowView: View {
                 }
             }
         }
-        .padding(.leading, Metrics.space3)
-        .padding(.trailing, Metrics.space4)
-        .padding(.vertical, lines.isEmpty ? Metrics.space3 : Metrics.space4)
-        .frame(minHeight: 60)
-        .rowCard()
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-            .strokeBorder(isToday ? Palette.accent : .clear, lineWidth: 2))
+        .padding(.vertical, Metrics.space3)
+        // The day's line, in the colour of its work.
+        .background(alignment: .topLeading) {
+            Capsule().fill(kind == .rest ? Palette.fill : kind.color).frame(width: 3)
+                .padding(.top, Metrics.space3 + Metrics.iconTile + Metrics.space1)
+                .padding(.bottom, -Metrics.space2)
+                .frame(width: Metrics.iconTile)
+        }
         .accessibilityElement(children: .combine)
     }
 

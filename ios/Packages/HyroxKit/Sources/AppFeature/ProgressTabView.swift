@@ -41,7 +41,7 @@ struct ProgressTabView: View {
         } content: {
             ProgressCards(summary: summary, insights: insights,
                           history: HistoryCard(plan: plan, logs: app.plans.history + app.plans.olderHistory, pending: app.plans.pendingLogs))
-            PartnersCard()
+            PartnersCard().padding(.top, Metrics.space5)
         }
         .refreshable {
             await app.plans.refresh()
@@ -65,23 +65,27 @@ struct ProgressCards: View {
     var history: HistoryCard?
 
     var body: some View {
-        // The hero is the answer: predicted finish (or this week) rolling in,
-        // with the weekly bars rising under it.
-        ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
-        ReadinessCard(summary: summary, insights: insights).riseIn(1)
-        ThisWeekCard(lines: insights.lines).riseIn(2)
-        history
-        EasyRunningCard(insights: insights, sample: sample).riseIn(3)
-        StationsInsightCard(summary: summary, insights: insights).riseIn(4)
-        FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
-        StreakCard(insights: insights).riseIn(6)
-        BadgesCard(badges: summary.badges).riseIn(7)
+        // Sections sit on the page, so the space between them does the
+        // separating.
+        VStack(alignment: .leading, spacing: Metrics.space8) {
+            // The hero is the answer: predicted finish (or this week) rolling
+            // in, with the weekly bars rising under it.
+            ProgressHeroCard(summary: summary, insights: insights, sample: sample).riseIn()
+            ReadinessCard(summary: summary, insights: insights).riseIn(1)
+            ThisWeekCard(lines: insights.lines).riseIn(2)
+            history
+            EasyRunningCard(insights: insights, sample: sample).riseIn(3)
+            StationsInsightCard(summary: summary, insights: insights).riseIn(4)
+            FitnessSignalCard(insights: insights, sample: sample).riseIn(5)
+            StreakCard(insights: insights).riseIn(6)
+            BadgesCard(badges: summary.badges).riseIn(7)
+        }
     }
 }
 
 // MARK: - Section card
 
-/// A white card with its title inside, the building block of this screen.
+/// A section on the page with its title, the building block of this screen.
 struct SectionCard<Content: View, Accessory: View>: View {
     let title: String
     var detail: String?
@@ -114,7 +118,7 @@ struct SectionCard<Content: View, Accessory: View>: View {
     }
 }
 
-/// Eight spokes in race order. The teal shape is you; the dashed green ring
+/// Eight spokes in race order. The blue shape is you; the dashed green ring
 /// is goal pace, so a point inside it is behind.
 struct StationRadar: View {
     let stations: [ProgressSummary.Station]
@@ -144,7 +148,7 @@ struct StationRadar: View {
         let levels = stations.map { Self.level($0.score) }
         ZStack {
             Group {
-                RadarPolygon(values: Array(repeating: 1, count: 8)).fill(Palette.background)
+                RadarPolygon(values: Array(repeating: 1, count: 8)).fill(Palette.surface2)
                 ForEach([1.0, 0.66, 0.33], id: \.self) { v in
                     RadarPolygon(values: Array(repeating: v, count: 8)).stroke(Palette.fill, lineWidth: 1.5)
                 }
@@ -152,8 +156,8 @@ struct StationRadar: View {
                 RadarPolygon(values: Array(repeating: Self.goalLevel, count: 8))
                     .stroke(Palette.green, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 Group {
-                    RadarPolygon(values: levels).fill(Palette.teal.opacity(0.22))
-                    RadarPolygon(values: levels).stroke(Palette.teal, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                    RadarPolygon(values: levels).fill(Palette.accent.opacity(0.18))
+                    RadarPolygon(values: levels).stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                 }
                 .scaleEffect(shown || reduceMotion ? 1 : 0.6)
                 .opacity(shown ? 1 : 0)

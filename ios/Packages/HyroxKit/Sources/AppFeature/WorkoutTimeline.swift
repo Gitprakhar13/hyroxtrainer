@@ -63,15 +63,16 @@ struct WorkoutTimeline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
             ForEach(DayPart.parts(steps, minutes: minutes)) { part in
-                section(part, color: part.role == .main ? kind.color : Palette.recoveryText)
+                section(part, kind: part.role == .main ? kind : .recovery)
             }
         }
     }
 
-    private func section(_ part: DayPart, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.space1) {
+    private func section(_ part: DayPart, kind: TrainingKind) -> some View {
+        let color = kind.color
+        return VStack(alignment: .leading, spacing: Metrics.space1) {
             HStack {
-                Text(part.title).font(Typo.subheadStrong).foregroundStyle(color)
+                Text(part.title).font(Typo.subheadStrong).foregroundStyle(kind.textColor)
                 Spacer(minLength: Metrics.space2)
                 if let minutes = part.minutes, minutes > 0 {
                     Text(counted(minutes, "minute")).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
@@ -190,8 +191,8 @@ struct WorkoutTimeline: View {
 
     @ViewBuilder
     private func figure(_ moveID: String?, kind: TrainingKind, color: Color) -> some View {
-        if let figure = MoveFigure(moveID, size: Metrics.figure, color: color) {
-            figure.background(Palette.card).clipShape(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
+        if let figure = MoveFigure(moveID, size: Metrics.figure, color: color, ground: Palette.background) {
+            figure.clipShape(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous))
         } else {
             IconTile(Glyph(exerciseID: moveID) ?? kind.glyph).frame(width: Metrics.figure, height: Metrics.figure)
         }

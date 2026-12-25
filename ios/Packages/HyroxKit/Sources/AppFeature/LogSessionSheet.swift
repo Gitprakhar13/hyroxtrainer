@@ -62,7 +62,6 @@ struct LogSessionSheet: View {
                     Section { Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.danger) }
                 }
             }
-            .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .tint(Palette.accent)
             .navigationTitle("Log Session")

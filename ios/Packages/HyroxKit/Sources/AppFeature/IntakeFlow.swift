@@ -341,7 +341,7 @@ struct IntakeFlow: View {
                 .font(Typo.subhead)
                 .tint(Palette.accent)
             if !draft.answers.injuries.isEmpty || draft.answers.keepEffortModerate {
-                Card(background: Palette.blueTint) {
+                Card {
                     VStack(alignment: .leading, spacing: Metrics.space2) {
                         Toggle("Use this to shape my plan", isOn: $draft.answers.useHealthInfo)
                             .font(Typo.subhead).tint(Palette.accent)
@@ -598,7 +598,7 @@ struct ChoiceRow: View {
             }
             .padding(.horizontal, Metrics.space3)
             .padding(.vertical, Metrics.space3)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .background(isOn ? Palette.blueTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
                 .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
             .foregroundStyle(Palette.textPrimary)
@@ -659,9 +659,9 @@ struct Tile: View {
                 .font(Typo.subheadStrong)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(isOn ? Palette.accentText : Palette.textPrimary)
-                .background(isOn ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                .background(isOn ? Palette.blueTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
-                    .stroke(isOn ? Palette.accent : Palette.fill, lineWidth: 2))
+                    .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .animation(Motion.snappy, value: isOn)

@@ -145,7 +145,6 @@ struct ReminderOfferCard: View {
                     .frame(minWidth: 88, minHeight: 44)
             }
         }
-        .padding(Metrics.space4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.vertical, Metrics.space2)
     }
 }

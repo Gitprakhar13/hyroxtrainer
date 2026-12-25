@@ -4,16 +4,16 @@
 
 This is the design language of the HyroxTrainer iOS app. One answer for each part, so two screens can't solve the same thing in two ways. `scripts/design-lint.sh` checks what a script can check, on every pull request.
 
-Prakhar's picks: electric blue hero (2026-12-07), Quiet type (2026-12-24), Solid icons, Timeline workout day and electric blue workout screens (2026-12-25), and smaller sizes with sharper icons (2026-12-25).
+Prakhar's picks: electric blue hero (2026-12-07), Quiet type (2026-12-24), Solid icons, Timeline workout day and electric blue workout screens (2026-12-25), and smaller sizes with sharper icons (2026-12-25), open pages without cards, and bright electric blue, orange and green (2026-12-25).
 
 ## The eight principles
 
 1. **The track is our signature.** A race is 16 parts: eight thin runs and eight thick stations. The ring or line of those parts is what people recognise us by. Use it for race progress only.
 2. **One bold thing on each screen.** Everything else is quiet. Start is easy to reach, but it never shouts over the workout.
 3. **Icons show the real thing.** The sled, the ball, the move. Never a symbol that needs explaining, such as a bolt or a leaf.
-4. **Colour always means the same.** Blue is running and action, teal is strength, indigo is race prep, sky is recovery, green with a tick is done. No orange.
+4. **Colour always means the same.** Electric blue is running and action, orange is strength, magenta is race practice, green is easy and recovery, and green with a tick is done. Bright, never muted.
 5. **Small and close.** A screen shows as much of the workout as it can while staying easy to read. Nothing is bigger than its job needs. Touch areas stay at least 44 points even when the thing you see is smaller.
-6. **Loud when you act, calm when you plan.** The workout and finish screens are full electric blue. Today, Plan and Progress are neutral.
+6. **Loud when you act, calm when you plan.** The workout and finish screens are full electric blue. Today, Plan and Progress are a clean page with bright colour only where it means something.
 7. **Big moments build, then land.** One movement, one tap of the phone, done. No sparkles or confetti, and nothing makes you wait.
 8. **Plain words.** Say what to do first and why last, behind a tap. No slogans, and no short forms: "easy effort (4 of 10)", "per km", "seconds".
 
@@ -49,24 +49,24 @@ Rules:
 
 Light and dark values for every token are in Colors. Roles:
 
-- **Ground:** `bg` under everything, `surface` for cards, `surface-2` for tiles inside cards, `fill` for tracks.
+- **Ground:** `bg` under everything. Content sits on it directly. `surface` is only for things that float, `surface-2` for things you fill in or pick, `fill` for tracks.
 - **Ink:** `ink` for text and neutral numbers, `ink-2` for units and details. `ink-3` is for placeholders only.
 - **Action:** `accent` fills one primary button per screen; `accent-tint` fills secondary buttons; `accent-text` for links.
-- **Kind of work (metric colours):** `run` blue, `strength` teal, `stations` indigo-blue, `recovery` sky. Colour marks the kind of work on icons, figures, charts and tile numbers; the numbers in an exercise row stay `ink`. Each has a tint for tiles and a `-text` variant where small text needs more contrast.
+- **Kind of work (metric colours):** `run` electric blue, `strength` orange, `stations` magenta, `recovery` green. Colour marks the kind of work on icons, figures, lines and charts; the numbers in an exercise row stay `ink`. Words use the `-text` variant (`TrainingKind.textColor`).
 - **State:** `success` (done, on pace, always with a check), `danger` (behind, errors, always with an icon). The amber "caution" state is retired: "worth watching" uses neutral `ink-2` with an eye icon, so green and red keep their weight.
-- **Stations:** the eight-step ramp `station-1` … `station-8` in race order, for the logo, the station ring and station charts only.
+- **Stations:** the eight-step ramp `station-1` … `station-8` in race order, blue to green to orange, for the station ring, station icons and station charts only. The week bars take four of its steps, one per phase.
 - **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white and `on-hero-2` for details; `hero-deep` for pressed and chart tracks. Identical in light and dark, so it is the one constant in the app.
-- **Brand gradient:** `brand-1` → `brand-2` → `brand-3`, splash and app icon only.
+- **Brand gradient:** `brand-1` → `brand-2` → `brand-3`, electric blue, splash and app icon only.
 
-Contrast: all text pairs pass 4.5:1 in both themes; `recovery` and `strength` reach 3:1+ at 24 pt and use their `-text` variants below that.
+Contrast: text passes 4.5:1 in both themes. `strength` and `recovery` fills are 3:1 against the page and under white icons, so words in those colours always use the `-text` variant.
 
 ## Curves and layout
 
-- Screen margin 16. Cards are separated by 12, sections by 24.
-- Card padding 12; hero cards 16.
+- Screen margin 16. **No cards:** content sits on the page and space does the separating, 32 between sections on Progress and 12 to 24 elsewhere. At most one solid colour block (`HeroCard`) per screen.
+- Padding 16 inside the colour block, 12 inside a warning.
 - Concentric corners: card 22 → tile 10 (12 padding); row 16 → icon well 9 (8 inset). Always `RoundedRectangle(cornerRadius:, style: .continuous)`.
-- No hairline dividers between cards. Inside a card, a 0.5 pt `separator` only between repeating items.
-- Shadows: `shadow-card` in light mode only; dark mode relies on `surface` against black.
+- No outlines or shadows to group things. A 0.5 pt `separator` only between items in a form.
+- Shadows only under things that float.
 
 ## Components
 
@@ -75,8 +75,9 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Hero card:** `hero` fill, `radius-card`, a title with one line under it, one `number-hero` with its unit, and one white capsule button. For Progress, sharing and milestones; Today plans, so it has none.
 - **Button:** Primary (accent capsule, 44 tall), On hero (white capsule with `hero` label, Start Workout), Secondary (accent-tint capsule), Text. Pressed: scale 0.97.
 - **Metric:** a number in its metric colour over a plain unit. Comes as a tile (in a `surface-2` well) or inline (in rows).
-- **Card:** `surface`, `radius-card`, optional title row with a trailing text button.
-- **List row:** a small card (`radius-row`) with a 34 pt icon tile, title, detail and a trailing value or chevron.
+- **Section** (`Card`, `SectionCard`): a title and its content on the page, no box. A tinted background is for a warning that must stand out.
+- **List row:** on the page, a 34 pt icon tile, title, detail and a trailing value or chevron. No box.
+- **Week line** (`WeekList`): the week as one line down the page, a stop per day. Each stretch has the colour of that day's work and turns green when done. Today has an electric blue ring. A tap opens the day in place.
 - **Header button:** one 32 pt `accent-tint` circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** three buttons, Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.

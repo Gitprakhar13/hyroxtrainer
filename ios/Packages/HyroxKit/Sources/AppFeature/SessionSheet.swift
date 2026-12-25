@@ -177,7 +177,7 @@ struct SessionSheet: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 76)
                         .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
-                        .background(isOn ? Palette.accent : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                        .background(isOn ? Palette.accent : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -207,7 +207,7 @@ struct SessionSheet: View {
                         .font(Typo.subheadStrong)
                         .padding(.horizontal, Metrics.space3).frame(minHeight: 36)
                         .foregroundStyle(isOn ? Palette.onAccent : Palette.textPrimary)
-                        .background(isOn ? Palette.accent : Palette.card, in: Capsule())
+                        .background(isOn ? Palette.accent : Palette.surface2, in: Capsule())
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }

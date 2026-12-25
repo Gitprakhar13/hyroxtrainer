@@ -21,8 +21,8 @@ struct PlanView: View {
         return Screen(title: "Plan", eyebrow: "Sample · \(plan.raceName)") {
             MakeItMineButton()
         } content: {
-            VStack(spacing: Metrics.space3) {
-                WeekCard(
+            VStack(spacing: Metrics.space4) {
+                WeekHeader(
                     phases: plan.phases.map { JourneyPhase(name: $0.name, type: $0.name, firstWeek: $0.weeks.lowerBound, lastWeek: $0.weeks.upperBound) },
                     totalWeeks: plan.totalWeeks, currentWeek: plan.currentWeek, viewingWeek: plan.currentWeek,
                     detail: "\(due.filter(\.done).count) of \(due.count) done")

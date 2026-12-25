@@ -3,7 +3,7 @@ import HyroxCore
 import SwiftUI
 
 // Shared pieces for the Friends tab, profiles and train together (V4:
-// blue, teal and green, playful cards, 44 pt targets).
+// bright colours, rows on the page, 44 pt targets).
 
 /// Their photo (picked, or made with Apple Intelligence), else the playful
 /// avatar drawn from their seed, which looks the same on every phone.
@@ -102,9 +102,7 @@ struct PersonRow<Trailing: View>: View {
             .buttonStyle(.plain)
             trailing
         }
-        .padding(.horizontal, Metrics.space3)
         .padding(.vertical, Metrics.space2)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
     }
 }
 
@@ -124,7 +122,7 @@ struct FeedCard: View {
                         if let glyph = item.trainingKind?.glyph {
                             GlyphView(glyph, size: 14).foregroundStyle(.white)
                                 .frame(width: 20, height: 20).background(glyph.tile, in: Circle())
-                                .overlay(Circle().stroke(Palette.card, lineWidth: 2))
+                                .overlay(Circle().stroke(Palette.background, lineWidth: 2))
                                 .offset(x: 4, y: 4)
                         }
                     }
@@ -161,9 +159,7 @@ struct FeedCard: View {
                 }
             }
         }
-        .padding(.horizontal, Metrics.space3)
-        .padding(.vertical, Metrics.space3)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+        .padding(.vertical, Metrics.space2)
     }
 }
 
@@ -206,10 +202,8 @@ struct InviteCard: View {
                 }
             }
         }
-        .padding(Metrics.space4)
+        .padding(.vertical, Metrics.space2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.tealTint.opacity(0.6), in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous).stroke(Palette.teal.opacity(0.25), lineWidth: 1))
     }
 
     private var whenWhere: String {

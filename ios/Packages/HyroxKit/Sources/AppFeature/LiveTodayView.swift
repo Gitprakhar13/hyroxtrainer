@@ -54,7 +54,7 @@ struct LiveTodayView: View {
                 .riseIn()
                 if app.reminders.shouldOffer { ReminderOfferCard().riseIn(delay: 0.1) }
             } else if let next = today?.nextSession {
-                Card(background: Palette.tealTint) {
+                Card {
                     Text("Your plan starts \(next.scheduledOn.date().formatted(date: .abbreviated, time: .omitted)) with \(next.title).")
                         .font(Typo.headline)
                 }
@@ -130,9 +130,7 @@ struct PrePlanCard: View {
             } icon: {
                 Image(systemName: "calendar").foregroundStyle(Palette.accent)
             }
-            .padding(Metrics.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.blueTint, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
 
             if warmups.isEmpty {
                 HStack(spacing: Metrics.space3) {
@@ -171,7 +169,5 @@ struct PrePlanCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Metrics.space4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
     }
 }

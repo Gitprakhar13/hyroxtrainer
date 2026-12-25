@@ -179,10 +179,6 @@ private struct FloatingBubbles: View {
                 Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
         }
-        .padding(.vertical, Metrics.space3)
-        .padding(.horizontal, Metrics.space4)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-        .cardShadow()
         .popIn(delay: delay)
     }
 }
@@ -207,7 +203,7 @@ struct WelcomeView: View {
             Palette.background.ignoresSafeArea()
             // Welcome's one hero moment: the electric blue arc.
             Palette.hero
-                .frame(height: 430)
+                .frame(height: 360)
                 .clipShape(WelcomeArc())
                 .ignoresSafeArea(edges: .top)
 
@@ -237,16 +233,13 @@ struct WelcomeView: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.vertical, Metrics.space3)
-                        .padding(.horizontal, Metrics.space4)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
-                        .cardShadow()
+                        .padding(.vertical, Metrics.space2)
                         .accessibilityElement(children: .combine)
                         .riseIn(i, delay: 0.24)
                     }
                 }
                 .foregroundStyle(Palette.textPrimary)
-                .padding(.top, Metrics.space6)
+                .padding(.top, Metrics.space10 + Metrics.space6)
 
                 Spacer(minLength: 12)
 

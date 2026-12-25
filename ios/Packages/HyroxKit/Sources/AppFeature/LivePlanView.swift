@@ -29,8 +29,8 @@ struct LivePlanView: View {
             }
             .accessibilityLabel("My plans")
         } content: {
-            VStack(spacing: Metrics.space3) {
-                WeekCard(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
+            VStack(spacing: Metrics.space4) {
+                WeekHeader(phases: plan.phases.map { JourneyPhase($0) }, totalWeeks: plan.weeks.count, currentWeek: todayWeek,
                          viewingWeek: number, detail: week.map { weekDetail($0, isCurrent: number == todayWeek) } ?? "",
                          isComplete: week.map { isComplete($0) } ?? false,
                          onSelect: { w in withAnimation(Motion.smooth) { weekNumber = w } })
@@ -138,6 +138,7 @@ struct PlansListSheet: View {
                 }
             }
             .animation(Motion.smooth, value: app.plans.plans.map(\.id))
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("My Plans")

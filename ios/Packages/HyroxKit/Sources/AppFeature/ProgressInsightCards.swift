@@ -376,7 +376,7 @@ private struct StationRow: View {
     }
 }
 
-/// Eight spokes in race order; the teal shape reaches out with sessions done.
+/// Eight spokes in race order; the blue shape reaches out with sessions done.
 struct PracticeRadar: View {
     let practice: [ProgressInsights.Practice]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -395,8 +395,8 @@ struct PracticeRadar: View {
                     RadarPolygon(values: Array(repeating: v, count: 8)).stroke(Palette.fill, lineWidth: 1.5)
                 }
                 Group {
-                    RadarPolygon(values: levels).fill(Palette.teal.opacity(0.22))
-                    RadarPolygon(values: levels).stroke(Palette.teal, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+                    RadarPolygon(values: levels).fill(Palette.accent.opacity(0.18))
+                    RadarPolygon(values: levels).stroke(Palette.accent, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                 }
                 .scaleEffect(shown || reduceMotion ? 1 : 0.6)
                 .opacity(shown ? 1 : 0)

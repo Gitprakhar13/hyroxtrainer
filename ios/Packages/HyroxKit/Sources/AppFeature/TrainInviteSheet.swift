@@ -103,7 +103,7 @@ struct TrainInviteSheet: View {
     @ViewBuilder
     private var partnerPicker: some View {
         if app.social.partners.isEmpty {
-            Card(background: Palette.blueTint) {
+            Card {
                 Text("You can invite people who follow you and who you follow back. Find them in the Friends tab.")
                     .font(Typo.subhead)
             }
@@ -121,7 +121,7 @@ struct TrainInviteSheet: View {
                             }
                             .frame(width: 80)
                             .padding(.vertical, Metrics.space3)
-                            .background(on ? Palette.blueTint : Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                            .background(on ? Palette.blueTint : .clear, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.name)

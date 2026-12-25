@@ -97,8 +97,7 @@ struct FriendsPreview: View {
                         Text("\(p.done) of 5").font(Typo.caption).foregroundStyle(p.fg)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Metrics.space3)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                    .padding(.vertical, Metrics.space2)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(p.name), \(p.done) of 5 sessions")
                     .popIn(delay: 0.16 + Double(i) * 0.06)
@@ -121,9 +120,7 @@ struct FriendsPreview: View {
                         Spacer()
                         ReactButton(state: state) { reactions[post.id] = state.setting($0) }
                     }
-                    .padding(.horizontal, Metrics.space3)
-                    .padding(.vertical, Metrics.space3)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                    .padding(.vertical, Metrics.space2)
                     .riseIn(i, delay: 0.42)
                 }
             }

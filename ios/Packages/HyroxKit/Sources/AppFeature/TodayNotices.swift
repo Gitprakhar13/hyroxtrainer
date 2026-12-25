@@ -24,7 +24,7 @@ struct TodayNotices: View {
         let coach = app.coach
         let suggestion = coach.pending.first
         if coach.readiness != nil || suggestion != nil || coach.canOffer || coach.errorMessage != nil || !invites.isEmpty {
-            Card(padding: 0) {
+            Card {
                 VStack(spacing: 0) {
                     if let readiness = coach.readiness {
                         row(readiness.line, symbol: "heart.fill", color: readiness.color) { opened = .coach }
@@ -56,7 +56,7 @@ struct TodayNotices: View {
     }
 
     private var divider: some View {
-        Divider().overlay(Palette.separator).padding(.leading, Metrics.space10 + Metrics.space2)
+        Divider().overlay(Palette.separator).padding(.leading, Metrics.space10 - Metrics.space1)
     }
 
     private func row(_ text: String, symbol: String, color: Color, action: @escaping () -> Void) -> some View {
@@ -67,7 +67,6 @@ struct TodayNotices: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
-            .padding(.horizontal, Metrics.space4)
             .frame(minHeight: Metrics.hitTarget)
             .contentShape(Rectangle())
         }

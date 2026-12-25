@@ -15,9 +15,10 @@ import AppKit
 /// whole app picks up the system.
 public enum Palette {
     // Ground and ink
-    public static let background = Color(light: 0xF5F7FB, dark: 0x000000)
+    public static let background = Color(light: 0xFFFFFF, dark: 0x000000)
+    /// Things that float: a segmented thumb, a toast, the finish panel.
     public static let card = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
-    /// Tiles inside a card: metric tiles, figure wells, inner panels.
+    /// Things you fill in or pick: search, choices, metric tiles.
     public static let surface2 = Color(light: 0xF1F4F9, dark: 0x2A2A2D)
     public static let textPrimary = Color(light: 0x1D1D1F, dark: 0xF5F5F7)
     public static let textSecondary = Color(light: 0x6E6E73, dark: 0x98989D)
@@ -28,10 +29,10 @@ public enum Palette {
     public static let separator = Color(light: 0xD1D1D6, dark: 0x38383A)
 
     // Action (blue). Also the Run colour.
-    public static let accent = Color(light: 0x0A66D8, dark: 0x4C9AFF)
-    public static let onAccent = Color(light: 0xFFFFFF, dark: 0x000000)
-    public static let accentText = Color(light: 0x0A5BC4, dark: 0x6AAEFF)
-    public static let blueTint = Color(light: 0xE6F0FD, dark: 0x0F2A4D)
+    public static let accent = Color(light: 0x2F3CF4, dark: 0x5262FF)
+    public static let onAccent = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
+    public static let accentText = Color(light: 0x2430DB, dark: 0x8E99FF)
+    public static let blueTint = Color(light: 0xE8EAFF, dark: 0x171C52)
 
     // Hero: the one electric blue card per screen.
     public static let hero = Color(hex: 0x2F3CF4)
@@ -46,34 +47,37 @@ public enum Palette {
 
     // Kind of work
     public static let run = accent
-    public static let strength = Color(light: 0x0B8478, dark: 0x4FD8C8)
-    public static let strengthText = Color(light: 0x0B6F65, dark: 0x4FD8C8)
-    public static let strengthTint = Color(light: 0xE0F5F2, dark: 0x0B3833)
-    public static let stationsKind = Color(light: 0x3D5BD9, dark: 0x8DA2FF)
-    public static let stationsTint = Color(light: 0xE8EEFF, dark: 0x1A2250)
-    public static let recovery = Color(light: 0x0E8FC9, dark: 0x5CC8F5)
+    public static let strength = Color(light: 0xF25A00, dark: 0xFF7A1A)
+    public static let strengthText = Color(light: 0xC24400, dark: 0xFF8A33)
+    public static let strengthTint = Color(light: 0xFFEDE0, dark: 0x3D1E06)
+    public static let stationsKind = Color(light: 0xD40F84, dark: 0xFF4FB4)
+    public static let stationsTint = Color(light: 0xFFE6F4, dark: 0x401030)
+    public static let recovery = Color(light: 0x00A04E, dark: 0x2EE57D)
     /// Recovery colour for text under 24 pt.
-    public static let recoveryText = Color(light: 0x0A7CB5, dark: 0x5CC8F5)
-    public static let recoveryTint = Color(light: 0xE0F2FA, dark: 0x0B2E3D)
+    public static let recoveryText = Color(light: 0x007A3D, dark: 0x2EE57D)
+    public static let recoveryTint = Color(light: 0xDFF8EA, dark: 0x06351C)
     public static let rest = Color(light: 0x8E8E93, dark: 0x98989D)
     public static let restTint = Color(light: 0xF2F2F7, dark: 0x2C2C2E)
 
     // State
     /// Done and on pace only, always with a check.
-    public static let success = Color(light: 0x248A3D, dark: 0x30D158)
-    public static let successText = Color(light: 0x1E7A36, dark: 0x30D158)
-    public static let successTint = Color(light: 0xE3F5E8, dark: 0x0F3319)
+    public static let success = Color(light: 0x00A04E, dark: 0x2EE57D)
+    public static let successText = Color(light: 0x007A3D, dark: 0x2EE57D)
+    public static let successTint = Color(light: 0xDFF8EA, dark: 0x06351C)
     /// Behind, errors, Delete. Always with an icon or words.
-    public static let danger = Color(light: 0xB4261A, dark: 0xFF6961)
-    public static let dangerTint = Color(light: 0xFCEBE9, dark: 0x3A1512)
-    public static let dangerBorder = Color(light: 0xF5C9C4, dark: 0x5C1F1A)
+    public static let danger = Color(light: 0xD9202B, dark: 0xFF6166)
+    public static let dangerTint = Color(light: 0xFFE9EA, dark: 0x401214)
+    public static let dangerBorder = Color(light: 0xFFC4C7, dark: 0x661D20)
     /// The Apple Health heart, only where the app links to Health.
     public static let health = Color(light: 0xFF2D55, dark: 0xFF375F)
 
-    // Aliases (older names)
-    public static let teal = strength
-    public static let tealText = strengthText
-    public static let tealTint = strengthTint
+    /// The solid "day done" block: white text on it is 5:1 in both themes.
+    public static let doneFill = Color(hex: 0x00823F)
+
+    // Aliases (older names). Teal became the bright green.
+    public static let teal = recovery
+    public static let tealText = recoveryText
+    public static let tealTint = recoveryTint
     public static let green = success
     public static let greenText = successText
     public static let greenTint = successTint
@@ -87,42 +91,42 @@ public enum Palette {
     /// Dark mode uses brighter steps so the ramp reads on black cards.
     public static let stations: [Color] = zip(
         stationHex,
-        [0x4C9AFF, 0x3FAEF0, 0x38C0E0, 0x3CCBCB, 0x42D3B4, 0x4AD89C, 0x55DA82, 0x5EDA6A]
+        [0x5262FF, 0x3D8BFF, 0x22C3F5, 0x1FE0C4, 0x2EE57D, 0xB2E62E, 0xFFB020, 0xFF7A1A]
     ).map { Color(light: UInt32($0.0), dark: UInt32($0.1)) }
 
-    /// The light steps: white icons and numbers read on every one (4:1).
-    private static let stationHex: [Int] = [0x1E6FE0, 0x1583D1, 0x0C89AE, 0x098B96, 0x0C8E7F, 0x158F6A, 0x209057, 0x2B9149]
+    /// The light steps: white icons and numbers read on every one (3:1).
+    private static let stationHex: [Int] = [0x2F3CF4, 0x0A6CFF, 0x008CC7, 0x00968A, 0x00A04E, 0x5F9400, 0xCC7A00, 0xF25A00]
 
     // Icon tiles: the same strong colours in light and dark, under white.
     public static let stationTiles = stationHex.map { Color(hex: UInt32($0)) }
-    public static let tileRun = Color(hex: 0x0A66D8)
-    public static let tileStrength = Color(hex: 0x0B8478)
-    public static let tileRacePrep = Color(hex: 0x3D5BD9)
-    public static let tileRecovery = Color(hex: 0x0B82B8)
+    public static let tileRun = Color(hex: 0x2F3CF4)
+    public static let tileStrength = Color(hex: 0xF25A00)
+    public static let tileRacePrep = Color(hex: 0xD40F84)
+    public static let tileRecovery = Color(hex: 0x00A04E)
     public static let tileRest = Color(hex: 0x74747E)
-    public static let tileDone = Color(hex: 0x248A3D)
-    public static let tileDanger = Color(hex: 0xB4261A)
+    public static let tileDone = Color(hex: 0x00A04E)
+    public static let tileDanger = Color(hex: 0xD9202B)
 
     // The kit a figure uses: walls, benches, machines.
     public static let figureKit = Color(light: 0xC9CFDB, dark: 0x48484C)
     public static let figureKitDark = Color(light: 0xA6AFC0, dark: 0x6A6A70)
 
-    /// Plan phases by type (base, build, peak, taper), from the station ramp.
+    /// Plan phases by type: base blue, build green, peak orange, taper sky.
     public static func phase(_ type: String) -> Color {
         switch type.lowercased() {
         case "base": stations[0]
-        case "build": accent
-        case "peak": stations[4]
-        default: stations[7]
+        case "build": stations[4]
+        case "peak": stations[7]
+        default: stations[2]
         }
     }
 
-    /// Splash and app icon only: 160° deep blue to teal.
+    /// Splash and app icon only: 160° electric blue.
     public static let brandGradient = LinearGradient(
         stops: [
-            .init(color: Color(hex: 0x0A4FB8), location: 0),
-            .init(color: Color(hex: 0x0A66D8), location: 0.4),
-            .init(color: Color(hex: 0x0B8478), location: 1),
+            .init(color: Color(hex: 0x1F2BD1), location: 0),
+            .init(color: Color(hex: 0x2F3CF4), location: 0.5),
+            .init(color: Color(hex: 0x5262FF), location: 1),
         ],
         startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1)
     )
@@ -224,13 +228,13 @@ public enum Metrics {
     public static let cardSpacing: CGFloat = 12
     /// Between sections.
     public static let sectionSpacing: CGFloat = 24
-    /// Between rows (rows are small cards).
+    /// Between choices and rows.
     public static let rowSpacing: CGFloat = 8
 
     // Radii (continuous corners)
-    /// Every top-level card. Inside it, with 12 padding, children use `tileRadius`.
+    /// The one colour block on a screen. Children inside use `tileRadius`.
     public static let cardRadius: CGFloat = 22
-    /// List rows. With 8 inset, their icon well uses `iconRadius`.
+    /// Fields and choices. With 8 inset, their icon well uses `iconRadius`.
     public static let rowRadius: CGFloat = 16
     /// Tiles inside a card.
     public static let tileRadius: CGFloat = 10
