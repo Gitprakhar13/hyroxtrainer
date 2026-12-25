@@ -17,11 +17,13 @@ public struct PrepStep: Identifiable, Equatable, Sendable {
         seconds = move.seconds
     }
 
-    /// "10 each side", "30 seconds each side, twice", "1 minute".
+    /// "2 × 10 each side", "30 seconds each side, twice", "1 minute".
     public var amount: String {
         var text = reps.map { "\($0)" } ?? Self.duration(seconds ?? 0)
         if eachSide { text += " each side" }
         if eachWay { text += " each way" }
+        // Counted moves read like the main work: "3 × 10".
+        if reps != nil { return sets > 1 ? "\(sets) × \(text)" : text }
         switch sets {
         case ...1: return text
         case 2: return text + ", twice"
