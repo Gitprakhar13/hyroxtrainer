@@ -19,9 +19,16 @@ struct WorkoutLiveActivity: Widget {
             let state = context.state
             let stale = context.isStale
             return DynamicIsland {
-                // One region across the whole width, laid out as on the lock screen.
+                // The figure and the number sit beside the camera. Below it there
+                // is room for the words, the bar and the button, and no more.
+                DynamicIslandExpandedRegion(.leading) {
+                    if !state.isFinished, let figure = MoveFigure(onHero: state.figure, size: Metrics.hitTarget, isStill: true) { figure }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if !state.isFinished { StepNumber(state: state, isStale: stale).font(Typo.largeTitle).foregroundStyle(Palette.onHero) }
+                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if state.isFinished { FinishedCard() } else { StepCard(state: state, isStale: stale) }
+                    if state.isFinished { FinishedCard() } else { IslandCard(state: state, isStale: stale) }
                 }
             } compactLeading: {
                 Text(state.isFinished ? "Done" : state.shortName).font(Typo.caption).lineLimit(1)
@@ -65,11 +72,24 @@ private struct LockScreenView: View {
 
 // MARK: - Pieces
 
+/// What it's called, with the clock's end shown once the app was asleep and
+/// couldn't move on by itself.
+private extension WorkoutActivityAttributes.ContentState {
+    func isTimeUp(_ isStale: Bool) -> Bool { isStale && !isPaused && seconds != nil }
+    var isRest: Bool { look == .rest }
+    /// Under the title. In a rest the title already is what comes next.
+    var second: String { isRest ? tag : detail }
+}
+
 private struct StepCard: View {
     let state: WorkoutActivityAttributes.ContentState
     let isStale: Bool
 
-    private var isTimeUp: Bool { isStale && !state.isPaused && state.seconds != nil }
+    private var isTimeUp: Bool { state.isTimeUp(isStale) }
+    private var next: String { state.upNext ?? "Finish and log" }
+    /// How to do it, or in a rest the dose of the next set: the longest words,
+    /// so they get two lines beside the button.
+    private var long: String { state.isRest ? state.detail : state.cue }
 
     var body: some View {
         VStack(spacing: Metrics.space2) {
@@ -77,12 +97,9 @@ private struct StepCard: View {
                 if let figure = MoveFigure(onHero: state.figure, size: Metrics.figureLock, isStill: true) { figure }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(isTimeUp ? "Time’s up" : state.title).font(Typo.headline)
-                    if isTimeUp {
-                        Text(state.title).font(Typo.caption)
-                    } else {
-                        if !state.detail.isEmpty { Text(state.detail).font(Typo.caption) }
-                        if !state.cue.isEmpty { Text(state.cue).font(Typo.caption) }
-                    }
+                    let second = isTimeUp ? state.title : state.second
+                    if !second.isEmpty { Text(second).font(Typo.caption) }
+                    if !state.isRest, !long.isEmpty { Text("Next: \(next)").font(Typo.caption) }
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,28 +111,62 @@ private struct StepCard: View {
             }
             if state.seconds != nil { StepBar(state: state, isStale: isStale) }
             HStack(spacing: Metrics.space3) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Up next").font(Typo.caption)
-                    Text(state.upNext ?? "Finish and log").font(Typo.subheadStrong).lineLimit(1)
+                Group {
+                    if long.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Up next").font(Typo.caption)
+                            Text(next).font(Typo.subheadStrong).lineLimit(1)
+                        }
+                    } else {
+                        Text(long).font(Typo.subhead).lineLimit(2).minimumScaleFactor(0.85)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                button
+                StepButton(state: state, isTimeUp: isTimeUp)
             }
         }
         .foregroundStyle(Palette.onHero)
     }
+}
 
-    /// The one thing worth pressing: Resume while paused, Pause while a clock
-    /// does the rest, and otherwise what moves on.
-    @ViewBuilder
-    private var button: some View {
-        if state.isPaused || state.canPause && !isTimeUp {
-            Button(intent: ToggleWorkoutPauseIntent(step: state.step)) { label(state.isPaused ? "Resume" : "Pause") }
-                .buttonStyle(.plain)
-        } else {
-            Button(intent: NextWorkoutStepIntent(step: state.step)) { label(isTimeUp && state.canPause ? late : state.action) }
-                .buttonStyle(.plain)
+/// Under the camera, in the expanded Dynamic Island.
+private struct IslandCard: View {
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        let isTimeUp = state.isTimeUp(isStale)
+        VStack(spacing: Metrics.space2) {
+            if state.seconds != nil { StepBar(state: state, isStale: isStale) }
+            HStack(spacing: Metrics.space3) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(isTimeUp ? "Time’s up" : state.title).font(Typo.headline)
+                    Text(state.isRest ? state.detail : "Next: \(state.upNext ?? "Finish and log")").font(Typo.caption)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                StepButton(state: state, isTimeUp: isTimeUp)
+            }
         }
+        .foregroundStyle(Palette.onHero)
+    }
+}
+
+/// The one thing worth pressing: Resume while paused, Pause while a clock
+/// does the rest, and otherwise what moves on.
+private struct StepButton: View {
+    let state: WorkoutActivityAttributes.ContentState
+    let isTimeUp: Bool
+
+    var body: some View {
+        Group {
+            if state.isPaused || state.canPause && !isTimeUp {
+                Button(intent: ToggleWorkoutPauseIntent(step: state.step)) { label(state.isPaused ? "Resume" : "Pause") }
+            } else {
+                Button(intent: NextWorkoutStepIntent(step: state.step)) { label(isTimeUp && state.canPause ? late : state.action) }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     /// Only when the app was asleep and couldn't move on by itself.
@@ -124,7 +175,7 @@ private struct StepCard: View {
     private func label(_ text: String) -> some View {
         Text(text).font(Typo.headline).lineLimit(1)
             .foregroundStyle(Palette.hero)
-            .frame(width: 140, height: Metrics.buttonHeight)
+            .frame(width: 124, height: Metrics.buttonHeight)
             .background(Palette.onHero, in: Capsule())
     }
 }

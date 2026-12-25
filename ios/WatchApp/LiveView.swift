@@ -72,6 +72,10 @@ private struct StepPage: View {
                     // How to do a move, when it fits on the line. Half of it helps nobody.
                     ViewThatFits(in: .horizontal) {
                         if let line, !clock.isPaused { Text(line).lineLimit(1) }
+                        // On a small Watch what the number counts goes before the weight.
+                        if !clock.isPaused, !step.isBreak, step.seconds == nil, let caption = step.amountCaption {
+                            Text(caption).lineLimit(1)
+                        }
                         Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1)
                         Text(clock.isPaused ? "Paused" : step.tag).lineLimit(1).minimumScaleFactor(0.7)
                     }
@@ -91,31 +95,39 @@ private struct StepPage: View {
                             .frame(width: 56)
                             .accessibilityLabel("30 more seconds of rest")
                     }
-                    Button { live.next() } label: { Text(words.action).lineLimit(1).minimumScaleFactor(0.8) }
+                    Button { live.next() } label: { Text(words.action).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, Metrics.space2) }
                         .buttonStyle(.onHero)
                         // Double tap thumb and finger, for hands on a sled.
                         .handGestureShortcut(.primaryAction)
                 }
-                HStack {
-                    let total = WorkoutClock.text(clock.elapsed(at: context.date))
-                    ViewThatFits(in: .horizontal) {
-                        Text("Total \(total)").lineLimit(1)
-                        Text(total).lineLimit(1)
+                if !needsRoom {
+                    HStack {
+                        let total = WorkoutClock.text(clock.elapsed(at: context.date))
+                        ViewThatFits(in: .horizontal) {
+                            Text("Total \(total)").lineLimit(1)
+                            Text(total).lineLimit(1)
+                        }
+                        .monospacedDigit()
+                        .accessibilityElement()
+                        .accessibilityLabel("Total \(total)")
+                        Spacer(minLength: Metrics.space2)
+                        if live.effort == nil, let rate = live.recorder.heartRate {
+                            let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
+                            Label(word, systemImage: "heart.fill").fixedSize().accessibilityLabel("Heart rate says \(word)")
+                        }
                     }
-                    .monospacedDigit()
-                    .accessibilityElement()
-                    .accessibilityLabel("Total \(total)")
-                    Spacer(minLength: Metrics.space2)
-                    if live.effort == nil, let rate = live.recorder.heartRate {
-                        let word = Effort.word(heartRate: rate, max: live.recorder.maxHeartRate)
-                        Label(word, systemImage: "heart.fill").fixedSize().accessibilityLabel("Heart rate says \(word)")
-                    }
+                    .font(Typo.caption)
                 }
-                .font(Typo.caption)
             }
         }
         .padding(.horizontal, Metrics.space2)
         .padding(.top, Metrics.space1)
+    }
+
+    /// The effort bar and the reps to correct take the last line's place: a
+    /// small Watch can't hold both, and the total is one of the less useful things.
+    private var needsRoom: Bool {
+        live.effort != nil && live.recorder.heartRate != nil || step.isBreak && clock.lastCounted != nil
     }
 
     /// Time left, the reps or metres, or the time so far when neither ends it.

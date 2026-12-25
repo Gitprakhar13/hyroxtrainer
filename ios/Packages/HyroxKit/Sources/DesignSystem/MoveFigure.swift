@@ -168,6 +168,9 @@ private struct FigureDrawing {
         if underArm.contains(prop) { inHand(prop) }
         let arm = [pose.shoulder, pose[.elbow], pose[.hand]]
         line(arm, 9.5, ground)
+        // The arm joins the body here. Without this, a thin slice of the back
+        // is left standing on the far side of the gap.
+        if ground == nil { dot(pose.shoulder, 6.25, color) }
         line(arm, 6.8, color)
         if !underArm.contains(prop) { inHand(prop) }
     }

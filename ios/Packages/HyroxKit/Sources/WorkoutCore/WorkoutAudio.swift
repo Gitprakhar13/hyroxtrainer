@@ -74,6 +74,10 @@ public final class WorkoutAudio: NSObject {
     /// In headphones the music dips. On the phone's own speaker the beeps play
     /// along with it, and the silent switch turns them off.
     private func open() -> Bool {
+        #if DEBUG
+        // Screen tests and pictures run on someone's Mac, and play through it.
+        guard Set(ProcessInfo.processInfo.arguments).isDisjoint(with: ["-uiTest", "-demo"]) else { return false }
+        #endif
         release?.cancel()
         let session = AVAudioSession.sharedInstance()
         do {

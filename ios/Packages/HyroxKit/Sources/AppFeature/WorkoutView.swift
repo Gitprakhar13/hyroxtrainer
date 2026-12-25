@@ -82,7 +82,7 @@ struct WorkoutView: View {
                     ViewThatFits(in: .vertical) {
                         ForEach([0.55, 0.42, 0.28, 0], id: \.self) { share in
                             StepFace(step: step, words: words, figureSize: min(Metrics.figureScene, geo.size.height * share),
-                                     remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date)) {
+                                     remaining: remaining(of: step, at: context.date), spent: run.spent(at: context.date), isPaused: run.isPaused) {
                                 extras(step)
                             }
                         }
@@ -159,7 +159,7 @@ struct WorkoutView: View {
 
     private var isLast: Bool { run.isLast }
 
-    /// "Walk · 1:30", "Goblet squat · 10 reps", "Breathe · 0:30".
+    /// "Walk · 1:30", "Goblet squat · 10 reps", "Rest · 0:30".
     static func upNext(_ step: WorkoutPlan.Step) -> String {
         if step.kind == .changeover { return step.title }
         // The words beside it already say "Up next".
@@ -241,14 +241,16 @@ private struct SceneBackground: View {
         GeometryReader { geo in
             Palette.heroDeep
                 .overlay(alignment: .bottom) {
+                    // Slides up whole, so its soft edge stays soft from the first second.
                     ScreenColor.blue.top
-                        .frame(height: (geo.size.height + Self.soft) * progress)
+                        .frame(height: geo.size.height + Self.soft)
                         .mask {
                             VStack(spacing: 0) {
                                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.soft)
                                 Color.black
                             }
                         }
+                        .offset(y: (geo.size.height + Self.soft) * (1 - progress))
                         .animation(Motion.tick, value: progress)
                         .id(step)
                         .transition(.opacity)
@@ -277,6 +279,7 @@ private struct StepFace<Extras: View>: View {
     let figureSize: CGFloat
     let remaining: TimeInterval?
     let spent: TimeInterval
+    let isPaused: Bool
     @ViewBuilder let extras: Extras
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 96
 
@@ -294,7 +297,11 @@ private struct StepFace<Extras: View>: View {
                     .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.4)
                     .contentTransition(.numericText())
-                if !words.caption.isEmpty { Text(words.caption).font(Typo.body) }
+                if isPaused {
+                    Label("Paused", systemImage: "pause.fill").font(Typo.headline)
+                } else if !words.caption.isEmpty {
+                    Text(words.caption).font(Typo.body)
+                }
             }
             .accessibilityElement(children: .combine)
             VStack(spacing: Metrics.space1) {
