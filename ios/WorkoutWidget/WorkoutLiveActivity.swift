@@ -28,12 +28,18 @@ struct WorkoutLiveActivity: Widget {
                     if !state.isFinished { StepNumber(state: state, isStale: stale).font(Typo.largeTitle).foregroundStyle(Palette.onHero) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if state.isFinished { FinishedCard() } else { IslandCard(state: state, isStale: stale) }
+                    if state.isFinished { FinishedCard() } else { IslandCard(state: state, isStale: stale).padding(.horizontal, Metrics.space2) }
                 }
             } compactLeading: {
-                Text(state.isFinished ? "Done" : state.shortName).font(Typo.caption).lineLimit(1)
-                    .foregroundStyle(WorkoutColors.island)
-                    .frame(maxWidth: 72)
+                // A long name gives way to its set: half a name says nothing.
+                ViewThatFits(in: .horizontal) {
+                    Text(state.isFinished ? "Done" : state.shortName).fixedSize()
+                    Text(state.tag.components(separatedBy: " · ").first ?? "").fixedSize()
+                    Text(state.shortName).minimumScaleFactor(0.7)
+                }
+                .font(Typo.caption).lineLimit(1)
+                .foregroundStyle(WorkoutColors.island)
+                .frame(maxWidth: 80)
             } compactTrailing: {
                 if state.isFinished {
                     Image(systemName: "checkmark").font(Typo.caption)
@@ -65,6 +71,8 @@ private struct LockScreenView: View {
         }
         .padding(.horizontal, Metrics.space4)
         .padding(.vertical, Metrics.space3)
+        // iOS cuts the card off at 160 points, so larger text can't grow it.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         // On an always-on screen the card goes dark and the words stay.
         .background { if isDimmed { Color.black } else { ScreenColor.blue.top } }
     }
@@ -92,7 +100,7 @@ private struct StepCard: View {
     private var long: String { state.isRest ? state.detail : state.cue }
 
     var body: some View {
-        VStack(spacing: Metrics.space2) {
+        VStack(spacing: state.seconds == nil ? Metrics.space2 : Metrics.space1) {
             HStack(spacing: Metrics.space2) {
                 if let figure = MoveFigure(onHero: state.figure, size: Metrics.figureLock, isStill: true) { figure }
                 VStack(alignment: .leading, spacing: 0) {
@@ -204,7 +212,8 @@ private struct StepNumber: View {
     var body: some View {
         Group {
             if let range = state.runningRange, !isStale {
-                Text(timerInterval: range, countsDown: true)
+                // Without room kept for hours, which would make it smaller.
+                Text(timerInterval: range, countsDown: true, showsHours: (state.seconds ?? 0) >= 3600)
             } else if let left = state.remaining(at: .now) {
                 Text(WorkoutActivityAttributes.clock(isStale && !state.isPaused ? 0 : left))
             } else if let amount = state.amount {
