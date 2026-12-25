@@ -41,7 +41,7 @@ public struct WorkoutPlan: Identifiable, Sendable {
         public var detail: String
         /// Planned length. Fills the ring, and the step moves on by itself at 0.
         public var seconds: Int?
-        /// What to do when there's no clock: "10" over "reps", "1 km" over "distance".
+        /// What to do when there's no clock: "10" over "reps", "1 km" on its own.
         public var amount: String?
         public var amountCaption: String?
         public var isEasy: Bool
@@ -261,11 +261,13 @@ public struct WorkoutPlan: Identifiable, Sendable {
             // Holds go side by side; counted moves show "10 each side" at once.
             let turns = step.seconds == nil ? step.sets : step.rounds
             for turn in 1...max(1, turns) {
+                // Otherwise the same move twice in a row looks stuck.
+                let place = step.sets > 1 ? "\(tag) · Round \(step.seconds == nil ? turn : (turn - 1) / (step.rounds / step.sets) + 1) of \(step.sets)" : tag
                 if turn > 1, step.seconds != nil {
                     ready(step.eachSide ? "Swap sides" : "Once more", move.name, PrepRoutine.swapSeconds)
                 }
                 let caption = "reps" + (step.eachSide ? " each side" : step.eachWay ? " each way" : "")
-                out.append(Step(id: firstID + out.count, kind: .work, part: part, tag: tag, title: move.name, detail: how,
+                out.append(Step(id: firstID + out.count, kind: .work, part: part, tag: place, title: move.name, detail: how,
                                 seconds: step.seconds, amount: step.reps.map { "\($0)" },
                                 amountCaption: step.reps == nil ? nil : caption, isEasy: true,
                                 round: turns > 1 ? turn : nil, moveID: move.id, dose: Dose(blockId: p.blockId)))
@@ -332,7 +334,7 @@ public struct WorkoutPlan: Identifiable, Sendable {
     /// The ring's text for a step without a clock.
     static func amount(_ p: Part) -> (String?, String?) {
         if let reps = p.reps { return ("\(reps)", reps == 1 ? "rep" : "reps") }
-        if let m = p.distanceM { return (distance(m), "distance") }
+        if let m = p.distanceM { return (distance(m), nil) }
         return (nil, nil)
     }
 

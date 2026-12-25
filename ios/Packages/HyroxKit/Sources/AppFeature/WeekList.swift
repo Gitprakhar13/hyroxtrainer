@@ -198,5 +198,7 @@ struct SessionDetails: View {
         .buttonStyle(.plain)
         .font(Typo.subheadStrong)
         .foregroundStyle(Palette.accentText)
+        // The tap area is taller than the words; don't let it add a gap.
+        .padding(.vertical, -Metrics.space2)
     }
 }

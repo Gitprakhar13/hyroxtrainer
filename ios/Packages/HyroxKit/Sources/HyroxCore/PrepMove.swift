@@ -73,7 +73,7 @@ public struct PrepMove: Identifiable, Equatable, Sendable {
                          "Stand up tall and squeeze your glutes"],
                  feel: nil,
                  easier: "Sit down to a chair and stand up again"),
-        PrepMove(id: "lunge_reach", name: "Step-back lunge with a reach", part: .warmUp, areas: [.hips, .legs, .upperBack],
+        PrepMove(id: "lunge_reach", name: "Lunge and reach", part: .warmUp, areas: [.hips, .legs, .upperBack],
                  reps: 5, seconds: nil, eachSide: true, eachWay: false, secondsPerRep: 5,
                  summary: "Step one foot back, bend both knees, reach up",
                  steps: ["Step one foot back and bend both knees",
