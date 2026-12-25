@@ -138,4 +138,38 @@ final class WorkoutPlanTests: XCTestCase {
         let sets = WorkoutPlan.steps(for: afterEachStation(rounds: 2, stationSets: 3))
         XCTAssertEqual(sets.filter { $0.kind == .work }.map(\.part), [0, 1, 1, 1, 2, 3, 2, 3])
     }
+
+    // MARK: Warm-up and cool-down moves
+
+    func testAWarmUpRunsMoveByMove() throws {
+        let moves = [PrepStep(try XCTUnwrap(PrepMove.move("march"))), PrepStep(try XCTUnwrap(PrepMove.move("leg_swing"))),
+                     PrepStep(try XCTUnwrap(PrepMove.move("calf_stretch")))]
+        var warmUp = Part(label: "Dynamic warm-up", durationS: 300)
+        warmUp.moves = moves
+        let steps = WorkoutPlan.steps(for: [warmUp, Part(label: "Goblet squat", exerciseId: "goblet_squat", reps: 10)])
+        XCTAssertEqual(steps.map(\.title), ["March on the spot", "Leg swings", "Next: Calf stretch", "Calf stretch",
+                                            "Swap sides", "Calf stretch", "Breathe", "Goblet squat"])
+        XCTAssertEqual(steps.map(\.id), Array(steps.indices))
+        XCTAssertEqual(steps[0].seconds, 60)
+        XCTAssertNil(steps[1].seconds)
+        XCTAssertEqual(steps[1].amount, "10")
+        XCTAssertEqual(steps[1].amountCaption, "reps each side")
+        XCTAssertEqual(steps[1].tag, "Move 2 of 3")
+        XCTAssertEqual(steps[3].moveID, "calf_stretch")
+        XCTAssertTrue(steps.dropLast(2).allSatisfy { $0.part == 0 })
+    }
+
+    func testRestAndNoteForTheAmountsLine() {
+        var b = PlanBlock(id: UUID(), position: 1, exerciseId: "dead_bug", label: "Dead bug")
+        b.sets = 3
+        b.reps = 10
+        b.notes = "Rest 45 seconds. Press your lower back flat."
+        XCTAssertEqual(WorkoutPlan.rest(for: b), .init(title: "Rest", seconds: 45))
+        XCTAssertEqual(WorkoutPlan.note(for: b), "Press your lower back flat")
+        b.notes = nil
+        XCTAssertEqual(WorkoutPlan.rest(for: b)?.seconds, WorkoutPlan.setRestSeconds)
+        XCTAssertNil(WorkoutPlan.note(for: b))
+        b.sets = 1
+        XCTAssertNil(WorkoutPlan.rest(for: b))
+    }
 }
