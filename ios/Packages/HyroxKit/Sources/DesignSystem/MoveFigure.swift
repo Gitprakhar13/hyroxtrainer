@@ -73,16 +73,29 @@ public struct MoveFigure: View {
     private let motion: Motion
     private let size: CGFloat
     private let color: Color
-    private let ground: Color
+    /// Nil on a blend, where the gap round the near arm is cut out instead.
+    private let ground: Color?
+    private let isStill: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Nil when there is no figure for the move. `ground` is the colour behind it.
     public init?(_ moveID: String?, size: CGFloat, color: Color, ground: Color = Palette.card) {
+        self.init(moveID, size: size, color: color, optionalGround: ground, isStill: false)
+    }
+
+    /// White on the live workout's blend. `isStill` is one telling moment,
+    /// for the lock screen, where iOS plays no animation.
+    public init?(onHero moveID: String?, size: CGFloat, isStill: Bool = false) {
+        self.init(moveID, size: size, color: Palette.onHero, optionalGround: nil, isStill: isStill)
+    }
+
+    private init?(_ moveID: String?, size: CGFloat, color: Color, optionalGround: Color?, isStill: Bool) {
         guard let motion = Self.motion(moveID) else { return nil }
         self.motion = motion
         self.size = size
         self.color = color
-        self.ground = ground
+        ground = optionalGround
+        self.isStill = isStill
     }
 
     /// The figure for an exercise in the catalog or a warm-up move.
@@ -94,19 +107,31 @@ public struct MoveFigure: View {
     public static func exists(for moveID: String?) -> Bool { motion(moveID) != nil }
 
     public var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
-            let seconds = context.date.timeIntervalSinceReferenceDate
-            let phase = reduceMotion ? 0 : seconds.truncatingRemainder(dividingBy: motion.seconds) / motion.seconds
-            Canvas { ctx, canvas in
-                // A little smaller than the frame, so a ball overhead fits.
-                ctx.scaleBy(x: canvas.width / 108, y: canvas.height / 108)
-                ctx.translateBy(x: 4, y: 9)
-                FigureDrawing(ctx: ctx, pose: motion.pose(at: phase), color: color, ground: ground).draw(motion.prop)
+        Group {
+            if isStill {
+                drawing(at: motion.mode == .swing ? 0.4 : 0.1)
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                    let seconds = context.date.timeIntervalSinceReferenceDate
+                    drawing(at: reduceMotion ? 0 : seconds.truncatingRemainder(dividingBy: motion.seconds) / motion.seconds)
+                }
             }
         }
         .frame(width: size, height: size)
         // The row beside it says the name and the steps.
         .accessibilityHidden(true)
+    }
+
+    private func drawing(at phase: Double) -> some View {
+        Canvas { ctx, canvas in
+            // A little smaller than the frame, so a ball overhead fits.
+            ctx.scaleBy(x: canvas.width / 108, y: canvas.height / 108)
+            ctx.translateBy(x: 4, y: 9)
+            // A layer of its own, so what is cut out shows the blend behind.
+            ctx.drawLayer { layer in
+                FigureDrawing(ctx: layer, pose: motion.pose(at: phase), color: color, ground: ground).draw(motion.prop)
+            }
+        }
     }
 }
 
@@ -116,15 +141,15 @@ private struct FigureDrawing {
     let ctx: GraphicsContext
     let pose: MoveFigure.Pose
     let color: Color
-    let ground: Color
+    let ground: Color?
 
-    private var far: Color { color.opacity(0.42) }
-    private var ink: Color { Palette.textPrimary }
-    private var kit: Color { Palette.figureKit }
-    private var kitDark: Color { Palette.figureKitDark }
+    private var far: Color { color.opacity(ground == nil ? 0.5 : 0.42) }
+    private var ink: Color { ground == nil ? Palette.figureKitOnHero : Palette.textPrimary }
+    private var kit: Color { ground == nil ? Palette.figureKitOnHero.opacity(0.45) : Palette.figureKit }
+    private var kitDark: Color { ground == nil ? Palette.figureKitOnHero : Palette.figureKitDark }
 
     func draw(_ prop: MoveFigure.Prop) {
-        line([p(6, 95), p(94, 95)], 2, Palette.separator.opacity(0.6))
+        line([p(6, 95), p(94, 95)], 2, ground == nil ? color.opacity(0.35) : Palette.separator.opacity(0.6))
         behind(prop)
         line([pose[.hip], pose[.farKnee], pose[.farFoot]], 8.5, far)
         line([pose.shoulder, pose[.farElbow], pose[.farHand]], 6.5, far)
@@ -142,9 +167,17 @@ private struct FigureDrawing {
         let underArm: Set<MoveFigure.Prop> = [.bag, .plateBack, .weight, .bench]
         if underArm.contains(prop) { inHand(prop) }
         let arm = [pose.shoulder, pose[.elbow], pose[.hand]]
-        line(arm, 9.5, ground)
+        line(ground == nil ? [belowShoulder] + arm.dropFirst() : arm, 9.5, ground)
         line(arm, 6.8, color)
         if !underArm.contains(prop) { inHand(prop) }
+    }
+
+    /// Where the gap round the near arm starts when it is cut out: just past
+    /// the shoulder, so the arm grows out of the body in one piece.
+    private var belowShoulder: CGPoint {
+        let a = pose.shoulder, b = pose[.elbow]
+        let t = min(1, 11 / max(hypot(b.x - a.x, b.y - a.y), 1))
+        return p(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     }
 
     private func behind(_ prop: MoveFigure.Prop) {
@@ -252,16 +285,28 @@ private struct FigureDrawing {
         Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
     }
 
-    private func dot(_ c: CGPoint, _ r: Double, _ fill: Color) { ctx.fill(circle(c, r), with: .color(fill)) }
+    /// Nil cuts the shape out of what is drawn so far.
+    private func brush(_ color: Color?) -> (GraphicsContext, GraphicsContext.Shading) {
+        guard color == nil else { return (ctx, .color(color ?? .clear)) }
+        var eraser = ctx
+        eraser.blendMode = .destinationOut
+        return (eraser, .color(.black))
+    }
+
+    private func dot(_ c: CGPoint, _ r: Double, _ fill: Color?) {
+        let (ctx, shading) = brush(fill)
+        ctx.fill(circle(c, r), with: shading)
+    }
 
     private func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double, _ fill: Color) {
         ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r), with: .color(fill))
     }
 
-    private func line(_ points: [CGPoint], _ width: Double, _ stroke: Color) {
+    private func line(_ points: [CGPoint], _ width: Double, _ stroke: Color?) {
         var path = Path()
         path.addLines(points)
-        ctx.stroke(path, with: .color(stroke), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+        let (ctx, shading) = brush(stroke)
+        ctx.stroke(path, with: shading, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 }
 

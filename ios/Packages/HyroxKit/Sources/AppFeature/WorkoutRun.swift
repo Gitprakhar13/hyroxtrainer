@@ -1,4 +1,5 @@
 import Foundation
+import HyroxCore
 import Observation
 import WorkoutActivity
 import WorkoutCore
@@ -10,19 +11,28 @@ import UserNotifications
 #endif
 
 /// A live workout on the iPhone: the shared WorkoutClock, kept in step with
-/// the lock screen Live Activity, so Pause and Next work the same from
-/// either place.
+/// the lock screen Live Activity, so the buttons work the same from either
+/// place, and the guide's voice.
 @MainActor
 @Observable
 final class WorkoutRun {
     private(set) var clock: WorkoutClock
+    /// Goes up at each moment in a step worth feeling, for the screen to vibrate.
+    private(set) var taps = 0
     /// Whether the app is in the background, where the screen's own clock
     /// can't move the steps on.
     private var inBackground = false
     @ObservationIgnored private let mirror: WorkoutMirror
+    @ObservationIgnored private let guide: WorkoutGuide
+    @ObservationIgnored private var cueTimer: Task<Void, Never>?
+    /// Notifications wait this long when the app keeps running, so they only
+    /// sound if it stopped after all.
+    static let backup: TimeInterval = 2
 
-    init(plan: WorkoutPlan, now: Date = .now, mirror: WorkoutMirror? = nil) {
+    init(plan: WorkoutPlan, now: Date = .now, mirror: WorkoutMirror? = nil, guide: WorkoutGuide? = nil) {
         clock = WorkoutClock(plan: plan, now: now)
+        // Tests that bring their own mirror stay silent.
+        self.guide = guide ?? (mirror == nil ? .live : .quiet)
         self.mirror = mirror ?? .live
     }
 
@@ -40,12 +50,17 @@ final class WorkoutRun {
 
     func start() {
         mirror.start(plan.title, state(at: .now))
+        guide.keepRunning(plan.kind)
+        sayStart()
+        restartCues()
     }
 
     /// The workout screen closed (saved or discarded): take it off the lock screen.
     func end() {
+        cueTimer?.cancel()
         mirror.end()
         mirror.schedule([])
+        guide.stop()
     }
 
     func setBackground(_ background: Bool) {
@@ -66,6 +81,8 @@ final class WorkoutRun {
         guard next.catchUp(to: now) else { return false }
         clock = next
         publish()
+        // After a while asleep, the step is well under way.
+        if clock.spent(at: now) < 2 { sayStart() }
         return true
     }
 
@@ -75,6 +92,7 @@ final class WorkoutRun {
     func advance(now: Date = .now) -> Bool {
         if clock.advance(now: now) { return true }
         publish()
+        sayStart()
         return false
     }
 
@@ -90,12 +108,59 @@ final class WorkoutRun {
         publish()
     }
 
+    /// "+30 Seconds" on a rest.
+    func addRest(_ seconds: Int = 30) {
+        clock.addTime(seconds)
+        publish()
+    }
+
+    func setReps(_ reps: Int, of step: Int) {
+        clock.setReps(reps, of: step)
+    }
+
     /// Stops the clock for the summary. `completed` is false when the
     /// workout was ended partway through a step.
     func finish(now: Date = .now, completed: Bool = true) {
         guard !clock.isFinished else { return }
         clock.finish(now: now, completed: completed)
         publish()
+        if completed, let line = WorkoutClock.finishLine(guide.level()) { guide.say(line) }
+    }
+
+    // MARK: Voice
+
+    /// While the phone is locked without a workout session, iOS puts the app
+    /// to sleep and the notifications take over.
+    private var canGuide: Bool { !inBackground || guide.isKeptRunning() }
+
+    private func sayStart() {
+        guard canGuide else { return }
+        if let line = clock.startLine(guide.level()) { guide.say(line) }
+    }
+
+    /// Times the cues of the step on now, and moves on at its end. The screen's
+    /// own clock does that too while it shows, but not with the phone locked.
+    private func restartCues() {
+        cueTimer?.cancel()
+        let cues = clock.cues
+        guard !cues.isEmpty else { return }
+        cueTimer = Task { [weak self] in
+            for (cue, date) in cues {
+                let left = date.timeIntervalSinceNow
+                if left > 0 { try? await Task.sleep(for: .seconds(left), tolerance: .milliseconds(20)) }
+                guard !Task.isCancelled, let self else { return }
+                // Missed while asleep: a late line would only confuse.
+                self.play(cue, onTime: Date.now.timeIntervalSince(date) < 1, at: date)
+            }
+        }
+    }
+
+    private func play(_ cue: WorkoutClock.Cue, onTime: Bool, at date: Date) {
+        if cue == .stepEnd { catchUp(to: max(.now, date)); return }
+        guard onTime, canGuide else { return }
+        // The screen counts the last three seconds itself.
+        if cue != .countdown { taps += 1 }
+        if let line = clock.line(for: cue, guide.level()) { guide.say(line) }
     }
 
     /// A lock screen button. The step it carries is the one the lock screen
@@ -135,10 +200,13 @@ final class WorkoutRun {
 
     func state(at now: Date) -> WorkoutActivityAttributes.ContentState {
         let step = self.step
-        return .init(step: current, stepCount: plan.steps.count, tag: step.tag, title: step.title,
-                     detail: step.detail, amount: step.amount, amountCaption: step.amountCaption,
+        let words = plan.words(at: current)
+        return .init(step: current, stepCount: plan.steps.count, tag: step.tag, title: words.title,
+                     detail: words.dose, cue: words.cue, action: words.action, figure: words.figure,
+                     amount: step.kind == .changeover ? nil : step.amount, caption: words.caption,
                      stepStartedAt: clock.stepStartedAt, seconds: step.seconds,
                      elapsedFrom: clock.startedAt.addingTimeInterval(clock.pausedTotal), pausedAt: clock.pausedAt,
+                     canPause: step.kind == .work && step.seconds != nil && !isLast,
                      upNext: isLast ? nil : WorkoutView.upNext(plan.steps[current + 1]),
                      isLast: isLast, isFinished: finishRequested, look: Self.look(of: step))
     }
@@ -167,10 +235,36 @@ final class WorkoutRun {
     private func publish() {
         mirror.update(state(at: .now))
         reschedule()
+        restartCues()
     }
 
     private func reschedule() {
-        mirror.schedule(cues(from: .now))
+        let late = guide.isKeptRunning() ? Self.backup : 0
+        mirror.schedule(cues(from: .now).map { .init(at: $0.at.addingTimeInterval(late), title: $0.title, body: $0.body) })
+    }
+}
+
+/// The voice, and whatever keeps the app awake for it with the
+/// phone locked. Tests use a quiet one.
+struct WorkoutGuide {
+    var level: @MainActor () -> VoiceLevel
+    var say: @MainActor (String) -> Void
+    var keepRunning: @MainActor (TrainingKind) -> Void
+    var isKeptRunning: @MainActor () -> Bool
+    var stop: @MainActor () -> Void
+
+    static let quiet = WorkoutGuide(level: { .off }, say: { _ in }, keepRunning: { _ in },
+                                    isKeptRunning: { false }, stop: {})
+
+    @MainActor static var live: WorkoutGuide {
+        #if os(iOS)
+        let audio = WorkoutAudio(), keeper = WorkoutKeeper.shared
+        return WorkoutGuide(level: { WorkoutAudio.level }, say: audio.say,
+                            keepRunning: keeper.start, isKeptRunning: { keeper.isRunning },
+                            stop: { audio.stop(); keeper.stop() })
+        #else
+        return .quiet
+        #endif
     }
 }
 

@@ -25,7 +25,8 @@ final class WorkoutRunTests: XCTestCase {
         run.handle(.next(step: 0), now: t0.addingTimeInterval(60))
         XCTAssertEqual(run.current, 1)
         XCTAssertEqual(updates.last?.step, 1)
-        XCTAssertEqual(updates.last?.title, "Breathe")
+        XCTAssertEqual(updates.last?.title, "Next: \(run.plan.steps[2].title)", "a rest says what to get ready for")
+        XCTAssertEqual(updates.last?.action, "I’m Ready")
         XCTAssertEqual(updates.last?.look, .rest)
         XCTAssertEqual(updates.last?.stepStartedAt, t0.addingTimeInterval(60))
     }
@@ -80,6 +81,38 @@ final class WorkoutRunTests: XCTestCase {
         XCTAssertEqual(run.elapsed(at: t0.addingTimeInterval(9999)), 120)
     }
 
+    func testMoreRestReachesTheLockScreen() {
+        let run = makeRun()
+        run.advance(now: t0.addingTimeInterval(60))
+        run.addRest()
+        XCTAssertEqual(updates.last?.seconds, WorkoutPlan.changeRestSeconds + 30)
+    }
+
+    func testTheGuideSpeaksUnlessTheLockedPhoneIsAsleep() {
+        var said: [String] = []
+        var isKept = false
+        let guide = WorkoutGuide(level: { .key }, say: { said.append($0) }, keepRunning: { _ in },
+                                 isKeptRunning: { isKept }, stop: {})
+        let late = WorkoutMirror(start: { _, _ in }, update: { _ in }, end: {}, schedule: { [weak self] in self?.cues.append($0) })
+        let run = WorkoutRun(plan: WorkoutPlan(sample: SamplePlan.racer().today), now: t0, mirror: late, guide: guide)
+        run.start()
+        XCTAssertEqual(said.count, 1)
+        run.advance(now: t0.addingTimeInterval(60))
+        XCTAssertEqual(said.last, "Done. Rest, 30 seconds.")
+        run.setBackground(true)
+        let asleep = cues.last?.first?.at
+        run.advance(now: t0.addingTimeInterval(70))
+        XCTAssertEqual(said.count, 2, "notifications take over while the app is asleep")
+        // With a workout session the app speaks, and a notification only
+        // sounds if it stopped after all.
+        isKept = true
+        run.goBack(now: t0.addingTimeInterval(71))
+        XCTAssertEqual(cues.last?.first?.at, asleep?.addingTimeInterval(WorkoutRun.backup))
+        run.advance(now: t0.addingTimeInterval(80))
+        XCTAssertEqual(said.last, "Go.")
+        run.end()
+    }
+
     func testCuesOnlyWhileLockedAndRunning() {
         let run = makeRun()
         XCTAssertTrue(run.cues(from: t0).isEmpty)
@@ -87,7 +120,7 @@ final class WorkoutRunTests: XCTestCase {
         let locked = cues.last!
         // Every timed step from here: warm-up end, rest end, ... up to the last step.
         XCTAssertEqual(locked.first?.at, t0.addingTimeInterval(600))
-        XCTAssertEqual(locked.first?.title, "Breathe now")
+        XCTAssertEqual(locked.first?.title, "Rest now")
         XCTAssertEqual(locked.count, run.plan.steps.count - 1)
         run.togglePause(now: t0.addingTimeInterval(5))
         XCTAssertEqual(cues.last, [])

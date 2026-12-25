@@ -62,6 +62,8 @@ public enum Palette {
     // The kit a figure uses: walls, benches, machines.
     public static let figureKit = Color(light: 0xC9CFDB, dark: 0x48484C)
     public static let figureKitDark = Color(light: 0xA6AFC0, dark: 0x6A6A70)
+    /// The same on the live workout's blend.
+    public static let figureKitOnHero = Color(hex: 0x141A7A)
 
     /// Splash and app icon only: electric blue to violet.
     public static let brandGradient = LinearGradient(
@@ -186,10 +188,14 @@ public enum Metrics {
     public static let iconTile: CGFloat = 34
     /// A moving figure on an exercise row.
     public static let figure: CGFloat = 48
-    /// The figure on the live workout screen.
+    /// The figure while a plan is built.
     public static let figureLarge: CGFloat = 104
-    /// Back, Pause and Next in a workout: big enough for tired hands.
-    public static let workoutButton: CGFloat = 56
+    /// The figure behind the clock on the live workout screen, at most.
+    public static let figureScene: CGFloat = 300
+    /// The figure on the lock screen.
+    public static let figureLock: CGFloat = 64
+    /// The buttons in a workout: big enough for tired hands.
+    public static let workoutButton: CGFloat = 64
     public static let hitTarget: CGFloat = 44
 }
 
