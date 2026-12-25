@@ -35,7 +35,10 @@ struct RecoveryNotice: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Shows each body sign")
                 .accessibilityIdentifier("recoveryLine")
-                if let offer = app.coach.easierToday { EasierTodayCard(offer: offer) }
+                if let offer = app.coach.easierToday {
+                    // Under the words above it, past the bars.
+                    EasierTodayOffer(offer: offer).padding(.leading, Metrics.space6 + Metrics.space3)
+                }
             }
             .animation(Motion.smooth, value: app.coach.easierToday)
             .navigationDestination(isPresented: $showSigns) { RecoveryView() }
@@ -61,34 +64,33 @@ private struct SignBars: View {
     }
 }
 
-/// "Make today easier?" with the reason. Nothing changes without a tap.
-private struct EasierTodayCard: View {
+/// "Make today easier?" with the reason, straight on the page as the second
+/// half of the recovery line. Nothing changes without a tap. Its buttons are
+/// quieter than Start Workout, which stays the loud one.
+private struct EasierTodayOffer: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.screenColor) private var screen
     let offer: CoachModel.EasierToday
 
     var body: some View {
         let busy = app.coach.working != nil
-        Card(background: screen.tint) {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                VStack(alignment: .leading, spacing: Metrics.space1) {
-                    Text("Make today easier?").font(Typo.headline)
-                    Text(detail).font(Typo.subhead)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: Metrics.space3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Make today easier?").font(Typo.headline)
+                Text(detail).font(Typo.subhead)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: Metrics.space2) {
+                Button { Task { await app.coach.makeEasier(offer) } } label: {
+                    if busy { ProgressView() } else { Text("Make It Easier") }
                 }
-                .accessibilityElement(children: .combine)
-                HStack(spacing: Metrics.space2) {
-                    Button { Task { await app.coach.makeEasier(offer) } } label: {
-                        if busy { ProgressView() } else { Text("Make It Easier") }
-                    }
-                    .buttonStyle(.primary)
-                    Button("Keep the Plan") { Task { await app.coach.keepPlan(offer) } }
-                        .buttonStyle(.outline)
-                }
-                .disabled(busy)
-                if let message = app.coach.errorMessage {
-                    Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
-                }
+                .buttonStyle(.secondary)
+                Button("Keep the Plan") { Task { await app.coach.keepPlan(offer) } }
+                    .buttonStyle(.outline)
+            }
+            .disabled(busy)
+            if let message = app.coach.errorMessage {
+                Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
         }
         .transition(.opacity)
