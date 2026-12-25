@@ -168,7 +168,7 @@ struct RecoveryView: View {
                         Spacer(minLength: Metrics.space2)
                         Text("Optional").font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     }
-                    ChoiceRow(options: BodyFeel.allCases, selected: coach.feel, label: \.label) { coach.setFeel($0) }
+                    ChoiceCapsules(options: BodyFeel.allCases, selected: coach.feel, label: \.label) { coach.setFeel($0) }
                 }
                 Text("The dark band is your own normal range, from your last 60 days. How you feel stays on this phone.")
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)

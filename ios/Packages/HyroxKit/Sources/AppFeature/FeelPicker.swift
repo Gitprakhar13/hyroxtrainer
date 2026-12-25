@@ -28,13 +28,13 @@ struct FeelPicker: View {
     @Binding var feel: Feel
 
     var body: some View {
-        ChoiceRow(options: Feel.allCases, selected: feel, label: \.label) { feel = $0 }
+        ChoiceCapsules(options: Feel.allCases, selected: feel, label: \.label) { feel = $0 }
     }
 }
 
 /// A row of capsules with one chosen, in the colour of the screen: how a
 /// workout felt, and how you feel this morning.
-struct ChoiceRow<Option: Hashable>: View {
+struct ChoiceCapsules<Option: Hashable>: View {
     let options: [Option]
     let selected: Option?
     let label: (Option) -> String
