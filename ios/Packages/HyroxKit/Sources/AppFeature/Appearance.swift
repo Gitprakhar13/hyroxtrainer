@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Profile > Appearance. System follows the iPhone's Light or Dark setting.
+/// Profile > App Colors > Appearance. System follows the iPhone's Light or Dark setting.
 /// The splash stays dark either way.
 public enum Appearance: String, CaseIterable, Identifiable, Sendable {
     case system, light, dark

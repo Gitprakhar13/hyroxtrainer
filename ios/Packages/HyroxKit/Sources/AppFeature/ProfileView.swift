@@ -13,7 +13,6 @@ struct ProfileView: View {
     @Environment(AppModel.self) private var app
     /// Off sends RootView back to Welcome (for guests and after Sign Out).
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
-    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @State private var editing = false
     @Environment(\.authorizationController) private var authorizationController
     @State private var confirmDelete = false
@@ -24,6 +23,7 @@ struct ProfileView: View {
     @State private var privacy = false
     @State private var remindersOpen = false
     @State private var fiveKOpen = false
+    @State private var colorsOpen = false
 
     var body: some View {
         Screen(title: "Profile", compact: true) {
@@ -50,6 +50,7 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
+        .sheet(isPresented: $colorsOpen) { AppColorsSheet() }
         .sheet(isPresented: $remindersOpen) { RemindersSheet() }
         .sheet(isPresented: $fiveKOpen) { FiveKSheet(current: app.plans.activePlan?.benchmarks?.fiveKmS) }
         .task(id: app.auth.state.user?.id) {
@@ -211,23 +212,14 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: Appearance
+    // MARK: App Colors
 
-    private var appearanceRow: some View {
-        HStack(spacing: Metrics.space3) {
-            IconTile(symbol: "circle.lefthalf.filled", size: 30)
-            Text("Appearance").font(Typo.headline).foregroundStyle(Palette.textPrimary)
-            Spacer(minLength: 8)
-            Picker("Appearance", selection: $appearance) {
-                ForEach(Appearance.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            // The menu brings its own margin; the words line up with the rows.
-            .padding(.trailing, -Metrics.space3)
+    private var colorsRow: some View {
+        Button { colorsOpen = true } label: {
+            row("App Colors", value: ColorTheme.current.name, symbol: "paintpalette.fill", chevron: true)
         }
-        .frame(minHeight: Metrics.hitTarget)
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("colorsRow")
     }
 
     // MARK: Account
@@ -240,7 +232,7 @@ struct ProfileView: View {
             coachRow
             aiRow
             remindersRow
-            appearanceRow
+            colorsRow
             switch app.auth.state {
             case .starting:
                 row("Account", value: "Loading", symbol: "person.fill")

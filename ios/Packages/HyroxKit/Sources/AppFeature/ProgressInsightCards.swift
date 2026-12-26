@@ -588,7 +588,7 @@ struct FiveKSheet: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    if saving { ProgressView().tint(Palette.onAccent) } else { Text("Save 5 km Time") }
+                    if saving { ProgressView() } else { Text("Save 5 km Time") }
                 }
                 .buttonStyle(.primary)
                 .disabled(saving || app.plans.activePlan == nil)

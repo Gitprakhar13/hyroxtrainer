@@ -61,6 +61,9 @@ final class UsabilityKPIUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        // iOS is still zooming the app in for a moment.
+        let deadline = Date.now.addingTimeInterval(1)
+        while !app.buttons["End workout"].isHittable, Date.now < deadline { usleep(50_000) }
         report("Workout controls usable on returning to the app", app.buttons["End workout"].isHittable ? 1 : 0, atLeast: 1)
     }
 
@@ -71,7 +74,8 @@ final class UsabilityKPIUITests: XCTestCase {
         let back = app.buttons["Previous step"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertFalse(back.isEnabled, "nothing before the first step")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next' OR label BEGINSWITH 'Done'")).firstMatch.tap()
+        // The button says what it does: Skip on a timed step, Done on any other.
+        app.buttons.matching(NSPredicate(format: "label IN {'Skip', 'Done'}")).firstMatch.tap()
         XCTAssertTrue(back.isEnabled)
         back.tap()
         XCTAssertFalse(back.isEnabled, "back on the first step")

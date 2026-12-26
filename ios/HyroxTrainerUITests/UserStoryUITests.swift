@@ -440,6 +440,23 @@ final class UserStoryUITests: XCTestCase {
         button("Cancel").tap()
     }
 
+    func testAppColorsCanBeChanged() {
+        launch("signedInWithPlan")
+        tab("Profile")
+        let row = app.buttons["colorsRow"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        while !row.isHittable { app.swipeUp() }
+        row.tap()
+        // Ends on the default, so the other tests see what a new person sees.
+        for name in ["Ocean", "Electric"] {
+            button(name).tap()
+            XCTAssertTrue(button(name).wait(for: \.isSelected, toEqual: true, timeout: 3), "\(name) is picked")
+        }
+        XCTAssertTrue(button("Dark").exists, "light and dark are here too")
+        button("Close").tap()
+        XCTAssertTrue(buttonContaining("Electric").waitForExistence(timeout: 5), "Profile names the colors")
+    }
+
     func testSignOutReturnsToWelcome() {
         launch("signedInWithPlan")
         tab("Profile")

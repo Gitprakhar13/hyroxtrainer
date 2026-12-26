@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import HyroxCore
 import Observation
@@ -73,6 +74,7 @@ final class WatchModel {
     func received(_ new: WatchSchedule) {
         guard new != schedule else { return }
         schedule = new
+        ColorTheme.follow(new.theme)
         defaults.save(new, Key.schedule)
         // The iPhone knows about these now. If one is undone there, it
         // should come back here.

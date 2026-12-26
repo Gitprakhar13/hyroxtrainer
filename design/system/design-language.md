@@ -51,20 +51,23 @@ Light and dark values for every token are in Colors. Roles:
 
 - **Ground:** `bg` under everything. Content sits on it directly. `surface` is only for things that float, `surface-2` for things you fill in or pick, `fill` for tracks.
 - **Ink:** `ink` for text and neutral numbers, `ink-2` for units and details. `ink-3` is for placeholders only.
+- **App Colors** (`ColorTheme`): the person picks one of six themes in Profile: Electric (the default), Ocean, Blossom, Lime, Sunrise and Graphite. A theme sets each tab's screen colour and the `main` colour (the live workout, sheets, sign-up, the lock screen, the Watch). It never changes done, danger or the Apple Health heart. Read colours from `Palette` and `ScreenColor` where they are drawn, never into a `static let`, or they won't follow. The Watch gets the theme with the schedule, the lock screen with each update. `ColorThemeTests` checks the contrast of every theme.
 - **Screen colour** (`ScreenColor`): one blend for each tab, left to right, the same in light and dark. It fills the top (`colorTop`), the primary button and today's icon. Views read it from `\.screenColor`, so a shared button takes the colour of the tab it is on.
+
+Electric:
 
 | Tab | Blend | Words on it |
 |---|---|---|
-| Today | #FF9A3D orange to #FF5F7E coral | Ink |
-| Plan and Profile | #2F3CF4 electric blue to #8B3DF5 violet | White |
+| Today, and `main` | #2F3CF4 electric blue to #8B3DF5 violet | White |
+| Plan and Profile | #3FC8FF sky to #7F9BFF periwinkle | Ink |
 | Progress | #3FE0B0 mint to #C5F25A lime | Ink |
 | Friends | #FF7AB8 pink to #B98BFF lilac | Ink |
 
-- **On the page:** `accent` of the screen colour for bars, rings and dots; `text` for links and ticks, which is ink on the light blends in light mode and the bright colour in dark mode; `tint` behind a secondary button.
+- **On the page:** `accent` of the screen colour for bars, rings and dots; `text` for links; `tint` behind a secondary button.
 - **On the top:** words and icons are always `onTop` at full strength, never faded. Quiet fills are `onTopFill`. The clock and battery follow (`clockStyle`).
-- **Everything else is ink and grey:** icons, moving figures, timelines, numbers. The kind of work is shown by its icon and its name, never by a colour.
-- **State:** done is a tick in the screen's `text` colour. `danger` (behind, errors) always has an icon. "Worth watching" is `ink-2` with an eye icon.
-- **Hero:** `hero` electric blue #2F3CF4 with `on-hero` white, for the live workout, the finish and sign-up. The same in light and dark.
+- **Everything else is ink and grey:** icons, moving figures, timelines, numbers. The one exception is how much to do on an exercise row, in the tab's `amount` colour. The kind of work is shown by its icon and its name, never by a colour.
+- **State:** done is a green tick (`success`), in every theme. `danger` (behind, errors) always has an icon. "Worth watching" is `ink-2` with an eye icon.
+- **Hero:** the `main` blend with `onHero` words, for the live workout, the finish and sign-up. The same in light and dark. `onHero` is white, or ink in Lime. Words on an `onHero` button are `onHeroLabel`.
 - **Brand gradient:** electric blue to violet, splash and app icon only.
 
 Contrast: text passes 4.5:1 in both themes, on the page and at both ends of every blend.
@@ -90,13 +93,17 @@ The Components tab has a live preview of each. In SwiftUI they live in `DesignSy
 - **Header button:** one 32 pt see-through circle at the end of a tab's title (`HeaderIcon`), the same on every tab.
 - **Sheets:** Cancel and Save when there is something to save; an X at the top right when you only read, or changes save as you make them.
 - **How it felt:** choice capsules for Easy, Just right, Hard (`FeelPicker`), wherever a workout is logged.
-- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet. Three parts, Warm-up, Main work and Cool-down, each on a 3 pt line with a dot. Warm-up and cool-down moves are one line each. Main exercises have a 48 pt moving figure, the name, one line of numbers ("3 × 10 reps · 10 kg · rest 60 seconds") and one line that says what to do. A tap opens the steps, what you should feel, an easier way, and why last.
+- **Workout timeline** (`WorkoutTimeline`): one design on Today, Plan and the session sheet, with no headings between exercises. Every exercise is the same row: a 48 pt moving figure, the name in ink (semibold), and right under it how much to do. The dose is semibold in the tab's `amount` colour ("8 reps each side"), and the rest is grey (", 4 sets · 40 kg"). A grey line gives the rest and one line of help. A 24 pt numbered circle on a 2 pt line counts the exercises. Moves that belong together share a number and sit 8 pt apart, with 20 pt between groups. On a day with main exercises, the warm-up and the cool-down are one row each ("5 minutes, 5 moves"); a tap lists their moves. On a day of only stretching every move is shown. A tap on any other row opens the steps, what you should feel, an easier way, and why last.
+- **Amounts**: the dose first, then how often. Say "sets" for reps with a main exercise and "rounds" for everything else. Never use "3 × 10".
 - **Start Workout** (`PinnedStart`): a capsule in the Today blend, pinned above the tab bar. Move, Skip and Invite are behind the "…" button.
 - **Moving figure** (`MoveFigure`): thick rounded people in ink, one for each move, with the kit in grey. Joint positions live in `FigureMotions.swift`. A new exercise needs a figure; a test checks it.
-- **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, white on electric blue. A line at the top of the live workout, a ring on the finish.
-- **Live workout:** deep electric blue, with the blue to violet blend rising up the whole screen as the step's time goes by. A step without a time has the blend from the start. The figure on a white tile, the name, one 76 pt number, one line on how. Buttons are 56 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
-- **Finish** (`FinishPoster`): the blue to violet blend in both themes. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and a white Share. The same poster is the picture you share.
-- **Waiting for a plan** (`BuildingView`): the Plan blend edge to edge, one moving picture at a time of what goes into the plan, from the person's own answers. The line under it is the server's real status; pictures never claim progress. Minimize (or swipe down) leaves it running as a bar above the tabs (`PlanBuildBar`): building, ready with a tick, or try again.
+- **Track** (`TrackLine`, `TrackRing`): the session's parts, runs thin and everything else thick, `onHero` on the `main` blend. A line at the top of the live workout, a ring on the finish.
+- **Live workout:** the deep `main` colour, with the `main` blend rising up the whole screen as a timed step goes by. A step without a time has the blend from the start. The move plays large in the top half, in `onHero`, straight on the colour: no tile. Below it, one 96 pt number: what ends the step (reps, metres or time left), with what it counts under it. Then the name, the dose and one line on how. A break already shows the next move. The button says what it does: Done, Skip, I’m Ready, Go. Buttons are 64 pt. The last one is Hold to Finish: 0.8 seconds, so a stray tap can't end a workout.
+- **Lock screen and Dynamic Island:** the same words and number, at most 160 pt tall, with a still figure (iOS plays no looping animation there) and one button. The clock and its bar run by themselves. No heart rate. The Dynamic Island is always black.
+- **Watch, live workout:** the number that ends the step, the words under it, one button. On a steady run, a bar shows the range that fits the effort and a dot for now, with "Ease off a little" or "Pick it up a little". Never a heart rate to work out.
+- **The guide's voice** (`WorkoutVoice`): one short line for each moment, the same on iPhone and Watch: what to do, how much, when to stop, what comes next. Off until the person turns it on, then in headphones only unless they also turn on Out Loud. Vibration on the iPhone and the Watch marks every moment by itself. No beeps, anywhere: the last three seconds are felt as vibration.
+- **Finish** (`FinishPoster`): the `main` blend in light and dark. Outlined DONE, the track closing part by part, the time landing with one heavy tap of the phone, up to three facts, and Share. The same poster is the picture you share.
+- **Waiting for a plan** (`BuildingView`): the `main` blend edge to edge, one moving picture at a time of what goes into the plan, from the person's own answers. The line under it is the server's real status; pictures never claim progress. Minimize (or swipe down) leaves it running as a bar above the tabs (`PlanBuildBar`): building, ready with a tick, or try again.
 - **Chip:** 28 pt capsule; neutral, or state with icon.
 - **Progress:** capsule bar and ring, track in `fill`, fill in the screen's `accent`; complete adds a check.
 - **Recovery line** (`RecoveryNotice`): under Today's top, above the workout. One small bar for each body sign, ink when normal and grey when not, a headline and one line. Never a score, a ring, or red, yellow and green.

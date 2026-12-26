@@ -189,7 +189,7 @@ struct SessionDetails: View {
 
     var body: some View {
         if !session.steps.isEmpty {
-            WorkoutTimeline(steps: session.steps, minutes: session.minutes, kind: session.kind)
+            WorkoutTimeline(steps: session.steps)
         } else if !session.chips.isEmpty {
             FlowChips(chips: session.chips.map { PlainWords.clean($0) })
         }

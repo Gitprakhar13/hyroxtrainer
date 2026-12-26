@@ -137,6 +137,7 @@ jobs:
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testTrainingLoadOpensFromProgress \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testTodayCanBeMadeEasierWhileANewPlanIsBuilt \
             -only-testing:HyroxTrainerUITests/UserStoryUITests/testABuildCanBeMinimizedAndOpenedWhenReady \
+            -only-testing:HyroxTrainerUITests/UserStoryUITests/testAppColorsCanBeChanged \
             CODE_SIGNING_ALLOWED=NO
 
   # Opens every Watch screen on a simulator, so a crash at launch fails the

@@ -2,7 +2,7 @@ import DesignSystem
 import SwiftUI
 import WorkoutCore
 
-/// Done, on electric blue like the iPhone's: the track closes around the
+/// Done, on the main colour like the iPhone's: the track closes around the
 /// time, then where the time went, how it felt, and Save.
 struct FinishView: View {
     let live: LiveWorkout
@@ -64,7 +64,7 @@ struct FinishView: View {
                     isSaving = true
                     Task { await live.save(rpe: feels[feel].1, hurt: hurt) }
                 } label: {
-                    if isSaving { ProgressView().tint(Palette.hero) } else { Text("Save Workout") }
+                    if isSaving { ProgressView().tint(Palette.onHeroLabel) } else { Text("Save Workout") }
                 }
                 .buttonStyle(.onHero)
                 .handGestureShortcut(.primaryAction)
@@ -75,6 +75,7 @@ struct FinishView: View {
         .defaultScrollAnchor(startsAtSave ? .bottom : .top)
         .foregroundStyle(Palette.onHero)
         .containerBackground(Palette.hero, for: .navigation)
+        .watchClockShade()
     }
 
     @ViewBuilder

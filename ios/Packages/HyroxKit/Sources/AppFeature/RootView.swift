@@ -29,7 +29,8 @@ public struct RootView: View {
 
     private var clock: ClockStyle {
         switch stage {
-        case .splash, .welcome: .white
+        case .splash: .white
+        case .welcome: ScreenColor.main.isDeep ? .white : .ink
         case .intro: .system
         case .home: app.tab.clock
         }
@@ -90,6 +91,7 @@ public struct RootView: View {
             default: nil
             }
         }
+        .environment(\.screenColor, .main)
         .tint(Palette.accent)
         .onChange(of: appearance, initial: true) { _, choice in choice.apply() }
     }

@@ -13,7 +13,7 @@ public struct TrackPart: Equatable, Sendable {
     }
 }
 
-/// The app's signature as a line, white on electric blue: where you are in
+/// The app's signature as a line, `onHero` on the main blend: where you are in
 /// the session, at the top of the live workout.
 public struct TrackLine: View {
     private let parts: [TrackPart]

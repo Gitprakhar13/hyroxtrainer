@@ -21,6 +21,7 @@ final class HealthRecorder: NSObject {
     private(set) var isRecording = false
     let maxHeartRate: Int
     @ObservationIgnored var onPauseRequest: (() -> Void)?
+    @ObservationIgnored var onHeartRate: ((Double) -> Void)?
 
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
@@ -174,7 +175,10 @@ extension HealthRecorder: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate
         let type = HKQuantityType(.heartRate)
         guard types.contains(type), let latest = builder.statistics(for: type)?.mostRecentQuantity() else { return }
         let rate = latest.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-        Task { @MainActor in self.heartRate = rate }
+        Task { @MainActor in
+            self.heartRate = rate
+            self.onHeartRate?(rate)
+        }
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ builder: HKLiveWorkoutBuilder) {}
