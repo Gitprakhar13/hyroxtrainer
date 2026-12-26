@@ -24,6 +24,8 @@ struct LiveView: View {
         }
         .tabViewStyle(.page)
         .foregroundStyle(Palette.onHero)
+        // Before the colour, so the dots' strip lies between the two.
+        .watchClockShade(dots: true)
         // Behind both pages. A page can't colour the whole screen itself.
         .background {
             TimelineView(.periodic(from: live.clock.stepStartedAt, by: 1)) { context in
@@ -32,7 +34,6 @@ struct LiveView: View {
             }
             .ignoresSafeArea()
         }
-        .watchClockShade(dots: true)
     }
 }
 
@@ -43,12 +44,22 @@ extension View {
         overlay {
             if !ScreenColor.main.isDeep {
                 GeometryReader { geo in
-                    let (top, bottom) = (geo.safeAreaInsets.top, geo.safeAreaInsets.bottom)
-                    // The track starts right under the clock on a 40 mm Watch.
-                    shade(from: .top, solid: 0.52, clear: 0.65).frame(height: top).offset(y: -top)
-                    if dots { shade(from: .bottom, solid: 0.8, clear: 1).frame(height: bottom).offset(y: geo.size.height) }
+                    let top = geo.safeAreaInsets.top
+                    // The track starts right under the clock on a 40 mm Watch;
+                    // the finish page has a smaller inset and more room.
+                    shade(from: .top, solid: dots ? 0.63 : 0.75, clear: dots ? 0.65 : 0.85).frame(height: top).offset(y: -top)
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        // Behind the page, or it would cover the dots themselves.
+        .background {
+            if dots, !ScreenColor.main.isDeep {
+                GeometryReader { geo in
+                    let bottom = geo.safeAreaInsets.bottom
+                    shade(from: .bottom, solid: 0.34, clear: 0.4).frame(height: bottom).offset(y: geo.size.height)
+                }
                 .accessibilityHidden(true)
             }
         }
