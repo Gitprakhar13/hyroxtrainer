@@ -38,7 +38,7 @@ struct LiveTodayView: View {
             }
         } content: {
             if days.chosen(selection)?.isToday ?? true {
-                RecoveryNotice(restDay: days.first(where: \.isToday)?.kind == .rest)
+                TodaySnapshot(plan: plan, days: days)
             }
             TodayNotices(invites: app.social.forToday(day))
 

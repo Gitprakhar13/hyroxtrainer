@@ -193,6 +193,8 @@ public enum Metrics {
     public static let smallButtonHeight: CGFloat = 36
     public static let chipHeight: CGFloat = 28
     public static let iconTile: CGFloat = 34
+    /// The longest day in Today's week.
+    public static let dayBar: CGFloat = 38
     /// A moving figure on an exercise row.
     public static let figure: CGFloat = 48
     /// The figure while a plan is built.

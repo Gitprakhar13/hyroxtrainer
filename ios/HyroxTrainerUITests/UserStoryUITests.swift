@@ -272,6 +272,19 @@ final class UserStoryUITests: XCTestCase {
         shoot("6 Sleep")
     }
 
+    func testTodaysSnapshotSetsItselfUpAndOpensProgress() {
+        launch("usability")
+        shoot("0 Today, nothing connected")
+        button("Add a 5 km time to see your likely finish", timeout: 8).tap()
+        button("Save 5 km Time").tap()
+        XCTAssertTrue(buttonContaining("Likely finish").waitForExistence(timeout: 8))
+        button("Connect Apple Health to see how you recover").tap()
+        XCTAssertTrue(buttonContaining("Recovered. Train as planned").waitForExistence(timeout: 8))
+        shoot("0b Today, set up")
+        buttonContaining("Likely finish").tap()
+        XCTAssertTrue(text("Predicted finish").waitForExistence(timeout: 5), "the details are on Progress")
+    }
+
     func testABadNightCanMakeTodayEasier() {
         launch("recoveryLow")
         XCTAssertTrue(buttonContaining("Not fully recovered").waitForExistence(timeout: 8))

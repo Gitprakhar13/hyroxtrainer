@@ -18,6 +18,7 @@ struct DayPlan: Identifiable, Equatable {
     var motivation: String
 
     var kind: TrainingKind { sessions.first?.kind ?? .rest }
+    var minutes: Int { sessions.reduce(0) { $0 + $1.minutes } }
     var done: Bool { !sessions.isEmpty && sessions.allSatisfy(\.isDone) }
     var title: String { sessions.first?.title ?? "Rest" }
 }
@@ -236,7 +237,7 @@ extension Array where Element == DayPlan {
     }
 }
 
-/// Today's top: the week as seven tiles, and the chosen day's workout as the
+/// Today's top: the week as seven bars, taller for a longer workout, and the chosen day's workout as the
 /// headline.
 struct TodayTop: View {
     let days: [DayPlan]
@@ -248,9 +249,10 @@ struct TodayTop: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
-            HStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 0) {
+                let longest = days.map(\.minutes).max() ?? 0
                 ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                    dayTile(day, index: i)
+                    dayBar(day, index: i, longest: longest)
                 }
             }
             if let day = days.chosen(selection) {
@@ -259,7 +261,10 @@ struct TodayTop: View {
         }
     }
 
-    private func dayTile(_ day: DayPlan, index i: Int) -> some View {
+    private func dayBar(_ day: DayPlan, index i: Int, longest: Int) -> some View {
+        // Never too low for its icon.
+        let share = longest > 0 && day.minutes > 0 ? CGFloat(day.minutes) / CGFloat(longest) : 0
+        let height = max(Metrics.space6, Metrics.dayBar * share)
         let isSelected = day.id == days.chosen(selection)?.id
         return Button {
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }
@@ -272,20 +277,21 @@ struct TodayTop: View {
                     if day.done {
                         Image(systemName: "checkmark").font(Typo.headline)
                     } else {
-                        GlyphView(day.kind.glyph, size: 24)
+                        GlyphView(day.kind.glyph, size: Metrics.space5)
                     }
                 }
                 .foregroundStyle(isSelected ? screen.onTopLabel : screen.onTop)
-                .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                .frame(width: Metrics.iconTile, height: height)
                 .background(isSelected ? screen.onTop : day.kind == .rest ? .clear : screen.onTopFill,
                             in: RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .continuous))
                 .popIn(delay: Double(i) * Motion.stagger)
+                .frame(height: Metrics.dayBar, alignment: .bottom)
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(day.name), \(day.title)\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
+        .accessibilityLabel("\(day.name), \(day.title)\(day.minutes > 0 ? ", \(counted(day.minutes, "minute"))" : "")\(day.done ? ", done" : "")\(day.isToday ? ", today" : "")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

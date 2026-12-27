@@ -44,7 +44,9 @@ public extension AppModel {
                              invites: scenario != "usability" && !recovery, history: recovery,
                              buildSeconds: ["slowBuild", "recoveryLow"].contains(scenario) ? 40 : 0),
             planCache: .none,
-            health: recovery ? HealthModel(source: DemoHealth(goodNight: scenario == "recoveryGood"), cache: .none) : nil
+            // Not connected yet in "usability", so Today offers it.
+            health: recovery || scenario == "usability"
+                ? HealthModel(source: DemoHealth(goodNight: scenario != "recoveryLow"), cache: .none) : nil
         )
     }
 }

@@ -2,72 +2,15 @@ import DesignSystem
 import HyroxCore
 import SwiftUI
 
-// How the body is doing this morning (Prakhar, 2026-12-25): one line on
-// Today, the four signs behind it, and sleep. No score, ring or traffic
+// How the body is doing this morning (Prakhar, 2026-12-25): a few words
+// on Today, the four signs behind it, and sleep. No score, ring or traffic
 // light: a sign is inside your own normal range, or it isn't.
 
-/// Today's line, and the offer of an easier workout when two or more signs
-/// are off.
-struct RecoveryNotice: View {
-    @Environment(AppModel.self) private var app
-    var restDay = false
-    @State private var showSigns = false
-
-    var body: some View {
-        if let recovery = app.coach.recovery {
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                Button { showSigns = true } label: {
-                    HStack(spacing: Metrics.space3) {
-                        if recovery.isKnown { SignBars(recovery: recovery) }
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(recovery.headline(restDay: restDay)).font(Typo.headline)
-                            Text(recovery.countLine).font(Typo.subhead).foregroundStyle(Palette.textSecondary)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    }
-                    .frame(minHeight: Metrics.hitTarget)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Shows each body sign")
-                .accessibilityIdentifier("recoveryLine")
-                if let offer = app.coach.easierToday {
-                    EasierTodayOffer(offer: offer)
-                }
-            }
-            .animation(Motion.smooth, value: app.coach.easierToday)
-            .navigationDestination(isPresented: $showSigns) { RecoveryView() }
-        }
-    }
-}
-
-/// One small bar for each sign with a reading: ink when normal, grey when off.
-private struct SignBars: View {
-    let recovery: Recovery
-
-    var body: some View {
-        let normal = recovery.judged.count - recovery.off.count
-        HStack(spacing: Metrics.space1 / 2) {
-            ForEach(0..<recovery.judged.count, id: \.self) { i in
-                Capsule().fill(i < normal ? Palette.textPrimary : Palette.separator)
-                    .frame(width: Metrics.space1, height: Metrics.space5)
-            }
-        }
-        // As wide as the symbols of the lines below, so the words line up.
-        .frame(width: Metrics.space6)
-        .accessibilityHidden(true)
-    }
-}
-
-/// "Make today easier?" with the reason, straight on the page as the second
-/// half of the recovery line. Nothing changes without a tap. Its buttons are
+/// "Make today easier?" with the reason, straight on the page under
+/// today's snapshot. Nothing changes without a tap. Its buttons are
 /// quieter than Start Workout, which stays the loud one. Swiping it right
 /// keeps the plan, as on the coach's suggestions.
-private struct EasierTodayOffer: View {
+struct EasierTodayOffer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let offer: CoachModel.EasierToday
@@ -110,9 +53,6 @@ private struct EasierTodayOffer: View {
         .background(Palette.background)
         .offset(x: offset)
         .opacity(dismissed ? 0 : 1)
-        // Under the words of the line above, past its bars. Outside the
-        // cover, so the margin never hides "Not now".
-        .padding(.leading, Metrics.space6 + Metrics.space3)
         .background(alignment: .leading) {
             Label("Not now", systemImage: "xmark.circle.fill")
                 .font(Typo.subheadStrong).foregroundStyle(Palette.textSecondary)

@@ -88,6 +88,9 @@ public final class HealthModel {
         }
     }
 
+    /// Apple Health is on this phone and was never asked for.
+    public var canConnect: Bool { state == .notConnected }
+
     public var snapshot: FitnessSnapshot? {
         if case .ready(let s) = state { return s }
         return nil
