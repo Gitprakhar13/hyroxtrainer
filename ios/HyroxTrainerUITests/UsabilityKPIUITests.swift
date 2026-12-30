@@ -99,7 +99,7 @@ final class UsabilityKPIUITests: XCTestCase {
         settle()
         let rows = days.allElementsBoundByIndex
         XCTAssertGreaterThanOrEqual(rows.count, 7, "rest days are listed too")
-        report("Days of the week fully visible when Plan opens", rows.filter(isFullyVisible).count,
+        report("Days of the week fully visible when Plan opens", rows.filter { isFullyVisible($0) }.count,
                atLeast: Target.daysVisibleOnPlan)
         report("Swipes to the last session of the week on Plan", swipes(to: rows[rows.count - 1]),
                atMost: Target.swipesToLastSessionOfTheWeek)
