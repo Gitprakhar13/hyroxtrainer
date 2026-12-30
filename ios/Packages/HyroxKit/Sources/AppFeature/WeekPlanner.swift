@@ -216,7 +216,8 @@ struct PinnedStart: View {
     var body: some View {
         StartWorkoutButton(action: action)
             .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, Metrics.space2)
+            .padding(.top, Metrics.space1)
+            .padding(.bottom, Metrics.space2)
             .background(Palette.background)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -248,7 +249,7 @@ struct TodayTop: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space3) {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
             HStack(alignment: .bottom, spacing: 0) {
                 let longest = days.map(\.minutes).max() ?? 0
                 ForEach(Array(days.enumerated()), id: \.element.id) { i, day in

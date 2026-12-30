@@ -143,7 +143,7 @@ struct Screen<Top: View, Content: View, Trailing: View>: View {
                     content
                 }
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.top, Metrics.space4)
+                .padding(.top, Metrics.space3)
                 .padding(.bottom, Metrics.space8)
             }
         }
