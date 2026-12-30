@@ -127,6 +127,13 @@ public final class AppModel {
         if case .signedIn = auth.state, plans.activePlan == nil { showIntake = true }
     }
 
+    /// Asks for Apple Health, then reads it at once, so recovery shows
+    /// without reopening the app.
+    func connectHealth() async {
+        await health.connect()
+        if health.isConnected { await coach.refresh(force: true) }
+    }
+
     /// Sign out: this phone stops getting the person's coach notifications
     /// first (the call needs the session). Signing out clears this phone, so
     /// workouts still waiting to sync are sent before. If some can't be,

@@ -262,9 +262,9 @@ struct TodayTop: View {
     }
 
     private func dayBar(_ day: DayPlan, index i: Int, longest: Int) -> some View {
-        // Never too low for its icon.
+        // Grows from just under the icon's height, so every length differs.
         let share = longest > 0 && day.minutes > 0 ? CGFloat(day.minutes) / CGFloat(longest) : 0
-        let height = max(Metrics.space6, Metrics.dayBar * share)
+        let height = day.minutes > 0 ? Metrics.space5 + (Metrics.dayBar - Metrics.space5) * share : Metrics.space6
         let isSelected = day.id == days.chosen(selection)?.id
         return Button {
             withAnimation(reduceMotion ? Motion.reduced : Motion.smooth) { selection = day.id }

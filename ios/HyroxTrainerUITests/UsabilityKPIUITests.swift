@@ -22,13 +22,22 @@ final class UsabilityKPIUITests: XCTestCase {
     }
 
     func testTodayShowsTheWorkout() {
-        launch("usability")
+        checkTheWorkoutShows("usability")
+    }
+
+    /// Recovery and the coach's offer must not push the workout down.
+    func testTodayShowsTheWorkoutWithHealthConnected() {
+        checkTheWorkoutShows("recoveryGood")
+    }
+
+    private func checkTheWorkoutShows(_ scenario: String) {
+        launch(scenario)
         let start = startButton
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         settle()
         let exercises = element("Step 1.").exists ? (1...5).map { element("Step \($0).") } : []
         XCTAssertEqual(exercises.count, 5, "the workout has five exercises")
-        report("Exercises visible when Today opens", exercises.filter(isFullyVisible).count,
+        report("Exercises visible when Today opens", exercises.filter { isFullyVisible($0, above: start) }.count,
                atLeast: Target.exercisesVisibleOnToday)
         report("Swipes to the last exercise on Today", swipes(to: exercises[4]), atMost: Target.swipesToLastExercise)
     }
@@ -133,10 +142,10 @@ final class UsabilityKPIUITests: XCTestCase {
     /// Cards rise in on launch: wait until they rest.
     private func settle() { Thread.sleep(forTimeInterval: 1.5) }
 
-    /// Fully on screen, above the tab bar.
-    private func isFullyVisible(_ element: XCUIElement) -> Bool {
+    /// Fully on screen, above the tab bar or above `cover`.
+    private func isFullyVisible(_ element: XCUIElement, above cover: XCUIElement? = nil) -> Bool {
         guard element.exists, !element.frame.isEmpty else { return false }
-        return element.frame.minY >= 0 && element.frame.maxY <= app.tabBars.firstMatch.frame.minY
+        return element.frame.minY >= 0 && element.frame.maxY <= (cover ?? app.tabBars.firstMatch).frame.minY
     }
 
     private func swipes(to element: XCUIElement, limit: Int = 6) -> Int {

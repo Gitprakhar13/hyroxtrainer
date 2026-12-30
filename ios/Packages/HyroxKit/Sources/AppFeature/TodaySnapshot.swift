@@ -20,7 +20,7 @@ struct TodaySnapshot: View {
         let finish = finishFact
         let facts = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.space3))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.space5))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Metrics.space5))
         VStack(alignment: .leading, spacing: Metrics.space3) {
             VStack(alignment: .leading, spacing: Metrics.space1) {
                 if let line = TodayLine.line(context(recovery)) {
@@ -35,7 +35,7 @@ struct TodaySnapshot: View {
                             Fact(title: "Connect Apple Health", isAction: true, label: "Connect Apple Health to see how you recover") {
                                 FillBar(fraction: 0)
                             } action: {
-                                Task { await app.health.connect() }
+                                Task { await app.connectHealth() }
                             }
                         }
                         finish

@@ -79,6 +79,7 @@ struct LiveTodayView: View {
                         .font(Typo.headline)
                 }
             }
+            if app.coach.canOffer { CoachOffer() }
             if let message = app.plans.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }

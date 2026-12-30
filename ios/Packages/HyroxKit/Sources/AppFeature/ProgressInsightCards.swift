@@ -243,7 +243,7 @@ struct ConnectHealthRow: View {
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Connect Apple Health") { Task { await app.health.connect() } }
+            Button("Connect Apple Health") { Task { await app.connectHealth() } }
                 .buttonStyle(.primary)
         }
     }

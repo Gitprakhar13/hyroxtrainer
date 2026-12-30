@@ -30,18 +30,37 @@ final class TodaySnapshotTests: XCTestCase {
 
     func testSignsSitInsideTheirNormalRangeOrOutsideIt() {
         let r = Recovery(date: LocalDay(iso: "2026-12-25")!, signs: [
-            .init(kind: .hrv, state: .normal, value: 50, low: 40, high: 60),
+            .init(kind: .hrv, state: .normal, value: 45, low: 40, high: 60),
             .init(kind: .restingHeartRate, state: .off, value: 70, low: 48, high: 54),
             .init(kind: .sleep, state: .off, value: 340, low: 330),
             .init(kind: .feel, state: .normal),
         ])
         let at = Dictionary(uniqueKeysWithValues: r.marks.map { ($0.id, $0) })
-        XCTAssertEqual(at[.hrv]!.position, 0.5, accuracy: 0.001)
+        XCTAssertEqual(at[.hrv]!.position, 0.35, accuracy: 0.001)
         XCTAssertEqual(at[.feel]!.position, 0.5, accuracy: 0.001)
         XCTAssertGreaterThan(at[.restingHeartRate]!.position, 0.8)
         XCTAssertLessThanOrEqual(at[.restingHeartRate]!.position, 1)
         XCTAssertLessThan(at[.sleep]!.position, 0.2, "too short is off, also when it is usual")
         XCTAssertNil(r.nightsLearned)
+    }
+
+    func testNoDotHidesAnother() {
+        let off = Recovery(date: LocalDay(iso: "2026-12-25")!, signs: [
+            .init(kind: .hrv, state: .off, value: 10, low: 40, high: 60),
+            .init(kind: .restingHeartRate, state: .off, value: 90, low: 48, high: 54),
+            .init(kind: .sleep, state: .off, value: 60, low: 420),
+            .init(kind: .feel, state: .off),
+        ]).marks.map(\.position).sorted()
+        XCTAssertEqual(off.count, 4)
+        for (a, b) in zip(off, off.dropFirst()) { XCTAssertGreaterThan(b - a, 0.05) }
+        XCTAssertEqual(off.filter { $0 < 0.2 }.count, 3)
+        XCTAssertGreaterThanOrEqual(off[0], 0)
+
+        let same = Recovery(date: LocalDay(iso: "2026-12-25")!, signs: [
+            .init(kind: .hrv, state: .normal, value: 50, low: 40, high: 60),
+            .init(kind: .feel, state: .normal),
+        ]).marks.map(\.position)
+        XCTAssertEqual(abs(same[0] - same[1]), 0.08, accuracy: 0.001)
     }
 
     func testTheFinishBarFillsTowardTheGoal() {

@@ -121,7 +121,7 @@ struct ProfileView: View {
         case .unavailable:
             EmptyView()
         case .notConnected:
-            Button { Task { await app.health.connect() } } label: {
+            Button { Task { await app.connectHealth() } } label: {
                 row("Connect Apple Health", value: nil, symbol: "heart.fill", color: Palette.health, chevron: true)
             }
             .buttonStyle(.plain)

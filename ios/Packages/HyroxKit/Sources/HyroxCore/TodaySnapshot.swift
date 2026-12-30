@@ -66,7 +66,7 @@ public extension Recovery {
     /// Each sign with a reading, placed against its own normal range. A
     /// normal sign is always inside the band and an off one always outside.
     var marks: [Mark] {
-        judged.map { sign in
+        let placed = judged.map { sign in
             let isOff = sign.state == .off
             let band = Self.normalBand
             var at = (band.lowerBound + band.upperBound) / 2
@@ -86,6 +86,22 @@ public extension Recovery {
             }
             return Mark(id: sign.kind, position: at, isOff: isOff)
         }
+        let band = Self.normalBand, inset = 0.06
+        return Self.spread(placed.filter { $0.position < band.lowerBound }, in: inset / 2...band.lowerBound - inset)
+            + Self.spread(placed.filter { band.contains($0.position) }, in: band.lowerBound + inset...band.upperBound - inset)
+            + Self.spread(placed.filter { $0.position > band.upperBound }, in: band.upperBound + inset...1 - inset / 2)
+    }
+
+    /// Moves dots that would cover each other apart, inside their part of the bar.
+    private static func spread(_ marks: [Mark], in range: ClosedRange<Double>) -> [Mark] {
+        guard marks.count > 1 else { return marks }
+        let gap = min(0.08, (range.upperBound - range.lowerBound) / Double(marks.count - 1))
+        var out = marks.sorted { $0.position < $1.position }
+        for i in 1..<out.count { out[i].position = max(out[i].position, out[i - 1].position + gap) }
+        // Pushed past the end: walk back from there.
+        out[out.count - 1].position = min(out[out.count - 1].position, range.upperBound)
+        for i in (0..<out.count - 1).reversed() { out[i].position = min(out[i].position, out[i + 1].position - gap) }
+        return out
     }
 
     /// Nights read so far, while the normal range is still being learned.
