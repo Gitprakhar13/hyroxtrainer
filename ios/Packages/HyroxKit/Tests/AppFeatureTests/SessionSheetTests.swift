@@ -118,18 +118,51 @@ final class SessionSheetTests: XCTestCase {
         for move in PrepMove.all { XCTAssertTrue(MoveFigure.exists(for: move.id), move.id) }
     }
 
-    func testAWorkoutReadsWarmUpMainWorkCoolDown() {
-        func step(_ name: String, minutes: Int?) -> DayStep {
-            DayStep(id: name, name: name, amount: "", seconds: minutes.map { $0 * 60 })
+    private func steps(_ blocks: [PlanBlock], kind: TrainingKind = .strength) -> [DayStep] { DayStep.steps(blocks, kind: kind) }
+
+    private func planBlock(_ pos: Int, _ label: String, _ exercise: String? = nil, sets: Int? = nil, reps: Int? = nil, m: Int? = nil,
+                           s: Int? = nil, kg: Double? = nil, rpe: Int? = nil, notes: String? = nil) -> PlanBlock {
+        PlanBlock(id: UUID(), position: pos, exerciseId: exercise, label: label, sets: sets, reps: reps, distanceM: m,
+                  durationS: s, loadKg: kg, targetPaceSKm: nil, targetRpe: rpe, notes: notes)
+    }
+
+    func testWarmUpAndCoolDownAreOneRowEachAroundTheExercises() {
+        let day = steps([planBlock(1, "Dynamic warm-up", "mobility", s: 300), planBlock(2, "Goblet squat", "goblet_squat", sets: 3, reps: 10),
+                         planBlock(3, "Dead bug", "dead_bug", sets: 3, reps: 10), planBlock(4, "Cool-down stretching", s: 300)])
+        XCTAssertEqual(DayStep.folded(day), [day[0].id, day[3].id])
+        XCTAssertEqual(RowAmount(day[0], folded: true).text, "5 minutes, \(day[0].moves.count) moves")
+        XCTAssertTrue(day[0].moveNames.hasPrefix("March on the spot, leg swings"), day[0].moveNames)
+        // A day of stretching is the work itself, so every move is shown.
+        let stretching = steps([planBlock(1, "Glute bridge", "mobility", sets: 2, reps: 12),
+                                planBlock(2, "Hip flexor stretch", "mobility", sets: 2, s: 45)], kind: .recovery)
+        XCTAssertEqual(DayStep.folded(stretching), [])
+    }
+
+    func testAmountsSayTheDoseFirst() {
+        func amount(_ block: PlanBlock, _ kind: TrainingKind = .strength) -> [String] {
+            let a = RowAmount(steps([block], kind: kind)[0])
+            return [a.main, a.more]
         }
-        let day = [step("Dynamic warm-up", minutes: 5), step("Goblet squat", minutes: nil), step("Dead bug", minutes: nil),
-                   step("Cool-down stretch", minutes: 5)]
-        let parts = DayPart.parts(day, minutes: 30)
-        XCTAssertEqual(parts.map(\.title), ["Warm-up", "Main work", "Cool-down"])
-        XCTAssertEqual(parts.map(\.minutes), [5, 20, 5])
-        XCTAssertEqual(parts.map(\.first), [1, 2, 4])
-        // A stretching day is the work itself.
-        XCTAssertEqual(DayPart.parts([step("Full-body stretch", minutes: 20)], minutes: 20).map(\.title), ["Main work"])
+        XCTAssertEqual(amount(planBlock(1, "Back squat", "back_squat", sets: 4, reps: 8, kg: 40, rpe: 7)), ["8 reps", ", 4 sets · 40 kg"])
+        XCTAssertEqual(amount(planBlock(1, "Sled push", "sled_push", sets: 4, m: 25)), ["25 m", ", 4 rounds"])
+        XCTAssertEqual(amount(planBlock(1, "Farmers carry", "farmers_carry", sets: 3)), ["3 rounds", ""])
+        XCTAssertEqual(amount(planBlock(1, "Warm-up walk", s: 300, rpe: 2), .run), ["5 minutes", ", very easy effort"])
+        XCTAssertEqual(amount(planBlock(1, "Jog", "run", sets: 8, s: 60, rpe: 4, notes: "Walk 90 s after each jog"), .run),
+                       ["1 minute jog, 90 seconds walk", ", 8 rounds"])
+        XCTAssertEqual(amount(planBlock(1, "Easy effort", rpe: 4)), ["Easy effort", ""])
+    }
+
+    func testRestIsSaidOnceAndWalksHaveAWalkingFigure() {
+        let squat = steps([planBlock(1, "Back squat", "back_squat", sets: 4, reps: 8, notes: "Rest 90 s between sets")])[0]
+        XCTAssertEqual(squat.stillRest, "Rest 90 seconds")
+        XCTAssertNil(squat.activeRest)
+        func figure(_ name: String, _ exercise: String?) -> String? { steps([planBlock(1, name, exercise, s: 300)], kind: .run)[0].figureID }
+        XCTAssertEqual(figure("Brisk walk to warm up", nil), "slow_walk")
+        XCTAssertEqual(figure("Brisk walk", "run"), "slow_walk")
+        XCTAssertEqual(figure("Jog and walk", "run"), "run")
+        XCTAssertEqual(figure("Walking lunge", "walking_lunge"), "walking_lunge")
+        XCTAssertNil(figure("Side crunches", nil))
+        XCTAssertTrue(MoveFigure.exists(for: "slow_walk"))
     }
 }
 

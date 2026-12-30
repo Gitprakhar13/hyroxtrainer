@@ -96,7 +96,7 @@ extension View {
     @ViewBuilder
     func workoutCover<Item: Identifiable, Cover: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Cover) -> some View {
         #if os(iOS)
-        fullScreenCover(item: item) { content($0).screenColor(.blue) }
+        fullScreenCover(item: item) { content($0).screenColor(.main) }
         #else
         sheet(item: item, content: content)
         #endif

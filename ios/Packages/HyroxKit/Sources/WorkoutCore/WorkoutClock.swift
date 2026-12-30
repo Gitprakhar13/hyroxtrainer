@@ -16,7 +16,8 @@ public struct WorkoutClock: Codable, Sendable {
         public var completed: Bool
     }
 
-    public let plan: WorkoutPlan
+    /// Only `addTime` changes it, on the step that is on now.
+    public private(set) var plan: WorkoutPlan
     public private(set) var startedAt: Date
     public private(set) var pausedAt: Date?
     public private(set) var pausedTotal: TimeInterval = 0
@@ -25,6 +26,9 @@ public struct WorkoutClock: Codable, Sendable {
     public private(set) var current = 0
     public private(set) var isFinished = false
     public private(set) var splits: [Split] = []
+    /// Reps the person corrected, by step. Optional, so a workout saved by an
+    /// earlier version still opens.
+    private var correctedReps: [Int: Int]?
 
     public init(plan: WorkoutPlan, now: Date = .now) {
         self.plan = plan
@@ -80,6 +84,33 @@ public struct WorkoutClock: Codable, Sendable {
         stepStartedAt = ranOut ? now : now.addingTimeInterval(-total)
     }
 
+    /// More time on a step with a clock ("+30 Seconds" on a rest).
+    public mutating func addTime(_ seconds: Int) {
+        guard !isFinished, let planned = step.seconds else { return }
+        plan.steps[current].seconds = planned + seconds
+    }
+
+    // MARK: Reps really done
+
+    /// The counted set just done, while the rest after it is on or the
+    /// workout is over, so the reps can still be put right.
+    public var lastCounted: Int? {
+        guard isFinished || step.isBreak else { return nil }
+        var index = isFinished ? current : current - 1
+        // The pause to swap sides is part of the same set.
+        while index >= 0, plan.steps[index].isBreak { index -= 1 }
+        guard index >= 0, plan.steps[index].plannedReps != nil,
+              splits.contains(where: { $0.step == index && $0.completed && $0.seconds >= Self.skippedUnder }) else { return nil }
+        return index
+    }
+
+    public func reps(of index: Int) -> Int? { correctedReps?[index] ?? plan.steps[index].plannedReps }
+
+    public mutating func setReps(_ reps: Int, of index: Int) {
+        guard plan.steps[index].plannedReps != nil else { return }
+        correctedReps = (correctedReps ?? [:]).merging([index: min(max(reps, 0), 999)]) { $1 }
+    }
+
     private mutating func moveOn(at date: Date) {
         splits.append(Split(step: current, seconds: max(0, date.timeIntervalSince(stepStartedAt)), completed: true))
         current += 1
@@ -129,6 +160,11 @@ public struct WorkoutClock: Codable, Sendable {
     public enum Cue: Equatable, Sendable {
         /// Ten seconds of rest left: time to get back in place.
         case restEnding
+        /// Halfway through a hold or a timed run.
+        case halfway
+        /// A counted set is taking twice as long as it should. Perhaps Done
+        /// was forgotten.
+        case nudge
         /// Three, two and one second left.
         case countdown
         case stepEnd
@@ -137,14 +173,29 @@ public struct WorkoutClock: Codable, Sendable {
     /// A shorter rest has no early warning. It would come right after the
     /// tap that started the rest.
     static let shortestRestWithWarning = 20
+    /// Halfway through anything shorter is no news.
+    static let shortestWorkWithHalfway = 40
 
-    /// The cues of the step on now, in order. Empty while paused and on a
-    /// step without a clock.
+    /// Twice the time a counted set should take.
+    private var nudgeAfter: TimeInterval? {
+        guard let reps = step.plannedReps, step.seconds == nil else { return nil }
+        let count = step.amountCaption?.hasSuffix("each side") == true ? reps * 2 : reps
+        return TimeInterval(max(60, count * 3 * 2))
+    }
+
+    /// The cues of the step on now, in order. Empty while paused. A step
+    /// without a clock has only the nudge, and only when its reps are counted.
     public var cues: [(cue: Cue, at: Date)] {
-        guard !isPaused, !isFinished, let seconds = step.seconds else { return [] }
+        guard !isPaused, !isFinished else { return [] }
+        guard let seconds = step.seconds else {
+            return nudgeAfter.map { [(.nudge, stepStartedAt.addingTimeInterval($0))] } ?? []
+        }
         let end = stepStartedAt.addingTimeInterval(TimeInterval(seconds))
         var out: [(cue: Cue, at: Date)] = []
         if step.isBreak, seconds >= Self.shortestRestWithWarning { out.append((.restEnding, end.addingTimeInterval(-10))) }
+        if step.kind == .work, seconds >= Self.shortestWorkWithHalfway {
+            out.append((.halfway, stepStartedAt.addingTimeInterval(TimeInterval(seconds) / 2)))
+        }
         // Not in the step's first second, which has its own tap.
         for left in [3, 2, 1] where left < seconds { out.append((.countdown, end.addingTimeInterval(TimeInterval(-left)))) }
         out.append((.stepEnd, end))
@@ -242,7 +293,7 @@ public struct WorkoutClock: Codable, Sendable {
             out.append(BlockResult(
                 blockId: step.dose.blockId, exerciseId: step.dose.exerciseId,
                 kind: step.kind == .changeover ? .changeover : .work, position: out.count, round: step.round,
-                reps: done ? step.dose.reps : nil, distanceM: distance, durationS: seconds,
+                reps: done ? reps(of: split.step) : nil, distanceM: distance, durationS: seconds,
                 loadKg: step.dose.loadKg, paceSKm: Self.pace(step, distance: distance, seconds: split.seconds)))
             if out.count == Self.maxResults { break }
         }

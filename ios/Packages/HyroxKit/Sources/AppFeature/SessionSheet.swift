@@ -124,7 +124,7 @@ struct SessionSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.space3) {
                 if !model.steps.isEmpty {
-                    WorkoutTimeline(steps: model.steps, minutes: model.minutes, kind: model.kind).riseIn()
+                    WorkoutTimeline(steps: model.steps).riseIn()
                 }
                 if let why = model.why { WhyLine(text: why) }
             }

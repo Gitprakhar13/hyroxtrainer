@@ -106,8 +106,8 @@ struct IntroView: View {
                 .font(Typo.headline)
                 .padding(.horizontal, Metrics.space6)
                 .frame(minHeight: Metrics.buttonHeight)
-                .foregroundStyle(ScreenColor.blue.onTop)
-                .background(ScreenColor.blue.top, in: Capsule())
+                .foregroundStyle(ScreenColor.main.onTop)
+                .background(ScreenColor.main.top, in: Capsule())
             }
             .padding(.horizontal, Metrics.gutter)
             .padding(.top, Metrics.space5)
@@ -201,8 +201,8 @@ struct WelcomeView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Palette.background.ignoresSafeArea()
-            // Welcome's one hero moment: the blue to violet arc.
-            ScreenColor.blue.top
+            // Welcome's one hero moment: the arc in the main colour.
+            ScreenColor.main.top
                 .frame(height: 360)
                 .clipShape(WelcomeArc())
                 .ignoresSafeArea(edges: .top)
@@ -217,10 +217,10 @@ struct WelcomeView: View {
                 VStack(spacing: Metrics.space2) {
                     Text("Train smarter for race day").font(Typo.largeTitle).kerning(-0.3)
                     Text("Five short steps, then about two minutes to build your plan.")
-                        .font(Typo.body).foregroundStyle(.white)
+                        .font(Typo.body)
                 }
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.white)
+                .foregroundStyle(ScreenColor.main.onTop)
                 .riseIn(delay: 0.16)
 
                 VStack(spacing: Metrics.rowSpacing) {

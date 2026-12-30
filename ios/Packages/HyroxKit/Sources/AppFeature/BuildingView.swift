@@ -12,7 +12,7 @@ struct BuildingView: View {
     var onMinimize: () -> Void
     @State private var opened = Date.now
 
-    private let screen = ScreenColor.plan
+    private var screen: ScreenColor { .main }
     private static let secondsPerScene = 5.0
 
     var body: some View {
@@ -173,7 +173,7 @@ private struct WhiteTile: View {
     let move: String
 
     var body: some View {
-        MoveFigure(move, size: Metrics.figureLarge, color: Palette.hero, ground: .white)
+        MoveFigure(move, size: Metrics.figureLarge, color: Palette.accent, ground: .white)
             .background(.white)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             // White in both themes, so the kit stays dark ink.
@@ -220,7 +220,7 @@ struct PlanBuildBar: View {
     @ViewBuilder private var icon: some View {
         switch app.plans.generation {
         case .ready:
-            Image(systemName: "checkmark.circle.fill").font(Typo.title).foregroundStyle(screen.text).popIn()
+            Image(systemName: "checkmark.circle.fill").font(Typo.title).foregroundStyle(Palette.successText).popIn()
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill").font(Typo.headline).foregroundStyle(Palette.danger)
         default:

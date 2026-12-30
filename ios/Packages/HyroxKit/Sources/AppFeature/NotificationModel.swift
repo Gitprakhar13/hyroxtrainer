@@ -139,6 +139,7 @@ public final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotif
     public func application(_ application: UIApplication,
                             didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Task { await WorkoutKeeper.shared.stopLeftovers() }
         return true
     }
 

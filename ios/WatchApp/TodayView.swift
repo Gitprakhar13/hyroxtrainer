@@ -45,6 +45,7 @@ struct TodayView: View {
             .padding(.horizontal, Metrics.space2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .environment(\.screenColor, .today)
         .onChange(of: scenePhase) { day = .today }
     }
 
@@ -99,11 +100,12 @@ private struct OtherDays: View {
 private struct SessionCard: View {
     let session: PlannedSession
     @Environment(WatchModel.self) private var model
+    @Environment(\.screenColor) private var screen
     @AppStorage(RunPlace.key) private var outdoors = true
 
     var body: some View {
         HStack(spacing: Metrics.space2) {
-            IconTile(session.kind.glyph)
+            IconTile(session.kind.glyph, on: screen)
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.title).font(Typo.headline).fixedSize(horizontal: false, vertical: true)
                 Text("\(session.targetMinutes) \(session.targetMinutes == 1 ? "minute" : "minutes")")
@@ -139,7 +141,7 @@ private struct SessionCard: View {
 private struct Message: View {
     var symbol: String?
     var glyph: Glyph?
-    var color = Palette.hero
+    var color = Palette.accentText
     let title: String
     let detail: String
 

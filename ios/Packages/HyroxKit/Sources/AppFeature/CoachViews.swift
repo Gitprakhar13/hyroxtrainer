@@ -3,7 +3,7 @@ import HyroxCore
 import SwiftUI
 
 /// The coach in full, opened from Today: the newest suggestion (Accept, or
-/// swipe right to dismiss), or an offer to share health data with the coach.
+/// swipe right to dismiss).
 struct CoachCard: View {
     @Environment(AppModel.self) private var app
 
@@ -14,8 +14,6 @@ struct CoachCard: View {
                 SuggestionCard(suggestion: suggestion, more: coach.pending.count - 1)
                     .id(suggestion.id)
                     .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .opacity))
-            } else if coach.canOffer {
-                offer
             }
             if let message = coach.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -24,8 +22,13 @@ struct CoachCard: View {
         }
         .animation(Motion.smooth, value: coach.pending.first?.id)
     }
+}
 
-    private var offer: some View {
+/// The offer to share health data with the coach, below today's workout.
+struct CoachOffer: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
         Button { app.coach.showConsent = true } label: {
             HStack(spacing: Metrics.space3) {
                 IconTile(.coach)

@@ -75,7 +75,7 @@ struct IntakeFlow: View {
             .navigationBarTitleDisplayModeInlineIfAvailable()
             .darkBarIfAvailable(isBuilding)
         }
-        .tint(isBuilding ? ScreenColor.plan.onTop : Palette.accent)
+        .tint(isBuilding ? ScreenColor.main.onTop : Palette.accent)
         .onAppear {
             guard let saved = app.plans.intakeDraft else { return }
             draft = saved
@@ -573,7 +573,7 @@ struct ChoiceRow: View {
             }
             .padding(.horizontal, Metrics.space3)
             .padding(.vertical, Metrics.space3)
-            .background(isOn ? Palette.blueTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+            .background(isOn ? Palette.accentTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
                 .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
             .foregroundStyle(Palette.textPrimary)
@@ -634,7 +634,7 @@ struct Tile: View {
                 .font(Typo.subheadStrong)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(isOn ? Palette.accentText : Palette.textPrimary)
-                .background(isOn ? Palette.blueTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                .background(isOn ? Palette.accentTint : Palette.surface2, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
                     .stroke(isOn ? Palette.accent : .clear, lineWidth: 2))
         }

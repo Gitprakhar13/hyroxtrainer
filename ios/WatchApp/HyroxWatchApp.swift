@@ -48,6 +48,11 @@ struct RootView: View {
     }
 
     var body: some View {
+        content.environment(\.screenColor, .main)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let live = model.live {
             if live.clock.isFinished {
                 // The stack fades what scrolls under the clock.

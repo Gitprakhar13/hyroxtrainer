@@ -50,11 +50,31 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
         public var round: Int?
         /// The warm-up or cool-down move this step is (PrepMove id), for its figure.
         public var moveID: String?
+        /// The numbers in `detail` ("16 kg", "at 5:30 per km") and the coach's
+        /// own words, apart.
+        public var numbers: String?
+        public var note: String?
+        /// How hard it should be, 1 to 10, when the plan says.
+        public var effort: Int?
         /// What the plan asked for, saved with the step's time.
         var dose = Dose()
 
         /// The exercise in the catalog (MoveLibrary id), when it is one.
         public var exerciseID: String? { dose.exerciseId }
+
+        /// Reps the plan asked for. Nil for anything that isn't counted and saved.
+        public var plannedReps: Int? { kind == .work ? dose.reps : nil }
+        public var loadKg: Double? { dose.loadKg }
+
+        public var isWeightEachHand: Bool { MoveLibrary.entry(exerciseID)?.weightEachHand == true }
+
+        /// One line on how to do it. An easy run gets the talk test, which
+        /// works without a heart rate.
+        public var how: String? {
+            guard kind == .work else { return nil }
+            if exerciseID == "run", let effort, effort <= 4 { return "You should be able to talk in full sentences." }
+            return (moveID.flatMap { PrepMove.move($0)?.summary } ?? MoveLibrary.entry(exerciseID)?.summary).map { $0 + "." }
+        }
 
         public var isBreak: Bool { kind != .work }
         /// The few seconds to change position between moves or sides.
@@ -123,7 +143,7 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
     /// The breather whenever the exercise changes.
     public static let changeRestSeconds = 30
     /// Rest between strength sets when the plan doesn't say.
-    public static let setRestSeconds = 60
+    public static let setRestSeconds = 75
 
     public var id: String
     public var title: String
@@ -184,25 +204,34 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
                                   amount: "Go", amountCaption: "when you're there", isEasy: true,
                                   dose: Dose(blockId: p.blockId)))
             } else {
-                steps.append(Step(id: steps.count, kind: .rest, part: i, tag: "Rest", title: "Breathe",
+                steps.append(Step(id: steps.count, kind: .rest, part: i, tag: "Rest", title: "Rest",
                                   detail: "Shake it out and get ready \(!p.moves.isEmpty && p.label.lowercased().contains("cool") ? "to cool down" : "for \(p.label.lowercased())").",
                                   seconds: changeRestSeconds, isEasy: true))
             }
         }
-        func work(_ i: Int, round: Int, of rounds: Int, detail: String) {
+        func work(_ i: Int, round: Int, of rounds: Int, notes: String = "") {
             let p = parts[i]
+            let numbers = repDetail(p), note = PlainWords.clean(notes)
+            let detail = [numbers, note].filter { !$0.isEmpty }.joined(separator: ". ")
             let (amount, caption) = Self.amount(p)
             let tag = rounds > 1 ? "\(isCardio(p) || p.sets == nil ? "Round" : "Set") \(round) of \(rounds)"
                                  : "Part \(i + 1) of \(parts.count)"
-            steps.append(Step(id: steps.count, kind: .work, part: i, tag: tag, title: p.label, detail: detail,
-                              seconds: p.durationS, amount: p.durationS == nil ? amount : nil,
-                              amountCaption: p.durationS == nil ? caption : nil, isEasy: isEasy(p.label),
-                              round: rounds > 1 ? round : nil,
-                              dose: Dose(blockId: p.blockId, exerciseId: p.exerciseId, reps: p.reps,
-                                         distanceM: p.distanceM, loadKg: p.loadKg)))
-        }
-        func detail(_ p: Part, _ notes: String) -> String {
-            [repDetail(p), PlainWords.clean(notes)].filter { !$0.isEmpty }.joined(separator: ". ")
+            // A hold done on each side runs the clock once for each.
+            let sides = p.durationS != nil && isEachSide(p) ? 2 : 1
+            for side in 1...sides {
+                if side > 1 {
+                    steps.append(Step(id: steps.count, kind: .rest, part: i, tag: Step.getReady, title: "Swap sides",
+                                      detail: p.label, seconds: PrepRoutine.swapSeconds, isEasy: true))
+                }
+                steps.append(Step(id: steps.count, kind: .work, part: i,
+                                  tag: sides > 1 ? "\(tag) · Side \(side) of 2" : tag, title: p.label, detail: detail,
+                                  seconds: p.durationS, amount: p.durationS == nil ? amount : nil,
+                                  amountCaption: p.durationS == nil ? caption : nil, isEasy: isEasy(p.label),
+                                  round: rounds > 1 ? round : nil, numbers: numbers.isEmpty ? nil : numbers,
+                                  note: note.isEmpty ? nil : note, effort: p.targetRpe,
+                                  dose: Dose(blockId: p.blockId, exerciseId: p.exerciseId, reps: p.reps,
+                                             distanceM: p.distanceM, loadKg: p.loadKg)))
+            }
         }
 
         var last: Int?
@@ -224,9 +253,9 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
                 for k in 1...sets {
                     if k > 1 { gap(before: unit.stations[(k - 1) % unit.stations.count], changeover: true) }
                     let station = unit.stations[(k - 1) % unit.stations.count]
-                    work(station, round: k, of: sets, detail: detail(parts[station], parts[station].notes ?? ""))
+                    work(station, round: k, of: sets, notes: parts[station].notes ?? "")
                     gap(before: unit.main, changeover: true)
-                    work(unit.main, round: k, of: sets, detail: repDetail(p))
+                    work(unit.main, round: k, of: sets)
                 }
                 continue
             }
@@ -237,7 +266,7 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
                 ? recovery ?? (cardio ? nil : Recovery(title: "Rest", seconds: setRestSeconds))
                 : nil
             for k in 1...sets {
-                work(unit.main, round: k, of: sets, detail: detail(p, notes))
+                work(unit.main, round: k, of: sets, notes: notes)
                 if k < sets, let between {
                     let isRest = between.title == "Rest"
                     steps.append(Step(id: steps.count, kind: isRest ? .rest : .recovery, part: unit.main,
@@ -339,17 +368,23 @@ public struct WorkoutPlan: Identifiable, Codable, Sendable {
         if p.durationS != nil, let m = p.distanceM { parts.append(distance(m)) }
         if p.durationS != nil, let r = p.reps { parts.append("\(r) reps") }
         if let pace = p.targetPaceSKm { parts.append("at \(Pace.format(pace)) per km") }
-        if let kg = p.loadKg, kg > 0 { parts.append(String(format: "%g kg", kg)) }
+        if let kg = p.loadKg, kg > 0 {
+            parts.append(String(format: "%g kg", kg) + (MoveLibrary.entry(p.exerciseId)?.weightEachHand == true ? " each hand" : ""))
+        }
         if let rpe = p.targetRpe, p.targetPaceSKm == nil { parts.append(Effort.label(rpe)) }
         return parts.joined(separator: " · ")
     }
 
     /// The ring's text for a step without a clock.
     static func amount(_ p: Part) -> (String?, String?) {
-        if let reps = p.reps { return ("\(reps)", reps == 1 ? "rep" : "reps") }
-        if let m = p.distanceM { return (distance(m), nil) }
+        let side = isEachSide(p) ? "each side" : nil
+        if let reps = p.reps { return ("\(reps)", [reps == 1 ? "rep" : "reps", side].compactMap { $0 }.joined(separator: " ")) }
+        if let m = p.distanceM { return (distance(m), side) }
         return (nil, nil)
     }
+
+    /// The plan's reps, metres or seconds are for each side.
+    static func isEachSide(_ p: Part) -> Bool { MoveLibrary.entry(p.exerciseId)?.eachSide == true }
 
     public static func distance(_ m: Int) -> String {
         m >= 1000 && m % 100 == 0 ? String(format: "%g km", Double(m) / 1000) : "\(m) m"

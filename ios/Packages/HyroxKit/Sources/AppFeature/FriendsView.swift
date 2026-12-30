@@ -25,12 +25,12 @@ struct FriendsPreview: View {
     private struct Person { let initials, name: String; let done: Int; let ring, fg, bg: Color }
     private struct Post { let id: Int; let who, when, what: String; let glyph: Glyph; let reactions: ReactionState }
 
-    private let people: [Person] = [
+    private var people: [Person] { [
         Person(initials: "SR", name: "Sam", done: 5, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
         Person(initials: "PM", name: "Priya", done: 4, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
         Person(initials: "DT", name: "Dan", done: 3, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
         Person(initials: "MO", name: "Maya", done: 2, ring: ScreenColor.friends.accent, fg: Palette.textPrimary, bg: Palette.fill),
-    ]
+    ] }
 
     private let feed: [Post] = [
         Post(id: 1, who: "Sam", when: "2 hours ago", what: "SkiErg 1 km best: 3:52", glyph: .skiErg,

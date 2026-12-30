@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import HyroxCore
 import Observation
@@ -57,8 +58,10 @@ public final class WatchBridge {
 
     /// What the Watch should have now.
     var schedule: WatchSchedule {
-        guard let accountId else { return WatchSchedule(accountId: nil) }
-        return WatchSchedule(accountId: accountId, plan: plans.activePlan, today: .today, isDone: plans.isLogged)
+        var schedule = accountId.map { WatchSchedule(accountId: $0, plan: plans.activePlan, today: .today, isDone: plans.isLogged) }
+            ?? WatchSchedule(accountId: nil)
+        schedule.theme = ColorTheme.current.rawValue
+        return schedule
     }
 
     /// Sends the schedule if it changed since last time.

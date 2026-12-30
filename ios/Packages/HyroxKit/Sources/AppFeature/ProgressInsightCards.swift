@@ -243,7 +243,7 @@ struct ConnectHealthRow: View {
                     .font(Typo.subhead).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Connect Apple Health") { Task { await app.health.connect() } }
+            Button("Connect Apple Health") { Task { await app.connectHealth() } }
                 .buttonStyle(.primary)
         }
     }
@@ -588,7 +588,7 @@ struct FiveKSheet: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    if saving { ProgressView().tint(Palette.onAccent) } else { Text("Save 5 km Time") }
+                    if saving { ProgressView() } else { Text("Save 5 km Time") }
                 }
                 .buttonStyle(.primary)
                 .disabled(saving || app.plans.activePlan == nil)

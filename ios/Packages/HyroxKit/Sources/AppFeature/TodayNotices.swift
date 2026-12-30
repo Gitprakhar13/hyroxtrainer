@@ -3,7 +3,8 @@ import HyroxCore
 import SwiftUI
 
 /// What's waiting for the person, one line each above today's workout:
-/// the coach's suggestion and friends' invites. A tap opens it.
+/// the coach's suggestion and friends' invites. A tap opens it. The offer to
+/// turn the coach on can wait, so it comes after the workout (`CoachOffer`).
 struct TodayNotices: View {
     @Environment(AppModel.self) private var app
     let invites: [TrainInvite]
@@ -25,22 +26,18 @@ struct TodayNotices: View {
         // The one about today's workout has its own place, with its buttons.
         let suggestion = coach.pending.first { $0.id != coach.easierToday?.suggestion?.id }
         let error = coach.easierToday == nil ? coach.errorMessage : nil
-        if suggestion != nil || coach.canOffer || error != nil || !invites.isEmpty {
+        if suggestion != nil || error != nil || !invites.isEmpty {
             Card {
                 VStack(spacing: 0) {
                     if let suggestion {
                         row("Coach suggests: \(PlainWords.clean(suggestion.title))", symbol: "bubble.left.fill",
                             color: Palette.textPrimary) { opened = .coach }
-                    } else if coach.canOffer {
-                        row("Let your coach adapt your plan", symbol: "bubble.left.fill", color: Palette.textPrimary) {
-                            app.coach.showConsent = true
-                        }
                     }
                     if let message = error {
                         row(message, symbol: "exclamationmark.triangle.fill", color: Palette.danger) { opened = .coach }
                     }
                     ForEach(Array(invites.enumerated()), id: \.element.id) { i, invite in
-                        if i > 0 || suggestion != nil || coach.canOffer { divider }
+                        if i > 0 || suggestion != nil { divider }
                         row(invite.headline, symbol: "person.2.fill", color: Palette.textPrimary) {
                             opened = .invite(invite.id)
                         }

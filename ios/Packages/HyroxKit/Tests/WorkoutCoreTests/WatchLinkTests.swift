@@ -30,6 +30,14 @@ final class WatchLinkTests: XCTestCase {
         XCTAssertEqual(s.doneIds, [old.id])
     }
 
+    func testAScheduleFromAnOlderAppHasNoColors() throws {
+        let new = WatchSchedule(accountId: account, theme: "lime")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(new)) as? [String: Any])
+        XCTAssertEqual(json.removeValue(forKey: "theme") as? String, "lime")
+        let old = try JSONDecoder().decode(WatchSchedule.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old, WatchSchedule(accountId: account))
+    }
+
     func testToday() {
         let a = session(day, "Run"), b = session(day, "Strength"), next = session(day.adding(days: 1), "Stations")
         var s = WatchSchedule(accountId: account, sessions: [a, b, next])

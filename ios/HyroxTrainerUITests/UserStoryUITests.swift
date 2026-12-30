@@ -272,6 +272,19 @@ final class UserStoryUITests: XCTestCase {
         shoot("6 Sleep")
     }
 
+    func testTodaysSnapshotSetsItselfUpAndOpensProgress() {
+        launch("usability")
+        shoot("0 Today, nothing connected")
+        button("Add a 5 km time to see your likely finish", timeout: 8).tap()
+        button("Save 5 km Time").tap()
+        XCTAssertTrue(buttonContaining("Likely finish").waitForExistence(timeout: 8))
+        button("Connect Apple Health to see how you recover").tap()
+        XCTAssertTrue(buttonContaining("Recovered. Train as planned").waitForExistence(timeout: 8))
+        shoot("0b Today, set up")
+        buttonContaining("Likely finish").tap()
+        XCTAssertTrue(text("Predicted finish").waitForExistence(timeout: 5), "the details are on Progress")
+    }
+
     func testABadNightCanMakeTodayEasier() {
         launch("recoveryLow")
         XCTAssertTrue(buttonContaining("Not fully recovered").waitForExistence(timeout: 8))
@@ -438,6 +451,23 @@ final class UserStoryUITests: XCTestCase {
         XCTAssertTrue(buttonContaining("Photo").waitForExistence(timeout: 5), "Add or change photo")
         XCTAssertTrue(text("can't be changed").exists, "email is locked")
         button("Cancel").tap()
+    }
+
+    func testAppColorsCanBeChanged() {
+        launch("signedInWithPlan")
+        tab("Profile")
+        let row = app.buttons["colorsRow"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        while !row.isHittable { app.swipeUp() }
+        row.tap()
+        // Ends on the default, so the other tests see what a new person sees.
+        for name in ["Ocean", "Electric"] {
+            button(name).tap()
+            XCTAssertTrue(button(name).wait(for: \.isSelected, toEqual: true, timeout: 3), "\(name) is picked")
+        }
+        XCTAssertTrue(button("Dark").exists, "light and dark are here too")
+        button("Close").tap()
+        XCTAssertTrue(buttonContaining("Electric").waitForExistence(timeout: 5), "Profile names the colors")
     }
 
     func testSignOutReturnsToWelcome() {

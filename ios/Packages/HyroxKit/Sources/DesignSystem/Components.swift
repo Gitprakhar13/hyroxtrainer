@@ -244,7 +244,7 @@ public struct IconTile: View {
     }
 
     /// Today's training, in the colour of the screen.
-    init(_ glyph: Glyph, on screen: ScreenColor, size: CGFloat) {
+    public init(_ glyph: Glyph, on screen: ScreenColor, size: CGFloat = Metrics.iconTile) {
         icon = .glyph(glyph)
         fill = AnyShapeStyle(screen.top)
         ink = screen.onTop
@@ -286,7 +286,7 @@ public struct KindBadge: View {
 
     public var body: some View {
         if done {
-            Image(systemName: "checkmark").font(Typo.headline).foregroundStyle(screen.text)
+            Image(systemName: "checkmark").font(Typo.headline).foregroundStyle(Palette.successText)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         } else if today, kind != .rest {
@@ -548,6 +548,7 @@ public struct PrimaryButtonStyle: ButtonStyle {
             .font(Typo.headline)
             .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
             .foregroundStyle(isEnabled ? screen.onTop : Palette.textSecondary)
+            .tint(isEnabled ? screen.onTop : Palette.textSecondary) // a spinner in it
             .background(isEnabled ? AnyShapeStyle(screen.top) : AnyShapeStyle(Palette.fill), in: Capsule())
             .modifier(Pressable(pressed: configuration.isPressed))
     }

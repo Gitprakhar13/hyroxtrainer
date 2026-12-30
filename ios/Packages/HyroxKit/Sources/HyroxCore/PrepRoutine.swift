@@ -17,19 +17,17 @@ public struct PrepStep: Identifiable, Equatable, Sendable {
         seconds = move.seconds
     }
 
-    /// "2 × 10 each side", "30 seconds each side, twice", "1 minute".
-    public var amount: String {
-        var text = reps.map { "\($0)" } ?? Self.duration(seconds ?? 0)
-        if eachSide { text += " each side" }
-        if eachWay { text += " each way" }
-        // Counted moves read like the main work: "3 × 10".
-        if reps != nil { return sets > 1 ? "\(sets) × \(text)" : text }
-        switch sets {
-        case ...1: return text
-        case 2: return text + ", twice"
-        default: return text + ", \(sets) times"
-        }
+    /// "10 reps each side", "30 seconds each side", "1 minute".
+    public var dose: String {
+        let text = reps.map { $0 == 1 ? "1 rep" : "\($0) reps" } ?? Self.duration(seconds ?? 0)
+        return text + (eachSide ? " each side" : eachWay ? " each way" : "")
     }
+
+    /// "2 rounds", when it's done more than once.
+    public var repeats: String? { sets > 1 ? "\(sets) rounds" : nil }
+
+    /// "10 reps each side, 2 rounds".
+    public var amount: String { [dose, repeats].compactMap { $0 }.joined(separator: ", ") }
 
     /// How many times the move is done: two sides, or two directions, per set.
     public var rounds: Int { sets * (eachSide || eachWay ? 2 : 1) }

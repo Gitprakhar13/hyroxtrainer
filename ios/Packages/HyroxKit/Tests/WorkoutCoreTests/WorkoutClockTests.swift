@@ -122,8 +122,8 @@ final class WorkoutClockTests: XCTestCase {
 
     func testWristTapsOfATimedStepAndItsRest() {
         var c = clock([.init(label: "Jog", exerciseId: "run", sets: 2, durationS: 60, notes: "Walk 90 s after each jog")])
-        XCTAssertEqual(c.cues.map(\.cue), [.countdown, .countdown, .countdown, .stepEnd])
-        XCTAssertEqual(c.cues.map(\.at), [at(57), at(58), at(59), at(60)])
+        XCTAssertEqual(c.cues.map(\.cue), [.halfway, .countdown, .countdown, .countdown, .stepEnd])
+        XCTAssertEqual(c.cues.map(\.at), [at(30), at(57), at(58), at(59), at(60)])
         XCTAssertTrue(c.catchUp(to: at(60)))
         XCTAssertEqual(c.cues.map(\.cue), [.restEnding, .countdown, .countdown, .countdown, .stepEnd])
         XCTAssertEqual(c.cues.first?.at, at(140), "ten seconds before the walk ends")
@@ -135,5 +135,47 @@ final class WorkoutClockTests: XCTestCase {
 
     func testNoCountdownOnAStepWithoutAClock() {
         XCTAssertTrue(makeClock().cues.isEmpty)
+        // A counted set only asks once, long after it should be done.
+        let squats = clock([.init(label: "Squat", exerciseId: "back_squat", reps: 30)])
+        XCTAssertEqual(squats.cues.map(\.cue), [.nudge])
+        XCTAssertEqual(squats.cues.map(\.at), [at(180)])
+        XCTAssertEqual(clock([.init(label: "Squat", exerciseId: "back_squat", reps: 5)]).cues.map(\.at), [at(60)])
+    }
+
+    func testMoreRestMovesTheEndAndItsCues() {
+        var c = clock([.init(label: "Squat", exerciseId: "back_squat", sets: 2, reps: 5)])
+        c.addTime(30)
+        XCTAssertNil(c.step.seconds, "a counted set has no clock to add to")
+        c.advance(now: at(40))
+        c.addTime(30)
+        XCTAssertEqual(c.stepEndsAt, at(40 + 75 + 30))
+        XCTAssertEqual(c.cues.first?.at, at(135))
+        XCTAssertFalse(c.catchUp(to: at(120)))
+        XCTAssertTrue(c.catchUp(to: at(146)))
+    }
+
+    func testRepsCanBePutRightInTheRest() throws {
+        var c = clock([.init(label: "Squat", exerciseId: "back_squat", sets: 2, reps: 30)])
+        XCTAssertNil(c.lastCounted, "nothing done yet")
+        c.advance(now: at(40))
+        let set = try XCTUnwrap(c.lastCounted)
+        XCTAssertEqual(c.reps(of: set), 30)
+        c.setReps(24, of: set)
+        // Kept when the app closes in between.
+        c = try JSONDecoder().decode(WorkoutClock.self, from: JSONEncoder().encode(c))
+        c.advance(now: at(100))
+        XCTAssertNil(c.lastCounted, "not while the next set is on")
+        c.finish(now: at(140))
+        XCTAssertEqual(c.lastCounted, 2, "the last set, on the finish screen")
+        XCTAssertEqual(c.results.map(\.reps), [24, 30])
+    }
+
+    func testSkippedOrTimedStepsHaveNoRepsToCorrect() {
+        var c = clock([.init(label: "Squat", exerciseId: "back_squat", sets: 2, reps: 5)])
+        c.advance(now: at(1))
+        XCTAssertNil(c.lastCounted)
+        var plank = clock([.init(label: "Plank", exerciseId: "plank", sets: 2, durationS: 45)])
+        plank.advance(now: at(45))
+        XCTAssertNil(plank.lastCounted)
     }
 }

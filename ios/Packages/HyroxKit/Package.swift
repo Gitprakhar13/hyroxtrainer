@@ -45,6 +45,7 @@ let package = Package(
         .target(name: "WorkoutActivity"),
         // Fixtures are real Core API responses (api/test/dump-fixtures.ts).
         .testTarget(name: "HyroxCoreTests", dependencies: ["HyroxCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
         .testTarget(name: "AuthKitTests", dependencies: ["AuthKit"]),
         .testTarget(name: "WorkoutCoreTests", dependencies: ["WorkoutCore", "HyroxCore"]),
         .testTarget(name: "AppFeatureTests", dependencies: ["AppFeature", "HyroxCore"]),

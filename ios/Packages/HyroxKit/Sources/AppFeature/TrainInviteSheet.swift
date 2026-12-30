@@ -121,7 +121,7 @@ struct TrainInviteSheet: View {
                             }
                             .frame(width: 80)
                             .padding(.vertical, Metrics.space3)
-                            .background(on ? Palette.blueTint : .clear, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
+                            .background(on ? Palette.accentTint : .clear, in: RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.name)

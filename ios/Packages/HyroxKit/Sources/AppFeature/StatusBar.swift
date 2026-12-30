@@ -71,7 +71,13 @@ private final class ClockStyleController: UIViewController {
         }
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { style }
+    /// Behind a sheet in dark mode the top of the screen is dark, whatever
+    /// the tab's colour. iOS asks again when a sheet comes and goes.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        let sheet = children.first?.presentedViewController
+        let isCovered = sheet != nil && sheet?.isBeingDismissed == false
+        return isCovered && traitCollection.userInterfaceStyle == .dark ? .lightContent : style
+    }
     override var childForHomeIndicatorAutoHidden: UIViewController? { children.first }
     override var childForScreenEdgesDeferringSystemGestures: UIViewController? { children.first }
 

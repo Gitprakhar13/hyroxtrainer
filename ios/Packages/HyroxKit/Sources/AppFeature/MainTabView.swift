@@ -143,7 +143,7 @@ struct Screen<Top: View, Content: View, Trailing: View>: View {
                     content
                 }
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.top, Metrics.space4)
+                .padding(.top, Metrics.space3)
                 .padding(.bottom, Metrics.space8)
             }
         }
@@ -230,8 +230,8 @@ struct SectionTitle: View {
 public enum AppTab: Hashable, Sendable {
     case today, plan, progress, friends, profile
 
-    /// Dark on the light blends, white on blue and violet.
-    var clock: ClockStyle { self == .plan || self == .profile ? .white : .ink }
+    /// Dark on the light blends, white on the deep ones.
+    var clock: ClockStyle { color.isDeep ? .white : .ink }
 
     var color: ScreenColor {
         switch self {
@@ -258,7 +258,7 @@ struct UserAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(onGradient ? Color.white : Palette.blueTint)
+            Circle().fill(onGradient ? Color.white : Palette.accentTint)
             Text(user?.initials ?? "G")
                 .font(.system(size: size * 0.36, weight: .bold)) // fixed art: scales with the avatar
                 .foregroundStyle(Palette.accentText)

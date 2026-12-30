@@ -38,7 +38,7 @@ struct LiveTodayView: View {
             }
         } content: {
             if days.chosen(selection)?.isToday ?? true {
-                RecoveryNotice(restDay: days.first(where: \.isToday)?.kind == .rest)
+                TodaySnapshot(plan: plan, days: days)
             }
             TodayNotices(invites: app.social.forToday(day))
 
@@ -79,6 +79,7 @@ struct LiveTodayView: View {
                         .font(Typo.headline)
                 }
             }
+            if app.coach.canOffer { CoachOffer() }
             if let message = app.plans.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill").font(Typo.caption).foregroundStyle(Palette.danger)
             }
@@ -166,7 +167,7 @@ struct PrePlanCard: View {
                         .font(Typo.headline).foregroundStyle(Palette.textPrimary)
                 }
                 StartWorkoutButton(isDone: isDone(warmup)) { onStart(warmup) }
-                WorkoutTimeline(steps: DayStep.steps(for: warmup), minutes: warmup.targetMinutes, kind: warmup.kind)
+                WorkoutTimeline(steps: DayStep.steps(for: warmup))
                 if !isDone(warmup) {
                     Button { onLog(warmup) } label: {
                         Text("Already Done? Log It").frame(maxWidth: .infinity, minHeight: 44)
@@ -185,7 +186,7 @@ struct PrePlanCard: View {
                               exercises: session.blocks.count,
                               menu: isDone(session) ? nil : SessionMenu(canInvite: canInvite(session)) { onAction(session, $0) })
                 StartWorkoutButton(isDone: isDone(session)) { onStart(session) }
-                WorkoutTimeline(steps: DayStep.steps(for: session), minutes: session.targetMinutes, kind: session.kind)
+                WorkoutTimeline(steps: DayStep.steps(for: session))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

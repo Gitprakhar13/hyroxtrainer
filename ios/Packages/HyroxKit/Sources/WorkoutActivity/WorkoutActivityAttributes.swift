@@ -27,11 +27,18 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
         /// "Round 3 of 8", "Set 2 of 3", "Rest".
         public var tag: String
         public var title: String
-        /// "16 kg · Hard effort (7 of 10)", or empty.
+        /// "Set 1 of 3 · 16 kg", or empty.
         public var detail: String
+        /// One line on how to do it, or empty.
+        public var cue: String
+        /// The button that moves on: "Done", "I'm Ready", "Finish".
+        public var action: String
+        /// The move to picture (MoveFigure id).
+        public var figure: String?
         /// For a step without a clock: "10" over "reps".
         public var amount: String?
-        public var amountCaption: String?
+        /// Under the big number: "reps each side", "left", "so far".
+        public var caption: String
         /// When the step's clock started, moved forward by any pause.
         public var stepStartedAt: Date
         /// Planned length, for a timed step.
@@ -41,23 +48,32 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
         public var elapsedFrom: Date
         /// Set while paused: the clocks stand still at this moment.
         public var pausedAt: Date?
+        /// The clock ends this step by itself, so the one button is Pause.
+        public var canPause: Bool
         /// "Walk · 1:30". Nil on the last step.
         public var upNext: String?
         public var isLast: Bool
         /// Finish was pressed: the workout waits in the app to be saved.
         public var isFinished: Bool
         public var look: Look
+        /// The colours picked in the app (ColorTheme). The lock screen runs
+        /// outside the app and can't read the choice itself.
+        public var theme: String?
 
-        public init(step: Int, stepCount: Int, tag: String, title: String, detail: String, amount: String?,
-                    amountCaption: String?, stepStartedAt: Date, seconds: Int?, elapsedFrom: Date, pausedAt: Date?,
-                    upNext: String?, isLast: Bool, isFinished: Bool, look: Look) {
+        public init(step: Int, stepCount: Int, tag: String, title: String, detail: String, cue: String = "",
+                    action: String, figure: String? = nil, amount: String?, caption: String, stepStartedAt: Date, seconds: Int?, elapsedFrom: Date, pausedAt: Date?,
+                    canPause: Bool, upNext: String?, isLast: Bool, isFinished: Bool, look: Look, theme: String? = nil) {
             self.step = step
             self.stepCount = stepCount
             self.tag = tag
             self.title = title
             self.detail = detail
+            self.cue = cue
+            self.action = action
+            self.figure = figure
             self.amount = amount
-            self.amountCaption = amountCaption
+            self.caption = caption
+            self.canPause = canPause
             self.stepStartedAt = stepStartedAt
             self.seconds = seconds
             self.elapsedFrom = elapsedFrom
@@ -66,6 +82,7 @@ public struct WorkoutActivityAttributes: Hashable, Codable, Sendable {
             self.isLast = isLast
             self.isFinished = isFinished
             self.look = look
+            self.theme = theme
         }
 
         public var isPaused: Bool { pausedAt != nil }

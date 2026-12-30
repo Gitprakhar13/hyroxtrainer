@@ -20,6 +20,9 @@ final class LiveWorkout {
     }
 
     private(set) var clock: WorkoutClock
+    /// On a steady run, how the heart compares with the effort asked for.
+    private(set) var effort: EffortGuide?
+    @ObservationIgnored private let audio = WorkoutAudio()
     let recorder: HealthRecorder
     let accountId: UUID
     private let id: UUID
@@ -29,6 +32,7 @@ final class LiveWorkout {
     @ObservationIgnored private var healthDone = false
     @ObservationIgnored private var stepTimer: Task<Void, Never>?
     @ObservationIgnored private var movedAt = Date.distantPast
+    @ObservationIgnored private var effortStep: Int?
     private static let key = "liveWorkout"
 
     init(session: PlannedSession, accountId: UUID, outdoors: Bool) {
@@ -41,6 +45,7 @@ final class LiveWorkout {
         recorder.start(at: clock.startedAt)
         tap(.start)
         changed()
+        sayStart()
     }
 
     private init(_ saved: Saved) {
@@ -79,6 +84,7 @@ final class LiveWorkout {
         self.clock = clock
         recorder = HealthRecorder(kind: clock.plan.kind, outdoors: false)
         recorder.showDemo(heartRate: 150)
+        effort = clock.isFinished ? nil : EffortGuide(clock.step)
         healthDone = true
     }
     #endif
@@ -95,6 +101,7 @@ final class LiveWorkout {
     private func connect() {
         // Both side buttons pressed together, the Watch's own pause.
         recorder.onPauseRequest = { [weak self] in self?.togglePause() }
+        recorder.onHeartRate = { [weak self] in self?.checkEffort($0) }
         NextStepIntent.offer()
     }
 
@@ -110,6 +117,20 @@ final class LiveWorkout {
         movedAt = now
         recorder.setPaused(false)
         tap(clock.step.isBreak ? .stop : .start)
+        changed()
+        sayStart()
+    }
+
+    /// Fixes the reps of the set just done.
+    func setReps(_ reps: Int, of step: Int) {
+        clock.setReps(reps, of: step)
+        persist()
+    }
+
+    /// "+30 Seconds" on a rest.
+    func addRest(_ seconds: Int = 30) {
+        clock.addTime(seconds)
+        tap(.click)
         changed()
     }
 
@@ -172,6 +193,10 @@ final class LiveWorkout {
 
     private func changed() {
         persist()
+        if effortStep != clock.current {
+            effortStep = clock.current
+            effort = clock.isFinished ? nil : EffortGuide(clock.step)
+        }
         stepTimer?.cancel()
         let cues = clock.cues
         guard !cues.isEmpty else { return }
@@ -180,7 +205,8 @@ final class LiveWorkout {
                 let onTime = await Self.wait(until: date)
                 if Task.isCancelled { return }
                 switch cue {
-                case .restEnding: if onTime { self?.tap(.notification) }
+                case .restEnding, .nudge: if onTime { self?.tap(.notification); self?.say(cue) }
+                case .halfway: if onTime { self?.tap(.click); self?.say(cue) }
                 case .countdown: if onTime { self?.tap(.directionDown) }
                 case .stepEnd: self?.stepRanOut(at: date, onTime: onTime)
                 }
@@ -205,6 +231,25 @@ final class LiveWorkout {
         movedAt = .now
         tap(clock.step.isBreak ? .stop : .start)
         changed()
+        if onTime { sayStart() }
+    }
+
+    // MARK: Voice, in headphones
+
+    private func sayStart() {
+        if let line = clock.startLine(WorkoutAudio.level) { audio.say(line) }
+    }
+
+    private func say(_ cue: WorkoutClock.Cue) {
+        if let line = clock.line(for: cue, WorkoutAudio.level) { audio.say(line) }
+    }
+
+    /// Speaks up only after a while outside the effort, and once back in it.
+    private func checkEffort(_ rate: Double) {
+        guard !clock.isPaused, !clock.isFinished,
+              let drift = effort?.update(rate: rate, max: recorder.maxHeartRate, spent: clock.spent(at: .now), now: .now) else { return }
+        if drift != .back { tap(drift == .tooHard ? .directionDown : .directionUp) }
+        if WorkoutAudio.level == .full || drift != .back, WorkoutAudio.level != .off { audio.say(drift.line) }
     }
 
     /// Felt with the wrist down too, as long as the Health workout is running:
